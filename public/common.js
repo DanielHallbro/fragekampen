@@ -93,6 +93,31 @@ const T = {
   noPoints: { sv: 'Ingen poäng den här gången', en: 'No points this time' },
   resetAfter: { sv: '. Poängen nollas sedan.', en: '. The points will be reset afterwards.' },
   double: { sv: 'Dubbla poäng', en: 'Double points' },
+  doubleSplash: { sv: 'DUBBLA POÄNG!', en: 'DOUBLE POINTS!' },
+  doubleFor: { sv: (v) => `Dubbla poäng! ${v} poäng`, en: (v) => `Double points! ${v} points` },
+  pointsN: { sv: (v) => `${v} poäng`, en: (v) => `${v} points` },
+  timeUpHost: { sv: 'Tiden är ute – värden avgör', en: "Time's up – host decides" },
+  timeUpYou: { sv: 'Tiden är ute. Du avgör: rätt eller fel?', en: "Time's up. You decide: right or wrong?" },
+  answerLeft: { sv: 'Tid att svara: ', en: 'Time to answer: ' },
+  react: { sv: (ms) => `${(ms / 1000).toFixed(2).replace('.', ',')} s`, en: (ms) => `${(ms / 1000).toFixed(2)} s` },
+  reactions: { sv: 'Reaktionstid', en: 'Reaction time' },
+  tiebreak: { sv: 'Skiljefråga!', en: 'Tiebreaker!' },
+  tiebreakCat: { sv: 'Skiljefråga', en: 'Tiebreaker' },
+  tiedOn: { sv: (xs, s) => `${listSv(xs)} har lika många poäng: ${s}`, en: (xs, s) => `${listEn(xs)} are tied on ${s} points` },
+  tieRule: { sv: 'Första rätta svaret vinner. Poängen ändras inte.', en: 'The first right answer wins. The scores stay the same.' },
+  onlyThese: { sv: (xs) => `Bara ${listSv(xs)} tävlar nu`, en: (xs) => `Only ${listEn(xs)} are playing now` },
+  youreTied: { sv: 'Du är med i skiljefrågan. Vänta på frågan.', en: "You're in the tiebreaker. Wait for the question." },
+  tieRight: { sv: (n) => `Rätt! ${n} vinner skiljefrågan`, en: (n) => `Correct! ${n} wins the tiebreaker` },
+  tieAgain: { sv: 'Ingen fick rätt. En ny skiljefråga kommer.', en: 'Nobody got it. Another tiebreaker is coming.' },
+  tieNoneLeft: { sv: 'Inga fler skiljefrågor. Det blir delad seger.', en: 'No more tiebreakers. It ends as a shared win.' },
+  wonTie: { sv: 'vann skiljefrågan', en: 'won the tiebreaker' },
+  nextTie: { sv: 'Nästa skiljefråga', en: 'Next tiebreaker' },
+  showTieQ: { sv: 'Visa skiljefrågan', en: 'Show the tiebreaker' },
+  shareWin: { sv: 'Delad seger', en: 'Shared win' },
+  shareWinSure: { sv: 'Säker? Alla i toppen delar segern', en: 'Sure? Everyone at the top shares the win' },
+  shareWinNow: { sv: 'Avsluta med delad seger', en: 'End with a shared win' },
+  tieHost: { sv: 'Lika poäng i toppen. Visa skiljefrågan och läs den högt. Bara de som delar förstaplatsen får buzza.',
+    en: 'A tie at the top. Show the tiebreaker and read it out loud. Only the players sharing first place can buzz.' },
   newHost: { sv: 'Ny värd', en: 'New host' },
   newHostText: { sv: 'Skanna med värdens nya mobil', en: "Scan with the host's new phone" },
   finRule1: { sv: 'Ni ser bara kategorin. Frågan kommer när alla har satsat.', en: 'You only see the category. The question comes once everyone has bet.' },
@@ -138,6 +163,9 @@ const T = {
   tellHost: { sv: 'Säg kategori och poäng till värden.', en: 'Tell the host a category and points.' },
   picksQ: { sv: (n) => `${n} väljer fråga.`, en: (n) => `${n} picks a question.` },
   tooEarly: { sv: 'För tidigt!', en: 'Too early!' },
+  tooEarlyNote: { sv: 'Du tryckte innan knappen lyste. Vänta en stund.', en: 'You pressed before the button lit up. Wait a moment.' },
+  pressed: { sv: 'Tryckt!', en: 'Buzzed!' },
+  pressedNote: { sv: 'Snabbast reaktion vinner. Titta på TV:n.', en: 'The fastest reaction wins. Watch the TV.' },
   listenPress: { sv: 'Lyssna på frågan. Tryck när knappen lyser.', en: 'Listen to the question. Press when the button lights up.' },
   getReady: { sv: 'Gör dig redo. Tryck när knappen lyser.', en: 'Get ready. Press when the button lights up.' },
   out: { sv: 'Utslagen', en: 'Out' },
@@ -224,6 +252,7 @@ const T = {
   subIntro: { sv: (r) => `${r}, genomgång`, en: (r) => `${r}, rules` },
   subPractice: { sv: (r) => `${r}, övning`, en: (r) => `${r}, practice` },
   subFinal: { sv: (r) => `${r}, slutfrågan`, en: (r) => `${r}, final question` },
+  subTie: { sv: (r) => `${r}, skiljefråga`, en: (r) => `${r}, tiebreaker` },
   subLeft: { sv: (r, n) => `${r}, ${n} frågor kvar`, en: (r, n) => `${r}, ${n} questions left` },
   youHost: { sv: 'Du är värd', en: "You're the host" },
 };
@@ -257,34 +286,90 @@ async function post(url, body) {
     return await r.json();
   } catch { return { error: T.noContact.sv, error_en: T.noContact.en }; }
 }
+// Serverns klocka. Varje enhet mäter skillnaden mot servern som NTP gör: frågar efter tiden flera gånger
+// och litar på svaret med kortast tur och retur, eftersom det har minst fördröjning som kan snedvrida.
+// Alla tider från servern är absoluta, så knappar och nedräkningar slår om samtidigt på alla skärmar,
+// oavsett när meddelandet kom fram.
+const SYNC_EVERY = 15000;    // ny mätning så här ofta
+const SYNC_KEEP = 120000;    // gamla mätningar glöms, eftersom klockor glider isär lite
+const localNow = () => (typeof performance === 'object' && performance.timeOrigin ? performance.timeOrigin + performance.now() : Date.now());
+const clock = { offset: 0, samples: [], onChange: null };
+const serverNow = () => localNow() + clock.offset;
+// Ett tryck i serverns tid. Händelsens egen tidsstämpel är exaktare än när koden hann köra.
+function eventTime(e) {
+  const n = localNow(), at = e && typeof performance === 'object' && performance.timeOrigin && e.timeStamp > 0 ? performance.timeOrigin + e.timeStamp : n;
+  return (Math.abs(n - at) < 1000 ? at : n) + clock.offset;
+}
+async function timeSample() {
+  const t0 = localNow();
+  try {
+    const r = await fetch('/api/time', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store' });
+    const { now } = await r.json();
+    const t1 = localNow();
+    if (Number.isFinite(now)) clock.samples.push({ rtt: t1 - t0, offset: now - (t0 + t1) / 2, at: t1 });
+  } catch { /* nästa mätning får försöka igen */ }
+}
+let syncing = false;
+async function syncClock(n) {
+  if (syncing) return;
+  syncing = true;
+  for (let i = 0; i < n; i++) await timeSample();
+  syncing = false;
+  const t = localNow();
+  clock.samples = clock.samples.filter((x) => t - x.at < SYNC_KEEP).slice(-20);
+  if (!clock.samples.length) return;
+  const best = clock.samples.reduce((a, b) => (b.rtt < a.rtt ? b : a));
+  const moved = Math.abs(best.offset - clock.offset);
+  clock.offset = best.offset;
+  if (moved > 15 && clock.onChange) clock.onChange();
+}
 function connect(url, onState, onLink) {
   let es, last = 0;
   const open = () => {
     if (es) es.close();
     last = Date.now();
     es = new EventSource(url);
-    es.onmessage = (e) => { last = Date.now(); onLink(true); onState(JSON.parse(e.data)); };
+    es.onmessage = (e) => {
+      last = Date.now(); onLink(true);
+      const v = JSON.parse(e.data);
+      // Grov gissning tills första riktiga mätningen är klar.
+      if (!clock.samples.length && Number.isFinite(v.now)) clock.offset = v.now - localNow();
+      onState(v);
+    };
     es.addEventListener('ping', () => { last = Date.now(); onLink(true); });
     es.onerror = () => onLink(false);
   };
   open();
-  // Mobiler tappar kontakten när skärmen släcks. Koppla upp direkt igen.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) open(); });
+  syncClock(6);
+  // Mobiler tappar kontakten när skärmen släcks, och klockan kan ha stannat. Koppla upp och mät direkt igen.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { open(); clock.samples = []; syncClock(6); } });
   setInterval(() => { if (!document.hidden && Date.now() - last > 12000) { onLink(false); open(); } }, 3000);
+  setInterval(() => { if (!document.hidden) syncClock(2); }, SYNC_EVERY);
   return open;
 }
+// Ritar om när serverns klocka når den närmaste av tiderna. En väntan i taget per sida.
+let wakeTimer = null;
+function wakeAt(fn, ...times) {
+  clearTimeout(wakeTimer);
+  const t = serverNow(), next = Math.min(...times.filter((x) => Number.isFinite(x) && x > t));
+  if (Number.isFinite(next)) wakeTimer = setTimeout(fn, next - t + 5);
+}
+// Knapparna lyser när serverns klocka har nått openAt, även om servern inte hunnit skicka att de öppnats.
+const lit = (st) => !!st.clue && (st.phase === 'open' || (st.phase === 'countdown' && st.clue.openAt !== null && serverNow() >= st.clue.openAt));
 const score = (n) => String(n).replace('-', '\u2212');
 // Med plustecken, för vinster och förluster: +300, −300.
 const signed = (n) => (n > 0 ? '+' : '') + score(n);
-// Tid kvar, räknat från när läget kom. Klockorna i mobilerna behöver inte gå lika.
-const timeLeft = (st) => (st.timer ? Math.max(0, st.timer.left - (Date.now() - st.at)) : 0);
-function countdown(st, onTick) {
-  const el = h('span', { class: 'count' });
+// Tid kvar till en servertid. Utan servertid används det som var kvar när läget kom.
+const timeLeft = (st) => (!st.timer ? 0 : Number.isFinite(st.timer.to) ? Math.max(0, st.timer.to - serverNow()) : Math.max(0, st.timer.left - (Date.now() - st.at)));
+// Sekunder kvar. zero: räkna ner till 0 och kör onZero där, annars stanna på 1.
+function countdown(st, onTick, opts = {}) {
+  const el = h('span', { class: 'count' }), min = opts.zero ? 0 : 1;
   const tick = () => {
-    const ms = timeLeft(st), n = Math.max(1, Math.ceil(ms / 1000));
+    const ms = timeLeft(st), n = Math.max(min, Math.ceil(ms / 1000));
     el.textContent = n;
     if (onTick) onTick(n);
-    if (n > 1) setTimeout(() => { if (el.isConnected) tick(); }, ms - (n - 1) * 1000 + 5);
+    if (n > min) setTimeout(() => { if (el.isConnected) tick(); }, ms - (n - 1) * 1000 + 5);
+    else if (opts.onZero && ms <= 0) opts.onZero();
   };
   tick();
   return el;

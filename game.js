@@ -1,13 +1,32 @@
 'use strict';
 // Spelets regler, utan nätverk. Används av servern och av testerna.
 const OPEN_MS = 15000;      // tid att buzza
+const ANSWER_MS = 15000;    // tid att säga svaret efter buzzen. Sedan avgör värden, inget händer av sig självt.
 const FINAL_MS = 60000;     // tid att svara på slutfrågan
-const EARLY_LOCK_MS = 500;  // straff för den som trycker för tidigt
+// Den som trycker innan knappen lyser får trycka först så här långt efter att den tänts.
+// Räknas från öppningen, inte från trycket, så den som chansar förlorar mot alla som reagerar inom en sekund.
+const EARLY_LOCK_MS = 1000;
+// Efter första buzzen väntar servern så här länge på andra buzzar. Den med kortast reaktionstid vinner,
+// även om den kom fram senare över wifi.
+const COLLECT_MS = 275;
+// En mobil får påstå att den tryckte högst så här mycket senare än trycket kom fram (klockorna går aldrig exakt lika).
+const CLAIM_SLACK_MS = 50;
 const MAX_PLAYERS = 8;
 const MAX_CATS = 8;
 const BET_FLOOR = 500;      // alla får satsa minst upp till så här mycket
 const FINAL = ['final-bet', 'final-answer', 'final-judge', 'final-reveal'];
 const ASKING = ['clue', 'countdown', 'open', 'buzzed', 'reveal'];
+// Skiljefrågor som används när omgången inte har några egna, eller när de har tagit slut.
+const TIEBREAK = [
+  { q: 'Vilken färg får man om man blandar blått och gult?', a: 'Grönt', accept: 'Grön', fact: 'Blått och gult är två av grundfärgerna i målarlådan. Den tredje är rött.',
+    q_en: 'What colour do you get if you mix blue and yellow?', a_en: 'Green', fact_en: 'Blue and yellow are two of the primary colours in a paint box. The third is red.' },
+  { q: 'Vilken planet kallas den röda planeten?', a: 'Mars', fact: 'Den röda färgen kommer från järnoxid, alltså rost, i marken.',
+    q_en: 'Which planet is known as the red planet?', a_en: 'Mars', fact_en: 'The red colour comes from iron oxide, that is rust, in the ground.' },
+  { q: 'Vilket djur brukar kallas djungelns konung?', a: 'Lejonet', accept: 'Lejon', fact: 'Lejon lever egentligen mest på savannen, inte i djungeln.',
+    q_en: 'Which animal is called the king of the jungle?', a_en: 'The lion', accept_en: 'Lion', fact_en: 'Lions actually live mostly on the savanna, not in the jungle.' },
+];
+// Kategorin som visas för en skiljefråga.
+const TIE_CAT = { name: 'Skiljefråga', name_en: 'Tiebreaker' };
 // Övningsfrågan som används när omgången inte har någon egen.
 const PRACTICE = { cat: 'Övning', q: 'Vad heter spelet som ni spelar just nu?', a: 'Mellandagskampen', fact: 'Bra! Nu vet ni hur det går till.',
   cat_en: 'Practice', q_en: 'What is the name of the game you are playing right now?', a_en: 'Mellandagskampen', fact_en: 'Nice! Now you know how it works.' };
@@ -29,10 +48,11 @@ function slides(countdownMs, finalMs) {
       'Sedan tävlar alla om att få svara först.'] },
     { title: 'Vänta tills knappen lyser', lines: [
       `När frågan är läst räknar TV:n ner från ${Math.round(countdownMs / 1000)}.`,
-      `Sedan lyser knappen på mobilen. Tryck så fort du kan! Du har ${secs(OPEN_MS)} på dig.`,
-      `Trycker du för tidigt blir du låst ${secs(EARLY_LOCK_MS)}.`] },
+      `Sedan lyser knappen på alla mobiler samtidigt. Tryck så fort du kan! Du har ${secs(OPEN_MS)} på dig.`,
+      'Det är din reaktionstid som räknas, inte hur snabb din mobil eller ditt wifi är.',
+      `Trycker du innan knappen lyser blir du låst tills den har lyst i ${secs(EARLY_LOCK_MS)}.`] },
     { title: 'Rätt eller fel', lines: [
-      'Den som trycker först säger sitt svar högt.',
+      `Den som reagerar snabbast säger sitt svar högt och har ${secs(ANSWER_MS)} på sig.`,
       'Rätt svar ger poäng, och då väljer du nästa ruta.',
       'Fel svar kostar lika mycket. Då får de andra chansen.',
       'Två hemliga rutor ger dubbla poäng.'] },
@@ -49,10 +69,11 @@ function slides(countdownMs, finalMs) {
       'Then everyone races to answer first.'] },
     { title: 'Wait for the button to light up', lines: [
       `Once the question has been read, the TV counts down from ${Math.round(countdownMs / 1000)}.`,
-      `Then the button on your phone lights up. Press it as fast as you can! You have ${secsEn(OPEN_MS)}.`,
-      `Press too early and you are locked out for ${secsEn(EARLY_LOCK_MS)}.`] },
+      `Then the button lights up on every phone at the same moment. Press it as fast as you can! You have ${secsEn(OPEN_MS)}.`,
+      'Your reaction time is what counts, not how fast your phone or the wifi is.',
+      `Press before it lights up and you are locked out until it has been lit for ${secsEn(EARLY_LOCK_MS)}.`] },
     { title: 'Right or wrong', lines: [
-      'Whoever buzzes first says their answer out loud.',
+      `Whoever reacts fastest says their answer out loud and has ${secsEn(ANSWER_MS)}.`,
       'A right answer wins the points, and then you pick the next square.',
       'A wrong answer costs just as much. Then the others get a chance.',
       'Two secret squares are worth double points.'] },
@@ -111,22 +132,40 @@ function checkBoards(B) {
       const pe = extra(o, `${b.name}, övningsfrågan`);
       if (pe) return pe;
     }
+    // Skiljefrågorna får utelämnas. Då används de inbyggda.
+    if (b.tiebreak !== undefined) {
+      if (!Array.isArray(b.tiebreak)) return `${b.name}: tiebreak ska vara en lista med frågor.`;
+      for (const [j, x] of b.tiebreak.entries()) {
+        const at = `${b.name}, skiljefråga ${j + 1}`;
+        if (!x || !str(x.q) || !str(x.a)) return `${at}: q och a ska vara text.`;
+        const te = extra(x, at);
+        if (te) return te;
+      }
+    }
   }
   return null;
 }
 
 // Placering med delade platser: 300, 300, 100 ger 1, 1, 3.
-function ranking(players) {
-  const sorted = [...players].sort((a, b) => b.score - a.score);
-  return sorted.map((p) => ({ id: p.id, score: p.score, place: sorted.findIndex((x) => x.score === p.score) + 1 }));
+// Med en vinnare av skiljefrågan blir hen ensam etta och de andra med samma poäng tvåor: 1, 2, 3.
+function ranking(players, tieWinner) {
+  const sorted = [...players].sort((a, b) => b.score - a.score || (b.id === tieWinner) - (a.id === tieWinner));
+  const top = sorted.length ? sorted[0].score : 0, won = sorted.some((p) => p.id === tieWinner && p.score === top);
+  return sorted.map((p) => {
+    let place = sorted.findIndex((x) => x.score === p.score) + 1;
+    if (won && p.score === top) place = p.id === tieWinner ? 1 : 2;
+    return { id: p.id, score: p.score, place };
+  });
 }
 
 // same = false betyder att frågefilen har ändrats sedan spelet sparades.
-function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = true, countdownMs = 3000, finalMs = FINAL_MS }) {
+// now är serverns klocka i millisekunder. Testerna kan styra den.
+function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = true, countdownMs = 3000, finalMs = FINAL_MS, now = () => Date.now() }) {
   const firstFree = (played) => Math.max(0, boards.findIndex((b) => !played.includes(b.name)));
   // intro = vilken bild i genomgången som visas, practice = övningsfrågan pågår, fresh = första rutan i riktiga spelet.
+  // tie = skiljefrågan: vilka som delar förstaplatsen, hur många frågor som är använda och vem som vann.
   let S = { seq: 1, phase: 'lobby', host: null, players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null,
-    intro: null, practice: false, fresh: false };
+    intro: null, practice: false, fresh: false, tie: null };
   if (saved && same) S = { ...S, ...saved };
   else if (saved) {
     // Behåll spelare och värd, men börja om i lobbyn med de nya frågorna.
@@ -138,42 +177,113 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   }
   if (!Number.isInteger(S.board) || !boards[S.board]) S.board = 0;
   const SLIDES = slides(countdownMs, finalMs);
-  if (S.phase === 'open' || S.phase === 'countdown') S.phase = 'clue';
-  if ((FINAL.includes(S.phase) && !S.fin) || (['clue', 'buzzed', 'reveal'].includes(S.phase) && !S.clue)) S.phase = S.practice ? 'practice' : 'board';
+  const tieList = () => [...(boards[S.board].tiebreak || []), ...TIEBREAK];
+  // Sparat spel från en äldre version saknar fälten för buzzarna. Omstart mitt i en öppning börjar om från frågan.
+  if (S.clue) S.clue = { early: [], race: [], opening: 0, at: 0, ...S.clue, cands: [], openAt: null };
+  if (S.clue && S.clue.tb && !(S.tie && Number.isInteger(S.clue.n) && tieList()[S.clue.n])) { S.clue = null; S.phase = 'end'; }
+  if (S.phase === 'tiebreak' && !S.tie) S.phase = 'end';
+  // För tidiga tryck under den avbrutna nedräkningen ska inte låsa i nästa.
+  if (S.phase === 'open' || S.phase === 'countdown') { S.phase = 'clue'; if (S.clue) S.clue.early = []; }
+  if ((FINAL.includes(S.phase) && !S.fin) || (['clue', 'buzzed', 'reveal'].includes(S.phase) && !S.clue)) S.phase = S.tie ? 'tiebreak' : S.practice ? 'practice' : 'board';
+  if (S.phase === 'buzzed' && !S.clue.buzz) S.phase = 'clue';
   if (S.phase === 'intro' && !(S.intro && Number.isInteger(S.intro.step) && S.intro.step >= 0 && S.intro.step < SLIDES.length)) S.intro = { step: 0 };
   if (S.phase === 'practice') S.practice = true;
-  let timer = null, deadline = 0;
-  const early = new Map();
+  // from och to är när tiden för läget började och tar slut, i serverns tid. Mobilerna räknar ner mot samma tider.
+  let timer = null, collect = null, from = 0, to = 0;
   const player = (id) => S.players.find((p) => p.id === id);
   const B = () => boards[S.board];
   const total = () => B().categories.length * 5;
-  const value = (k) => (k.r + 1) * 100 * (k.double ? 2 : 1);
+  const value = (k) => (k.tb ? 0 : (k.r + 1) * 100 * (k.double ? 2 : 1));
   const practiceOf = () => B().practice || PRACTICE;
-  // Frågan som visas just nu, från tavlan eller övningen.
-  const clueOf = (k) => (k.practice ? practiceOf() : B().categories[k.c].clues[k.r]);
+  // Frågan som visas just nu, från tavlan, övningen eller skiljefrågorna.
+  const clueOf = (k) => (k.practice ? practiceOf() : k.tb ? tieList()[k.n] : B().categories[k.c].clues[k.r]);
+  const newClue = (x) => ({ c: null, r: 0, double: false, buzz: null, result: null, locked: [], early: [], cands: [], race: [], opening: 0, at: now(), openAt: null, ...x });
+  // De som tävlar om frågan: alla, eller bara de som delar förstaplatsen i skiljefrågan.
+  const field = (k) => (k.tb ? S.tie.ids : S.players.map((p) => p.id));
+  const tbOn = () => !!S.tie && (S.phase === 'tiebreak' || (ASKING.includes(S.phase) && !!S.clue && !!S.clue.tb));
   const maxBet = (p) => Math.max(p.score, BET_FLOOR);
   const allBet = () => S.players.every((p) => !isOnline(p.id) || has(S.fin.bets, p.id));
   const allJudged = () => S.players.every((p) => !has(S.fin.answers, p.id) || has(S.fin.judged, p.id));
 
   function arm() {
     clearTimeout(timer);
-    const ms = { countdown: countdownMs, open: OPEN_MS, 'final-answer': finalMs }[S.phase];
+    clearTimeout(collect);
+    const ms = { countdown: countdownMs, open: OPEN_MS, buzzed: ANSWER_MS, 'final-answer': finalMs }[S.phase];
     if (!ms) return;
-    deadline = Date.now() + ms;
-    timer = setTimeout(() => {
-      if (S.phase === 'countdown') setPhase('open');
-      else if (S.phase === 'open') { S.clue.result = 'timeout'; setPhase('reveal'); } else toJudge();
-      onChange();
-    }, ms);
+    const t0 = now();
+    // Knapparna öppnas på en bestämd tid, och tiden att buzza räknas därifrån, även om timern slog till lite sent.
+    from = S.phase === 'open' ? S.clue.openAt : t0;
+    to = from + ms;
+    if (S.phase === 'countdown') S.clue.openAt = to;
+    // Svarstiden är bara en klocka. Värden avgör ändå.
+    if (S.phase === 'buzzed') return;
+    timer = setTimeout(fire, Math.max(0, to - t0));
     if (timer && timer.unref) timer.unref();
   }
+  function fire() {
+    if (S.phase === 'countdown') setPhase('open');
+    else if (S.phase === 'open') {
+      // Någon har buzzat och servern samlar in reaktionstider. decide() avgör snart.
+      if (S.clue.cands.length) return;
+      S.clue.result = 'timeout';
+      setPhase('reveal');
+    } else if (S.phase === 'final-answer') toJudge();
+    else return;
+    onChange();
+  }
   function setPhase(phase) { S.phase = phase; S.seq++; arm(); }
-  // Efter omstart mitt i slutfrågan får spelarna en ny hel minut.
-  if (S.phase === 'final-answer') arm();
+  // Efter omstart mitt i slutfrågan får spelarna en ny hel minut, och den som svarar nya 15 sekunder.
+  if (S.phase === 'final-answer' || S.phase === 'buzzed') arm();
+  // Nedräkning till en ny öppning. Ett fel svar öppnar igen, och då gäller nya för tidiga tryck.
+  function countdown(again) {
+    const k = S.clue;
+    k.opening++;
+    if (again) k.early = [];
+    k.cands = [];
+    k.race = [];
+    setPhase('countdown');
+  }
+  // Insamlingen är slut: kortast reaktionstid vinner. Lika går till den som kom fram först.
+  function decide() {
+    const k = S.clue;
+    if (S.phase !== 'open' || !k.cands.length) return;
+    const race = [...k.cands].sort((a, b) => a.rt - b.rt);
+    k.buzz = race[0].id;
+    k.race = race.map((x) => ({ id: x.id, rt: x.rt }));
+    k.cands = [];
+    setPhase('buzzed');
+    onChange();
+  }
+  // m.pressedAt är när mobilen trycktes, i serverns tid enligt mobilens klocka. m.early betyder att knappen inte lyste.
+  function buzz(me, m) {
+    const k = S.clue;
+    if (!me || !k || !['clue', 'countdown', 'open'].includes(S.phase) || k.locked.includes(me.id) || !field(k).includes(me.id)) return false;
+    const at = now(), early = m.early === true;
+    // Timern hann inte öppna knapparna, men tiden har gått. Öppna nu.
+    if (S.phase === 'countdown' && !early && at >= k.openAt) setPhase('open');
+    if (S.phase !== 'open' || early) {
+      // För tidigt, enligt mobilen eller enligt servern. Låst tills knappen har lyst i EARLY_LOCK_MS.
+      if (k.early.includes(me.id)) return false;
+      k.early.push(me.id);
+      return true;
+    }
+    if (m.openAt !== undefined && m.openAt !== k.openAt) return false; // trycket hörde till en tidigare öppning
+    if (at > k.openAt + OPEN_MS || k.cands.some((x) => x.id === me.id)) return false;
+    // Reaktionstiden kan inte vara negativ, och inte längre än tiden tills trycket kom fram.
+    const claim = Number.isFinite(m.pressedAt) ? m.pressedAt - k.openAt : at - k.openAt;
+    const rt = Math.round(Math.max(0, Math.min(claim, at - k.openAt + CLAIM_SLACK_MS)));
+    if (k.early.includes(me.id) && rt < EARLY_LOCK_MS) return false;
+    k.cands.push({ id: me.id, rt });
+    if (k.cands.length === 1) {
+      collect = setTimeout(decide, COLLECT_MS);
+      if (collect && collect.unref) collect.unref();
+    }
+    return true;
+  }
 
   function reset() {
     S.players.forEach((p) => { p.score = 0; });
-    Object.assign(S, { used: [], won: {}, clue: null, turn: null, doubles: [], fin: null, intro: null, practice: false, fresh: false });
+    Object.assign(S, { used: [], won: {}, clue: null, turn: null, doubles: [], fin: null, intro: null, practice: false, fresh: false, tie: null });
     const pool = [];
     B().categories.forEach((_, c) => { for (let r = 2; r < 5; r++) pool.push(`${c},${r}`); });
     for (let i = 0; i < 2; i++) S.doubles.push(pool.splice(randInt(pool.length), 1)[0]);
@@ -183,7 +293,6 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     S.players.forEach((p) => { p.score = 0; });
     Object.assign(S, { clue: null, intro: null, practice: false, fresh: true });
     S.turn = S.players[randInt(S.players.length)].id;
-    early.clear();
     setPhase('board');
   }
   function toFinal() {
@@ -201,6 +310,12 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     const F = S.fin, ok = F.judged[id] === true, bet = has(F.bets, id) ? F.bets[id] : 0, before = F.before[id];
     return { id, answer: has(F.answers, id) ? F.answers[id] : null, ok, bet, noBet: !has(F.bets, id), before, after: before + (ok ? bet : -bet) };
   }
+  // Nästa skiljefråga. När de är slut blir det delad seger.
+  function tieClue() {
+    if (S.tie.n >= tieList().length) { S.clue = null; setPhase('end'); return; }
+    S.clue = newClue({ tb: true, n: S.tie.n++ });
+    setPhase('clue');
+  }
 
   // Varje roll får bara det den behöver. Spelare får varken fråga eller svar,
   // och ingen ser någon annans insats eller svar på slutfrågan före avslöjandet.
@@ -210,7 +325,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     if (role === 'guest') return { role };
     const b = B(), p = S.phase;
     const v = {
-      role, seq: S.seq, phase: p, hasHost: !!S.host, hostOnline: !!S.host && isOnline('host'), round: b.name, round_en: en(b, 'name'),
+      role, seq: S.seq, now: now(), phase: p, hasHost: !!S.host, hostOnline: !!S.host && isOnline('host'), round: b.name, round_en: en(b, 'name'),
       players: S.players.map((x) => ({ id: x.id, name: x.name, color: x.color, score: x.score, online: isOnline(x.id), turn: x.id === S.turn })),
     };
     if (role === 'player') v.me = me.id;
@@ -227,21 +342,25 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       v.intro = { step: S.intro.step, count: SLIDES.length, title: x.title, title_en: x.title_en };
       if (role !== 'player') Object.assign(v.intro, { lines: x.lines, lines_en: x.lines_en });
     }
-    if (p === 'countdown' || p === 'open' || p === 'final-answer') {
-      v.timer = { left: Math.max(0, deadline - Date.now()), total: p === 'open' ? OPEN_MS : p === 'countdown' ? countdownMs : finalMs };
-    }
+    // Tiderna är absoluta, i serverns klocka. left finns kvar för den som inte har synkat klockan.
+    if (['countdown', 'open', 'buzzed', 'final-answer'].includes(p)) v.timer = { from, to, total: to - from, left: Math.max(0, to - now()) };
+    if (S.tie && (tbOn() || p === 'end')) v.tie = { ids: S.tie.ids, winner: S.tie.winner, left: tieList().length - S.tie.n };
     const k = S.clue;
-    if (k && !['board', 'lobby', 'end'].includes(p) && !FINAL.includes(p)) {
+    if (k && !['board', 'lobby', 'end', 'tiebreak'].includes(p) && !FINAL.includes(p)) {
       // Varje text skickas på båda språken, men bara till den som får se den.
-      const o = clueOf(k), c = k.practice ? { name: o.cat, name_en: en(o, 'cat') } : b.categories[k.c];
-      v.clue = { cat: c.name, cat_en: en(c, 'name'), value: value(k), double: k.double, locked: k.locked, buzz: k.buzz, result: k.result };
+      const o = clueOf(k), c = k.practice ? { name: o.cat, name_en: en(o, 'cat') } : k.tb ? TIE_CAT : b.categories[k.c];
+      v.clue = { cat: c.name, cat_en: en(c, 'name'), value: value(k), double: k.double, locked: k.locked, buzz: k.buzz, result: k.result,
+        at: k.at, opening: k.opening, openAt: k.openAt, openMs: OPEN_MS, earlyMs: EARLY_LOCK_MS, race: k.race };
       if (k.practice) v.clue.practice = true;
+      if (k.tb) v.clue.tb = true;
+      // Bara den som tryckte för tidigt får veta det.
+      if (role === 'player' && k.early.includes(me.id)) v.clue.early = true;
       if (role !== 'player') Object.assign(v.clue, { q: o.q, q_en: en(o, 'q') });
       if (role === 'host') Object.assign(v.clue, { a: o.a, a_en: en(o, 'a'), accept: alts(o.accept), accept_en: alts(en(o, 'accept')), fact: o.fact, fact_en: en(o, 'fact') });
       if (role === 'tv' && p === 'reveal') Object.assign(v.clue, { a: o.a, a_en: en(o, 'a'), fact: o.fact, fact_en: en(o, 'fact') });
     }
     if (FINAL.includes(p)) v.fin = finView(role, me);
-    if (p === 'end') v.ranks = ranking(S.players);
+    if (p === 'end') v.ranks = ranking(S.players, S.tie && S.tie.winner);
     return v;
   }
   function finView(role, me) {
@@ -292,15 +411,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   function act(who, m) {
     const k = S.clue, F = S.fin;
     const me = who.pid && !who.tv && !who.host ? player(who.pid) : null;
-    if (m.type === 'buzz') {
-      if (!me) return false;
-      if (S.phase === 'clue' || S.phase === 'countdown') { early.set(me.id, Date.now()); return false; }
-      if (S.phase !== 'open' || k.locked.includes(me.id)) return false;
-      if (Date.now() - (early.get(me.id) || 0) < EARLY_LOCK_MS) return false;
-      k.buzz = me.id;
-      setPhase('buzzed');
-      return true;
-    }
+    if (m.type === 'buzz') return buzz(me, m);
     // Insats och svar kan ändras hela läget ut, så de behöver inget seq.
     if (m.type === 'bet') {
       if (!me || S.phase !== 'final-bet' || !Number.isInteger(m.amount) || m.amount < 0 || m.amount > maxBet(me)) return false;
@@ -344,8 +455,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         // Övningstavlan har bara en ruta, och den lämnar inga spår på den riktiga tavlan.
         if (S.phase === 'practice') {
           if (m.practice !== true) return false;
-          early.clear();
-          S.clue = { practice: true, c: null, r: 0, double: false, buzz: null, result: null, locked: [] };
+          S.clue = newClue({ practice: true });
           setPhase('clue');
           return true;
         }
@@ -355,29 +465,30 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         if (S.used.includes(key)) return false;
         S.used.push(key);
         S.fresh = false;
-        early.clear();
-        S.clue = { c: m.c, r: m.r, double: S.doubles.includes(key), buzz: null, result: null, locked: [] };
+        S.clue = newClue({ c: m.c, r: m.r, double: S.doubles.includes(key) });
         setPhase('clue');
         return true;
       }
       case 'open':
+        // För tidiga tryck medan värden läste frågan gäller den här öppningen.
         if (S.phase !== 'clue') return false;
-        setPhase('countdown');
+        countdown(false);
         return true;
       case 'judge': {
-        // TV:n får också döma, ifall värdens mobil har dött.
+        // TV:n får också döma, ifall värdens mobil har dött. Skiljefrågan ändrar inga poäng.
         if (S.phase !== 'buzzed' || typeof m.ok !== 'boolean') return false;
         const p = player(k.buzz);
-        p.score += m.ok ? value(k) : -value(k);
+        if (!k.tb) p.score += m.ok ? value(k) : -value(k);
         if (m.ok) {
-          if (!k.practice) { S.won[`${k.c},${k.r}`] = p.id; S.turn = p.id; }
+          if (k.tb) S.tie.winner = p.id;
+          else if (!k.practice) { S.won[`${k.c},${k.r}`] = p.id; S.turn = p.id; }
           k.result = 'correct';
           setPhase('reveal');
           return true;
         }
         k.locked.push(p.id);
         k.buzz = null;
-        if (S.players.every((x) => k.locked.includes(x.id))) { k.result = 'nobody'; setPhase('reveal'); } else setPhase('countdown');
+        if (field(k).every((id) => k.locked.includes(id))) { k.result = 'nobody'; setPhase('reveal'); } else countdown(true);
         return true;
       }
       case 'reveal':
@@ -394,8 +505,13 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
           setPhase('practice');
           return true;
         }
+        if (S.phase === 'tiebreak') { tieClue(); return true; }
         if (S.phase !== 'reveal') return false;
         if (k.practice) { toReal(); return true; }
+        if (k.tb) {
+          if (S.tie.winner) { S.clue = null; setPhase('end'); } else tieClue();
+          return true;
+        }
         if (S.used.length >= total()) toFinal();
         else { S.clue = null; setPhase('board'); }
         return true;
@@ -434,10 +550,21 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         return true;
       case 'fnext':
         if (S.phase !== 'final-reveal') return false;
-        if (F.step > F.order.length) { setPhase('end'); return true; }
+        if (F.step > F.order.length) {
+          // Delar flera förstaplatsen blir det skiljefråga i stället för vinnare.
+          const top = ranking(S.players).filter((r) => r.place === 1).map((r) => r.id);
+          if (top.length > 1) { S.tie = { ids: top, n: 0, winner: null }; setPhase('tiebreak'); } else setPhase('end');
+          return true;
+        }
         if (F.step < F.order.length) { const r = result(F.order[F.step]), p = player(r.id); if (p) p.score = r.after; }
         F.step++;
         S.seq++;
+        return true;
+      case 'tieshare':
+        // Värden kan när som helst under skiljefrågan bestämma att det blir delad seger.
+        if (!tbOn() || S.tie.winner) return false;
+        S.clue = null;
+        setPhase('end');
         return true;
       case 'newgame':
         if (S.phase !== 'end') return false;
@@ -447,8 +574,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         return true;
       case 'wipe':
         // Börja om helt: inga spelare, inga poäng, inga spelade omgångar. Värden blir kvar.
-        Object.assign(S, { players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null, intro: null, practice: false, fresh: false });
-        early.clear();
+        Object.assign(S, { players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null, intro: null, practice: false, fresh: false, tie: null });
         setPhase('lobby');
         return true;
       case 'kick':
@@ -464,4 +590,4 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   }
   return { state: () => S, view, join, act };
 }
-if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, PRACTICE, slides };
+if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, PRACTICE, TIEBREAK, slides };

@@ -18,10 +18,20 @@ Kräver Node 20 eller senare. Inget behöver installeras.
 3. Spelarna skannar spelarkoden och skriver sitt namn.
 4. Välj omgång på TV:n eller värdens mobil. Första omgången som inte är spelad är förvald. Spelade omgångar står som "spelad".
 5. Tryck "Starta med genomgång". TV:n visar reglerna på fyra bilder, och värden kan läsa dem högt från mobilen. Sedan kommer en övningsfråga där poängen inte räknas. Efter den nollas poängen och spelet börjar på riktigt. Båda delarna går att hoppa över, och "Starta utan genomgång" går direkt till tavlan.
-6. Värden väljer ruta, läser frågan från sin mobil och öppnar sedan knapparna. Då räknar TV:n och mobilerna ner från 3.
-7. Snabbast får svara. Rätt ger poäng, fel ger minus och de andra får chansen.
+6. Värden väljer ruta, läser frågan från sin mobil och öppnar sedan knapparna. Då räknar TV:n och mobilerna ner från 3, och knapparna tänds samtidigt överallt.
+7. Snabbast reaktion får svara, och har 15 sekunder på sig. Klockan syns på TV:n, hos den som svarar och hos värden. När tiden är ute avgör värden ändå. Rätt ger poäng, fel ger minus och de andra får chansen.
 
-Två rutor ger dubbla poäng. Den som trycker innan knapparna öppnas blir låst en halv sekund.
+Två rutor ger dubbla poäng. Tavlan visar inte vilka. När en sådan väljs visar TV:n en stor skylt, och alla mobiler visar "Dubbla poäng!" innan knapparna öppnas.
+
+Den som trycker innan knappen lyser blir låst tills knappen har lyst i en sekund. Spärren räknas från när knappen tänds, inte från trycket, så den som chansar förlorar mot alla som reagerar inom en sekund.
+
+### Rättvisa knappar
+
+Varje mobil och TV:n mäter hur mycket deras klocka skiljer sig från datorns, flera gånger när de kopplar upp och sedan var 15:e sekund. Servern bestämmer en exakt tid när knapparna tänds, och alla skärmar tänds på den tiden, oavsett när meddelandet kom fram. Mobilen skickar med hur lång tid det tog från att knappen tändes till trycket. Efter första trycket väntar servern ungefär en kvarts sekund på fler tryck, och den med kortast reaktionstid vinner, även om trycket kom fram senare över wifi. TV:n visar reaktionstiderna när någon svarar.
+
+### Skiljefrågan
+
+Delar flera förstaplatsen efter slutfrågan blir det skiljefråga. Bara de som delar förstaplatsen får buzza, och poängen ändras inte. Första rätta svaret vinner. Svarar någon fel får de andra chansen. Får ingen rätt kommer nästa skiljefråga. När frågorna är slut blir det delad seger, och värden kan när som helst välja delad seger.
 
 ### Slutfrågan
 
@@ -74,6 +84,8 @@ Frågorna ligger i `questions.js`. Den innehåller alla svar, så visa den inte 
       { name: 'Omgång 2', categories: [ /* ... */ ], final: { /* ... */ } },
     ];
 
+Varje omgång kan ha egna skiljefrågor, `tiebreak: [{ q: 'Frågan', a: 'Svaret' }, ...]`, med `accept`, `fact` och engelska fält som vanliga frågor. De används först. Utan dem, eller när de är slut, används tre inbyggda.
+
 Varje omgång kan också ha en egen övningsfråga, `practice: { cat: 'Övning', q: 'Frågan', a: 'Svaret' }`, med `accept` och `fact` på samma sätt. Utan den används en inbyggd fråga om spelets namn.
 
 `accept` och `fact` får utelämnas. `accept` kan vara en text eller en lista och syns bara för värden. `fact` visas på TV:n och hos värden när svaret visas. Om du ändrar filen behålls spelarna, men spelet börjar om från starten.
@@ -91,5 +103,6 @@ Testerna för spelreglerna körs med `node --test test/*.test.js`.
 - 128 bitars slumpade koder för spelare och värd. Värdkoden gäller en gång. Sessionen ligger i en HttpOnly-kaka och sparas bara hashad.
 - Svaret skickas bara till värden, och till TV:n när det ska visas.
 - Insatser och svar på slutfrågan ser bara spelaren själv, tills de visas på TV:n. Svaren ser värden när det är dags att rätta.
-- Kontroll av Host och Origin (mot DNS rebinding och CSRF), strikt CSP, begränsad storlek och takt på anrop.
+- Kontroll av Host och Origin (mot DNS rebinding och CSRF), strikt CSP, begränsad storlek och takt på anrop. Det gäller också klockan, `POST /api/time`, som bara svarar med serverns tid.
+- Mobilens reaktionstid rimlighetskontrolleras: den kan inte vara negativ, och inte längre än tiden tills trycket kom fram.
 - Trafiken är okrypterad HTTP. Någon annan på samma wifi kan i teorin avlyssna den, så använd ett nät du litar på.

@@ -163,3 +163,26 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .secret .other { font-size: 18px; font-weight: 700; opacity: .7; }
 .hosting .q .other, .play .q .other { font-size: 20px; }
 .pick button small.other { font-weight: 600; }
+/* Dubbla poäng: stor skylt när rutan väljs, sedan ett tydligt märke */
+.splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; border-radius: 2vh; background: #f5b731; color: var(--ink); animation: pop .5s cubic-bezier(.2, 1.6, .4, 1); }
+.splash .big { font-size: min(18vh, 11vw); font-weight: 800; letter-spacing: -.03em; line-height: .95; }
+.splash .val { font-size: 9vh; font-weight: 800; background: var(--ink); color: #f5b731; padding: .5vh 4vh; border-radius: 1.5vh; }
+@keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.clue .dbl { background: #f5b731; color: var(--ink); font-size: 4.2vh; font-weight: 800; padding: .8vh 3vh; border-radius: 1vh; box-shadow: 0 0 0 .5vh var(--ink); letter-spacing: .02em; }
+.dbl { background: #f5b731; color: var(--ink); font-weight: 800; font-size: 24px; border-radius: 10px; padding: 12px 14px; text-align: center; }
+/* Svarstiden, fäst vid namnet på den som svarar */
+.answer { display: flex; align-items: center; gap: 3vw; background: var(--ink); color: var(--paper); border-radius: 2vh; padding: 1.5vh 4vh; }
+.answer .who { font-size: 6vh; font-weight: 800; color: var(--c); }
+.answer .count { font-size: 12vh; line-height: 1; }
+.answer.up { background: #8a1f1b; } .answer .upnote { font-size: 5vh; font-weight: 800; }
+.clue .race { font-size: 2.6vh; font-weight: 600; opacity: .8; font-variant-numeric: tabular-nums; }
+.buzz .left { display: block; font-size: 64px; font-variant-numeric: tabular-nums; margin-top: 8px; }
+.hosting .note.left { font-size: 24px; font-weight: 800; color: var(--paper); } .hosting .note.left .count { font-variant-numeric: tabular-nums; }
+.hosting .note.up { color: #ff8580; }
+/* Skiljefrågan */
+.tied { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 1.5vh; justify-content: center; }
+.tied li { background: var(--c); color: var(--ink); font-size: 5vh; font-weight: 800; padding: 1vh 3vh; border-radius: 1vh; }
+.tiehead { display: grid; gap: 1.5vh; justify-items: center; } .tiehead p { font-size: 5vh; font-weight: 800; color: #b3261e; }
+.clue.tb .tied li { font-size: 3.4vh; padding: .6vh 2vh; }
+.fin.tie .cat { font-size: 5vh; }
+.final h1 .tiewon { display: block; font-size: .4em; font-weight: 700; color: #f5b731; margin-top: 1.5vh; }

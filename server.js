@@ -201,6 +201,13 @@ async function handle(req, res) {
     const m = await readJson(req);
     return m.host === true ? claimHost(ctx, m, res) : joinPlayer(ctx, m, res);
   }
+  // Klockan: mobilerna och TV:n mäter sin skillnad mot serverns klocka med flera korta fram-och-tillbaka.
+  // POST, så att samma kontroll av Host, Origin och takt gäller som för allt annat. Tiden läses så sent som möjligt.
+  if (url === '/api/time') {
+    if (limited(ip, 20, 'time')) return json(res, 429, { ok: false });
+    await readJson(req);
+    return json(res, 200, { now: Date.now() });
+  }
   if (url === '/api/action') {
     if (limited(ip, 25, 'act')) return json(res, 429, { ok: false });
     const m = await readJson(req);

@@ -2,7 +2,8 @@
 const app = document.querySelector('.phone .app');
 const offline = document.querySelector('.phone .offline');
 const [, kind, token] = /^\/([jv])\/([\w-]{22})$/.exec(location.pathname) || [];
-let st = null, earlyUntil = 0, live = null, redo = false;
+// myEarly och myPress: vilken öppning mobilen tryckte för tidigt i, och vilken den buzzade i.
+let st = null, myEarly = '', myPress = '', live = null, redo = false;
 const act = (type, extra) => post('/api/action', { type, seq: st.seq, ...extra });
 const big = (label, cls, fn, off) => h('button', { class: `big ${cls || ''}`, onclick: fn, disabled: off }, label);
 const byId = (id) => st.players.find((p) => p.id === id);
@@ -56,17 +57,43 @@ function wakeSound() {
   } catch { ac = null; }
 }
 for (const type of ['pointerdown', 'touchend', 'click']) document.addEventListener(type, wakeSound, { capture: true, passive: true });
-function buzz() {
-  const me = byId(st.me);
-  if (st.phase === 'clue' || (st.phase === 'countdown' && !st.clue.locked.includes(me.id))) {
-    earlyUntil = Date.now() + 500;
-    setTimeout(render, 510);
-    act('buzz'); render(); return;
-  }
-  if (st.phase !== 'open' || Date.now() < earlyUntil) return;
-  if (navigator.vibrate) navigator.vibrate(60);
-  act('buzz');
+const ASKS = ['clue', 'countdown', 'open'];
+const openKey = (k) => `${k.at}.${k.opening}`;
+// Ett tryck medan värden läser frågan gäller nästa öppning.
+const earlyKey = (k) => (st.phase === 'clue' ? `${k.at}.${k.opening + 1}` : openKey(k));
+// I skiljefrågan får bara de som delar förstaplatsen buzza.
+const inTie = () => !st.tie || st.tie.ids.includes(st.me);
+const tiedList = () => st.tie.ids.map(nameOf);
+// Spärrad för ett för tidigt tryck, enligt mobilen själv eller servern: tills knappen har lyst i earlyMs.
+function earlyLock(k, at = serverNow()) {
+  if (!k.early && myEarly !== earlyKey(k)) return false;
+  return st.phase === 'clue' || k.openAt === null || at < k.openAt + k.earlyMs;
 }
+// Trycket mäts i serverns tid och jämförs med när knappen tändes. Reaktionstiden skickas med.
+function buzz(e) {
+  const k = st.clue, me = byId(st.me);
+  if (!k || !ASKS.includes(st.phase) || k.locked.includes(me.id) || !inTie() || myPress === openKey(k)) return;
+  const at = eventTime(e);
+  if (st.phase === 'clue' || k.openAt === null || at < k.openAt) {
+    if (earlyLock(k, at)) return;
+    myEarly = earlyKey(k);
+    act('buzz', { early: true });
+    render();
+    return;
+  }
+  if (earlyLock(k, at)) return;
+  const key = openKey(k);
+  myPress = key;
+  if (navigator.vibrate) navigator.vibrate(60);
+  act('buzz', { pressedAt: Math.round(at), openAt: k.openAt }).then((r) => { if (!r.ok && myPress === key) { myPress = ''; render(); } });
+  render();
+}
+// Svarstiden efter buzzen. Vid 0 ritas sidan om så att det står att tiden är ute.
+function answerTime() {
+  const done = timeLeft(st) <= 0;
+  return { done, el: countdown(st, null, { zero: true, onZero: () => { if (!done) render(); } }) };
+}
+const dbl = (k) => k && k.double && ASKS.includes(st.phase) && h('p', { class: 'dbl' }, t('doubleFor', k.value));
 function playerView() {
   const me = byId(st.me), k = st.clue, p = st.phase, F = st.fin;
   const chooser = st.players.find((x) => x.turn);
@@ -76,13 +103,25 @@ function playerView() {
   if (p === 'intro') { label = t('watchTv'); note = tx(st.intro, 'title'); }
   if (p === 'practice') { label = t('practice'); note = t('practiceSoon'); }
   if (p === 'board') { if (me.turn) label = t('youPick'); note = me.turn ? t('tellHost') : t('picksQ', chooser ? chooser.name : t('someone')); }
-  if (p === 'clue') { if (Date.now() < earlyUntil) label = t('tooEarly'); cls = 'ready'; note = t('listenPress'); }
-  if (p === 'countdown' && !k.locked.includes(me.id)) { label = Date.now() < earlyUntil ? t('tooEarly') : countdown(st); cls = 'ready'; note = t('getReady'); }
-  if (p === 'open' || p === 'countdown') {
-    if (k.locked.includes(me.id)) { label = t('out'); note = t('outNote'); } else if (p === 'open') { label = t('press'); cls = 'live'; note = t('fastest'); }
+  if (p === 'tiebreak') { label = t('tiebreak'); cls = inTie() ? 'ready' : ''; note = inTie() ? t('youreTied') : t('onlyThese', tiedList()); }
+  if (ASKS.includes(p)) {
+    cls = 'ready';
+    if (k.locked.includes(me.id)) { label = t('out'); note = t('outNote'); cls = ''; }
+    else if (lit(st) && myPress === openKey(k)) { label = t('pressed'); note = t('pressedNote'); cls = 'mine'; }
+    else if (earlyLock(k)) { label = t('tooEarly'); note = t('tooEarlyNote'); }
+    else if (lit(st)) { label = t('press'); cls = 'live'; note = t('fastest'); }
+    else if (p === 'countdown') { label = countdown(st); note = t('getReady'); }
+    else note = t('listenPress');
   }
-  if (p === 'buzzed') { const mine = hit === me; label = mine ? t('answer') : t('tooLate'); cls = mine ? 'mine' : ''; note = mine ? t('youFirst') : t('wasFirst', hit.name); }
+  if (p === 'buzzed') {
+    const mine = hit === me, left = mine && answerTime();
+    label = mine ? [t('answer'), left.done ? null : h('small', { class: 'left' }, left.el, t('sec'))] : t('tooLate');
+    cls = mine ? 'mine' : '';
+    note = mine ? (left.done ? t('timeUpHost') : t('youFirst')) : t('wasFirst', hit.name);
+  }
   if (p === 'reveal') { if (hit === me && k.result === 'correct') label = t('correct'); note = t('answerOnTv'); }
+  // Skiljefrågan för de andra: titta bara.
+  if (k && k.tb && !inTie() && [...ASKS, 'buzzed', 'reveal'].includes(p)) { label = t('watchTv'); cls = ''; note = t('onlyThese', tiedList()); }
   if (p === 'final-judge') { label = t('hostChecks'); note = F.myAnswer ? t('yourAnswerIs', F.myAnswer) : t('noTime'); }
   if (p === 'final-reveal') {
     const r = F.mine;
@@ -91,12 +130,13 @@ function playerView() {
   if (p === 'end') {
     const r = (st.ranks || []).find((x) => x.id === me.id);
     label = r ? t('placeN', r.place) : t('over'); note = t('thanks');
+    if (st.tie && st.tie.winner === me.id) note = `${me.name} ${t('wonTie')}! ${t('thanks')}`;
   }
   // pointerdown är snabbare än click. Click behövs bara för tangentbord.
   return h('div', { class: `play c${me.color}${p === 'intro' ? ' intro' : ''}` }, lang(),
-    h('header', null, h('span', null, me.name), h('b', null, score(me.score))), trial(),
-    h('button', { class: `buzz ${cls}`, 'aria-disabled': cls !== 'live', onpointerdown: (e) => { e.preventDefault(); buzz(); },
-      onclick: (e) => { if (e.detail === 0) buzz(); } }, label),
+    h('header', null, h('span', null, me.name), h('b', null, score(me.score))), trial(), dbl(k),
+    h('button', { class: `buzz ${cls}`, 'aria-disabled': cls !== 'live', onpointerdown: (e) => { e.preventDefault(); buzz(e); },
+      onclick: (e) => { if (e.detail === 0) buzz(e); } }, label),
     h('p', { class: 'note', role: 'status' }, note));
 }
 
@@ -192,6 +232,11 @@ function hostView() {
       h('details', null, h('summary', null, t('endRound')),
         h('p', { class: 'note' }, t('endRoundText')),
         h('button', { class: 'wide', onclick: () => act('finish') }, t('toFinalNow'))));
+  } else if (p === 'tiebreak') {
+    kids.push(h('h1', null, t('tiebreak')), h('ul', { class: 'names' }, st.tie.ids.map((id) => h('li', { class: `c${byId(id).color}` }, `${nameOf(id)}: ${score(byId(id).score)}`))),
+      h('p', { class: 'note' }, t('tieHost')),
+      h('div', { class: 'foot' }, big(t('showTieQ'), 'go', () => act('next')),
+        h('button', { class: 'wide', onclick: () => act('tieshare') }, t('shareWinNow'))));
   } else if (p === 'final-bet') {
     kids.push(h('h1', null, t('final')), h('p', { class: 'meta' }, t('category') + tx(F, 'cat')),
       h('p', { class: 'note' }, t('readCat')),
@@ -224,17 +269,24 @@ function hostView() {
     kids.push(h('div', { class: 'foot' }, big(label, 'go', () => act('fnext'))));
   } else if (k) {
     const hit = byId(k.buzz);
-    kids.push(trial(), h('p', { class: 'meta' }, t('hostPoints', tx(k, 'cat'), k.value, k.double)), twin('p', 'q', k.q, k.q_en),
+    kids.push(trial(), k.tb && h('p', { class: 'trial' }, t('tiebreak'), ' ', t('onlyThese', tiedList())), dbl(k),
+      h('p', { class: 'meta' }, k.tb ? t('tiebreakCat') : t('hostPoints', tx(k, 'cat'), k.value, k.double)), twin('p', 'q', k.q, k.q_en),
       secret(k, p === 'reveal'));
     const foot = [];
     if (p === 'clue') foot.push(h('p', { class: 'note' }, t('readThenOpen')), big(t('openButtons'), 'go', () => act('open')));
-    if (p === 'countdown') foot.push(h('p', { class: 'note' }, t('opensIn'), countdown(st)));
-    if (p === 'open') foot.push(h('p', { class: 'note' }, t('waitFastest')));
-    if (p === 'buzzed') foot.push(h('p', { class: `who c${hit.color}` }, t('answering', hit.name) + (hit.online ? '' : t('phoneOff'))),
-      h('div', { class: 'two' }, big(t('wrong'), 'bad', () => act('judge', { ok: false })), big(t('right'), 'good', () => act('judge', { ok: true }))));
+    if (p === 'countdown' && !lit(st)) foot.push(h('p', { class: 'note' }, t('opensIn'), countdown(st)));
+    if (p === 'open' || (p === 'countdown' && lit(st))) foot.push(h('p', { class: 'note' }, t('waitFastest')));
+    if (p === 'buzzed') {
+      const left = answerTime();
+      foot.push(h('p', { class: `who c${hit.color}` }, t('answering', hit.name) + (hit.online ? '' : t('phoneOff'))),
+        h('p', { class: `note left${left.done ? ' up' : ''}` }, left.done ? t('timeUpYou') : [t('answerLeft'), left.el, t('sec')]),
+        h('div', { class: 'two' }, big(t('wrong'), 'bad', () => act('judge', { ok: false })), big(t('right'), 'good', () => act('judge', { ok: true }))));
+    }
     if (['clue', 'countdown', 'open'].includes(p)) foot.push(h('button', { class: 'wide', onclick: () => act('reveal') }, t('skipShow')));
     if (p === 'reveal' && k.practice) foot.push(h('p', { class: 'note' }, t('practiceDone')), big(t('nextForReal'), 'go', () => act('next')));
+    else if (p === 'reveal' && k.tb) foot.push(big(t(st.tie.winner ? 'showWinner' : st.tie.left ? 'nextTie' : 'shareWin'), 'go', () => act('next')));
     else if (p === 'reveal') foot.push(big(t('nextQ'), '', () => act('next')));
+    if (k.tb && !st.tie.winner) foot.push(h('details', null, h('summary', null, t('shareWin')), h('button', { class: 'wide', onclick: () => act('tieshare') }, t('shareWinNow'))));
     kids.push(h('div', { class: 'foot' }, foot));
   } else kids.push(h('p', { class: 'note' }, t('overTv')),
     h('div', { class: 'foot' }, big(t('sameAgain'), 'go', () => act('newgame'))));
@@ -242,7 +294,8 @@ function hostView() {
   kids.push(h('details', { class: 'wipe' }, h('summary', null, t('wipe')),
     h('p', { class: 'note' }, t('wipeText')),
     h('button', { class: 'wide bad', onclick: () => act('wipe') }, t('wipeYes'))));
-  const sub = p === 'lobby' ? t('waitPlayers') : p === 'intro' ? t('subIntro', round) : st.practice ? t('subPractice', round) : p.startsWith('final') ? t('subFinal', round) : p === 'end' ? round : t('subLeft', round, st.left);
+  const sub = p === 'lobby' ? t('waitPlayers') : p === 'intro' ? t('subIntro', round) : st.practice ? t('subPractice', round) : p.startsWith('final') ? t('subFinal', round)
+    : p === 'end' ? round : st.tie ? t('subTie', round) : t('subLeft', round, st.left);
   return h('div', { class: 'hosting' }, lang(), h('header', null, h('span', null, t('youHost'), h('small', null, sub))), kids);
 }
 function render() {
@@ -264,7 +317,11 @@ function render() {
   const open = [...app.querySelectorAll('details')].map((d) => d.open);
   app.replaceChildren(st.role === 'host' ? hostView() : playerView());
   app.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
+  // Knappen tänds och spärren släpper på servertiden, utan att vänta på servern.
+  const k = st.clue;
+  if (k) wakeAt(render, k.openAt, k.openAt + k.earlyMs);
 }
+clock.onChange = () => { if (st && !live) render(); };
 const reconnect = connect('/events', (s) => {
   // Summern låter på mobilen hos den som hann först.
   const won = s.role === 'player' && s.phase === 'buzzed' && s.clue && s.clue.buzz === s.me && !(st && st.seq === s.seq);

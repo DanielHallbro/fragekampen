@@ -30,13 +30,14 @@ function wakeSound() {
 for (const type of ['pointerdown', 'click', 'keydown']) document.addEventListener(type, wakeSound);
 // Vilken låt som hör till vilket läge. Allt annat får "hiss".
 // Genomgången och övningstavlan har tavlans musik, övningsfrågan har frågemusiken.
-const MUSIC = { intro: 'hiss', practice: 'hiss', clue: 'fraga', countdown: 'fraga', open: 'fraga',
+const MUSIC = { intro: 'hiss', practice: 'hiss', clue: 'fraga', countdown: 'fraga', open: 'fraga', tiebreak: 'vanta',
   'final-bet': 'vanta', 'final-answer': 'final', 'final-judge': 'vanta', 'final-reveal': 'vanta' };
 function updateMusic() {
   if (!setMusic || !st) return;
   const p = st.phase;
   // Tyst när någon svarar, så att alla hör. Lägre medan värden läser frågan och när svaren visas.
-  setMusic(!musicOn || p === 'buzzed' ? null : MUSIC[p] || 'hiss', p === 'clue' || p === 'final-reveal');
+  // Slutfrågans musik följer den verkliga tiden kvar, även om sidan laddas om mitt i.
+  setMusic(!musicOn || p === 'buzzed' ? null : MUSIC[p] || 'hiss', p === 'clue' || p === 'final-reveal', st.timer && st.timer.from ? serverNow() - st.timer.from : 0);
 }
 function musicBtn() {
   const ready = soundReady();
@@ -67,12 +68,23 @@ function tickSound(n) {
   tone([440], 0.1);
 }
 const RIGHT = [523, 659, 784, 1047], WRONG = [262, 196];
+// Ljud som hör till en servertid (knapparna tänds, svarstiden tar slut) spelas en gång per tillfälle.
+const played = new Set();
+function once(key, fn) { if (!played.has(key)) { played.add(key); fn(); } }
+// Fanfar för dubbla poäng: trumvirvel, stigande fanfar och ett ackord.
+function doubleFanfare() {
+  tone([196, 196, 196, 196, 196, 196, 196, 196], 0.045, 'square');
+  setTimeout(() => tone([392, 523, 659, 784, 0, 659, 784, 1047], 0.11, 'square'), 380);
+  setTimeout(() => { tone([1047], 0.5); tone([1319], 0.5); tone([1568], 0.5); }, 1300);
+}
 function sounds(a, b) {
   if (!a || a.seq === b.seq) return;
-  if (b.phase === 'clue') tone(b.clue.double ? [523, 659, 784, 1047, 1319] : [392, 523]);
+  if (b.phase === 'clue' && b.clue.double && a.phase !== 'clue') doubleFanfare();
+  else if (b.phase === 'clue') tone([392, 523]);
+  else if (b.phase === 'tiebreak') tone([392, 0, 392, 523, 0, 523, 659, 784], 0.12, 'square');
   else if (b.phase === 'buzzed') { buzzer(BUZZ_HZ[b.players.find((p) => p.id === b.clue.buzz).color]); }
   else if (a.phase === 'buzzed' && b.phase === 'countdown') tone([196, 147], 0.2, 'sawtooth');
-  else if (b.phase === 'open' || b.phase === 'final-answer') tone([880], 0.12);
+  else if (b.phase === 'final-answer') tone([880], 0.12);
   else if (b.phase === 'reveal') tone(b.clue.result === 'correct' ? RIGHT : WRONG, 0.13);
   else if (b.phase === 'final-bet') tone([392, 494, 587, 784], 0.18);
   else if (b.phase === 'final-judge') tone([660, 440], 0.15);
@@ -154,26 +166,58 @@ function board() {
   // Efter genomgången syns en rad tills första rutan väljs.
   return st.fresh ? h('div', { class: 'boardwrap' }, h('p', { class: 'banner' }, t('forReal')), grid) : grid;
 }
+// Hur länge TV:n visar den stora skylten när en ruta med dubbla poäng väljs.
+const SPLASH_MS = 2500;
+// Läget som syns: knapparna lyser på servertiden, även om servern inte hunnit säga det än.
+const shown = () => (st.phase === 'countdown' && lit(st) ? 'open' : st.phase);
+const names = (ids) => ids.map((id) => byId(id).name);
+// De som delar förstaplatsen, i sina färger.
+const tiedNames = () => h('ul', { class: 'tied' }, st.tie.ids.map((id) => { const x = byId(id); return h('li', { class: `c${x.color}` }, x.name); }));
+function splash(k) {
+  return h('div', { class: 'splash' }, h('p', { class: 'big' }, t('doubleSplash')), h('p', { class: 'val' }, t('pointsN', k.value)));
+}
+// Reaktionstiderna från insamlingen, så att alla ser varför någon vann.
+const race = (k) => k.race && k.race.length > 1 && h('p', { class: 'race' }, t('reactions'), ': ',
+  k.race.map((x) => `${byId(x.id).name} ${t('react', x.rt)}`).join(' · '));
+function answerClock(hit) {
+  const done = timeLeft(st) <= 0, key = `${st.clue.at}.${st.clue.opening}`;
+  const left = countdown(st, null, { zero: true, onZero: () => { if (done) return; once(`up.${key}`, () => tone([220, 0, 220, 0, 165], 0.18, 'square')); render(); } });
+  return h('div', { class: `answer c${hit.color}${done ? ' up' : ''}` }, h('span', { class: 'who' }, hit.name),
+    done ? h('span', { class: 'upnote' }, t('timeUpHost')) : left);
+}
 function clue() {
-  const k = st.clue, p = st.phase;
+  const k = st.clue, p = shown();
   const hit = k.buzz ? byId(k.buzz) : null;
+  if (k.double && p === 'clue' && serverNow() < k.at + SPLASH_MS) return splash(k);
   const teamCls = hit && (p === 'buzzed' || p === 'reveal') ? ` hit c${hit.color}` : '';
   let status = '';
   if (p === 'clue') status = t('listen');
   if (p === 'countdown') status = t('getReadyAll');
   if (p === 'open') status = t('pressNow');
-  if (p === 'buzzed') status = t('answering', hit.name);
-  if (p === 'reveal') status = k.result === 'correct' ? t('rightTo', k.value, hit.name) : k.result === 'timeout' ? t('timeUp') : t('noPoints');
+  if (p === 'reveal' && k.tb) status = k.result === 'correct' ? t('tieRight', hit.name) : t(st.tie.left ? 'tieAgain' : 'tieNoneLeft');
+  else if (p === 'reveal') status = k.result === 'correct' ? t('rightTo', k.value, hit.name) : k.result === 'timeout' ? t('timeUp') : t('noPoints');
   if (p === 'reveal' && k.practice) status += t('resetAfter');
-  return h('div', { class: `clue ${p}${teamCls}` },
+  // Skiljefrågan har rubriken och namnen i stället för kategori och poäng.
+  const meta = !k.tb && h('p', { class: 'meta' }, t('points', tx(k, 'cat'), k.value));
+  return h('div', { class: `clue ${p}${teamCls}${k.tb ? ' tb' : ''}` },
     k.practice && h('p', { class: 'trial' }, t('trial')),
-    h('p', { class: 'meta' }, t('points', tx(k, 'cat'), k.value), k.double && h('b', null, t('double'))),
+    k.double && h('p', { class: 'dbl' }, t('doubleFor', k.value)),
+    k.tb && h('div', { class: 'tiehead' }, h('p', null, t('tiebreak')), tiedNames()),
+    meta,
     tw('p', 'q', k.q, k.q_en),
     p === 'reveal' && tw('p', 'a', k.a, k.a_en),
     p === 'reveal' && k.fact && tw('p', 'fact', k.fact, k.fact_en),
     p === 'countdown' && countdown(st, tickSound),
-    p === 'open' && h('div', { class: 'timer' }, h('i')),
-    h('p', { class: 'status' }, status));
+    p === 'open' && h('div', { class: 'timer', 'data-to': k.openAt + k.openMs, 'data-total': k.openMs }, h('i')),
+    p === 'buzzed' && answerClock(hit),
+    (p === 'buzzed' || p === 'reveal') && race(k),
+    status && h('p', { class: 'status' }, status));
+}
+// Skiljefrågan: vilka som delar förstaplatsen.
+function tiebreak() {
+  const top = byId(st.tie.ids[0]);
+  return h('div', { class: 'fin tie' }, h('h1', null, t('tiebreak')), tiedNames(),
+    h('p', { class: 'cat' }, t('tiedOn', names(st.tie.ids), score(top.score))), h('p', { class: 'rules' }, t('tieRule')));
 }
 
 // Slutfrågan
@@ -189,7 +233,7 @@ function finalBet() {
 const finHead = (F) => [h('p', { class: 'meta' }, t('finalCat', tx(F, 'cat'))), tw('p', 'q', F.q, F.q_en)];
 function finalAnswer() {
   return h('div', { class: 'fin' }, finHead(st.fin),
-    h('div', { class: 'clock' }, countdown(st)), h('div', { class: 'timer' }, h('i')),
+    h('div', { class: 'clock' }, countdown(st)), h('div', { class: 'timer', 'data-to': st.timer.to, 'data-total': st.timer.total }, h('i')),
     ticks(st.fin.answered, t('hasAnswered'), t('typing')), hostQr());
 }
 function finalJudge() {
@@ -230,7 +274,8 @@ function finalReveal() {
 function end() {
   const ranks = st.ranks, top = ranks.filter((r) => r.place === 1).map((r) => byId(r.id).name);
   const title = top.length > 1 ? t('sharedWin', top) : t('wins', top[0]);
-  return h('div', { class: 'final' }, h('h1', null, title),
+  const won = st.tie && st.tie.winner;
+  return h('div', { class: 'final' }, h('h1', null, title, won && h('small', { class: 'tiewon' }, t('wonTie'))),
     h('ol', null, ranks.map((r) => { const p = byId(r.id); return h('li', { class: `c${p.color}${r.place === 1 ? ' top' : ''}` },
       h('small', null, t('place', r.place)), h('span', null, p.name), h('b', null, score(p.score))); })));
 }
@@ -244,11 +289,14 @@ function controls() {
   }
   if (p === 'intro') out.push(b(t('skipIntro'), () => act('skipintro')), b(t(st.intro.step < st.intro.count - 1 ? 'next' : 'toPractice'), () => act('next')));
   if (p === 'practice') out.push(b(t('skipPractice'), () => act('skippractice')));
+  if (p === 'tiebreak') out.push(b(t('showTieQ'), () => act('next')));
   if (p === 'clue') out.push(b(t('openButtons'), () => act('open')));
   // Värdens mobil är borta: då kan datorn döma.
   if (p === 'buzzed' && !st.hostOnline) out.push(b(t('wrong'), () => act('judge', { ok: false })), b(t('right'), () => act('judge', { ok: true })));
   if (['clue', 'countdown', 'open', 'buzzed'].includes(p)) out.push(b(t('showA'), () => act('reveal')));
-  if (p === 'reveal') out.push(b(t(st.clue.practice ? 'nextForReal' : 'next'), () => act('next')));
+  if (p === 'reveal' && st.clue.tb) out.push(b(t(st.tie.winner ? 'showWinner' : st.tie.left ? 'nextTie' : 'shareWin'), () => act('next')));
+  else if (p === 'reveal') out.push(b(t(st.clue.practice ? 'nextForReal' : 'next'), () => act('next')));
+  if (st.tie && !st.tie.winner && p !== 'end') out.push(confirmBtn('share', t('shareWin'), t('shareWinSure'), () => act('tieshare')));
   if (p.startsWith('final') && st.hasHost && !st.hostOnline) out.push(swapHost());
   if (p === 'final-bet') out.push(st.fin.ready ? b(t('showQ'), () => act('fq')) : confirmBtn('fq', t('showQAnyway'), t('showQSure'), () => act('fq', { force: true })));
   if (p === 'final-answer') out.push(confirmBtn('stop', t('stop'), t('stopSure'), () => act('fstop')));
@@ -258,20 +306,32 @@ function controls() {
   out.push(b(t('fullscreen'), () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})));
   return h('div', { class: 'ctl' }, out);
 }
-const VIEWS = { lobby, end, intro, practice, 'final-bet': finalBet, 'final-answer': finalAnswer, 'final-judge': finalJudge, 'final-reveal': finalReveal,
+const VIEWS = { lobby, end, intro, practice, tiebreak, 'final-bet': finalBet, 'final-answer': finalAnswer, 'final-judge': finalJudge, 'final-reveal': finalReveal,
   board: () => (showQr ? joinCards(false) : board()) };
 function render() {
   if (!st || st.role !== 'tv') return;
   const p = st.phase;
   if (p !== 'board') showQr = false;
   app.replaceChildren((VIEWS[p] || clue)());
-  const fill = app.querySelector('.timer i');
-  if (fill) fill.animate([{ transform: `scaleX(${timeLeft(st) / st.timer.total})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, timeLeft(st)), fill: 'forwards' });
+  // Tidslinjen räknas mot serverns tid, så den går lika på alla skärmar.
+  const line = app.querySelector('.timer');
+  if (line) {
+    const total = Number(line.getAttribute('data-total')), left = Math.max(0, Number(line.getAttribute('data-to')) - serverNow());
+    line.querySelector('i').animate([{ transform: `scaleX(${Math.min(1, left / total)})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, left), fill: 'forwards' });
+  }
+  // Ljudet när knapparna tänds spelas på servertiden, inte när meddelandet kommer.
+  const k = st.clue;
+  if (k && shown() === 'open' && prev) once(`open.${k.at}.${k.opening}`, () => tone([880], 0.12));
+  // Rita om när knapparna tänds och när skylten för dubbla poäng ska bort.
+  wakeAt(render, k && k.openAt, k && k.double && st.phase === 'clue' && k.at + SPLASH_MS);
   bar.hidden = p === 'lobby';
   if (p === 'lobby') return;
+  // Under skiljefrågan är de som inte delar förstaplatsen nedtonade.
+  const out = (x) => (st.clue && st.clue.locked.includes(x.id) && p !== 'reveal') || (st.tie && p !== 'end' && !st.tie.ids.includes(x.id));
   bar.replaceChildren(h('div', { class: 'scores' }, st.players.map((x) => h('div', {
-    class: `score c${x.color}${p === 'board' && x.turn ? ' turn' : ''}${st.clue && st.clue.locked.includes(x.id) && p !== 'reveal' ? ' out' : ''}${x.online ? '' : ' off'}` },
+    class: `score c${x.color}${p === 'board' && x.turn ? ' turn' : ''}${out(x) ? ' out' : ''}${x.online ? '' : ' off'}` },
     h('b', null, score(x.score)), h('span', null, p === 'board' && x.turn ? t('picks', x.name) : x.name)))), controls());
 }
+clock.onChange = render;
 connect('/events?tv=1', (s) => { prev = st; st = s; st.at = Date.now(); if (prev && prev.seq !== s.seq) confirming = null; sounds(prev, s); updateMusic(); render(); },
   (ok) => { offline.hidden = ok; });
