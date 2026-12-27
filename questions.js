@@ -10,13 +10,13 @@ module.exports = [
         { q: 'Vilken flod rinner genom Kairo?', a: 'Nilen', fact: 'Strax norr om Kairo breder Nilen ut sig i ett stort delta mot Medelhavet.' }, // källa: https://en.wikipedia.org/wiki/Nile
         { q: 'Vilken stad är Turkiets huvudstad?', a: 'Ankara', fact: 'Ankara blev huvudstad 1923, samma år som republiken utropades. Innan dess styrdes riket från Istanbul.' }, // källa: https://en.wikipedia.org/wiki/Ankara
         { q: 'Vilken stad är Australiens huvudstad?', a: 'Canberra', fact: 'Parlamentet satt i Melbourne ända tills det flyttade till Canberra 1927.' }, // källa: https://nca.gov.au/education/canberras-history/canberra-seat-government
-        { q: 'Vilken sydamerikansk huvudstad byggdes från grunden och invigdes 1960?', a: 'Brasília', accept: 'Brasilia', fact: 'Arkitekten Oscar Niemeyer ritade de flesta av stadens offentliga byggnader.' }, // källa: https://en.wikipedia.org/wiki/Construction_of_Bras%C3%ADlia
+        { q: 'Vilken sydamerikansk huvudstad byggdes från grunden mitt i inlandet och ersatte Rio de Janeiro?', a: 'Brasília', accept: 'Brasilia', fact: 'Staden invigdes 1960. Arkitekten Oscar Niemeyer ritade de flesta av dess offentliga byggnader.' }, // källa: https://en.wikipedia.org/wiki/Construction_of_Bras%C3%ADlia
       ] },
       { name: 'Sverige', clues: [
         { q: 'Vilken är Sveriges största sjö?', a: 'Vänern', fact: 'Vänern är Europas tredje största sjö, efter Ladoga och Onega i Ryssland.' }, // källa: https://www.smhi.se/kunskapsbanken/hydrologi/de-stora-sjoarna/fakta-om-vanern
         { q: 'Vad heter Sveriges högsta berg?', a: 'Kebnekaise', fact: 'Sydtoppen är täckt av en glaciär, så dess höjd varierar från år till år.' }, // källa: https://www.svt.se/nyheter/vetenskap/har-ar-sveriges-hogsta-punkt-just-nu
-        { q: 'Vilket år gick Sverige över till högertrafik?', a: '1967', fact: 'Bytet skedde klockan fem på morgonen söndagen den 3 september, på Dagen H.' }, // källa: https://sverigesradio.se/artikel/6765227
-        { q: 'Hur många landskap har Sverige?', a: '25', accept: 'Tjugofem', fact: 'Landskapen styr ingenting längre. Redan 1634 tog länen över förvaltningen.' }, // källa: https://sv.wikipedia.org/wiki/Sveriges_landskap
+        { q: 'Vad kallades dagen då Sverige bytte från vänstertrafik till högertrafik?', a: 'Dagen H', accept: 'H-dagen, Dag H', fact: 'Bytet skedde klockan fem på morgonen söndagen den 3 september 1967.' }, // källa: https://sv.wikipedia.org/wiki/Dagen_H
+        { q: 'Vilket är Sveriges största landskap till ytan?', a: 'Lappland', fact: 'Lappland är nästan 110 000 kvadratkilometer, ungefär en fjärdedel av hela Sverige.' }, // källa: https://sv.wikipedia.org/wiki/Lappland,_Sverige
         { q: 'Vilket är Sveriges minsta landskap till ytan?', a: 'Öland', fact: 'Öland är 1 342 kvadratkilometer, inte ens hälften av näst minsta landskapet Blekinge.' }, // källa: https://sv.wikipedia.org/wiki/Sveriges_landskap
       ] },
       { name: 'Svenska filmtitlar', clues: [
@@ -27,8 +27,8 @@ module.exports = [
         { q: 'Vad heter Mel Brooks westernkomedi "Blazing Saddles" på svenska?', a: 'Det våras för sheriffen', fact: 'Filmstjärnan Hedy Lamarr stämde filmbolaget, eftersom skurken hette Hedley Lamarr.' }, // källa: https://sv.wikipedia.org/wiki/Det_v%C3%A5ras_f%C3%B6r_sheriffen
       ] },
       { name: 'Musik', clues: [
-        { q: 'Med vilken låt vann ABBA Eurovision 1974?', a: 'Waterloo', fact: 'Segern kom i Brighton i England, med 24 poäng.' }, // källa: https://sv.wikipedia.org/wiki/Waterloo_(s%C3%A5ng)
-        { q: 'Med vilken låt vann bröderna Herrey Eurovision 1984?', a: 'Diggi-loo diggi-ley', accept: 'Diggi loo diggi ley', fact: 'Låten handlar om en man som blir lycklig av ett par gyllene skor.' }, // källa: https://sv.wikipedia.org/wiki/Diggi-loo_diggi-ley
+        { q: 'Vilken svensk popgrupp bestod av Agnetha, Björn, Benny och Anni-Frid?', a: 'ABBA', fact: 'Gruppnamnet bildades av första bokstaven i medlemmarnas förnamn.' }, // källa: https://sv.wikipedia.org/wiki/ABBA
+        { q: 'Med vilken låt om ett par gyllene skor vann bröderna Herrey Eurovision?', a: 'Diggi-loo diggi-ley', accept: 'Diggi loo diggi ley, Diggi-loo', fact: 'Segern 1984 i Luxemburg var Sveriges andra, tio år efter ABBA.' }, // källa: https://sv.wikipedia.org/wiki/Diggi-loo_diggi-ley och https://en.wikipedia.org/wiki/Eurovision_Song_Contest_1984
         { q: 'Vem skrev "Calle Schewens vals"?', a: 'Evert Taube', accept: 'Taube', fact: 'Visan skrevs 1931 som inträdesprov till Pelarorden, vid ett möte på Håtö i Roslagen.' }, // källa: https://sv.wikipedia.org/wiki/Calle_Schewens_vals
         { q: 'Vilken vissångare, född i Nederländerna, sjöng om Fredrik Åkare och Cecilia Lind?', a: 'Cornelis Vreeswijk', accept: 'Cornelis', fact: 'Som ung lärde han sig svenska bland annat genom att läsa serietidningen Fantomen.' }, // källa: https://sv.wikipedia.org/wiki/Cornelis_Vreeswijk
         { q: 'Vem skrev "Nothing Compares 2 U", som blev en världshit med Sinéad O\'Connor?', a: 'Prince', fact: 'Han skrev den 1985 för sitt sidoprojekt The Family. O\'Connors version kom 1990.' }, // källa: https://sv.wikipedia.org/wiki/Nothing_Compares_2_U
@@ -43,12 +43,12 @@ module.exports = [
       { name: 'Historia och natur', clues: [
         { q: 'Vilken planet ligger närmast solen?', a: 'Merkurius', fact: 'Ett år på Merkurius varar bara 88 jorddygn.' }, // källa: https://sv.wikipedia.org/wiki/Merkurius
         { q: 'Vilket grundämne har den kemiska beteckningen Fe?', a: 'Järn', fact: 'Latinets namn är ferrum. Jordens kärna består till stor del av järn och nickel.' }, // källa: https://sv.wikipedia.org/wiki/J%C3%A4rn
-        { q: 'Vilken svensk drottning abdikerade 1654?', a: 'Drottning Kristina', accept: 'Kristina', fact: 'Hon ligger begravd i Peterskyrkan i Vatikanen, bland påvar.' }, // källa: https://sv.wikipedia.org/wiki/Drottning_Kristina
-        { q: 'Vid freden i vilken stad fick Sverige Skåne, Halland, Blekinge och Bohuslän 1658?', a: 'Roskilde', fact: 'Innan freden hade Karl X Gustav lett sin armé över de frusna Bälten.' }, // källa: https://sv.wikipedia.org/wiki/Freden_i_Roskilde
-        { q: 'Hur många hjärtan har en åttaarmad bläckfisk?', a: 'Tre', accept: '3', fact: 'Blodet är dessutom blått, eftersom syret bärs av ett kopparämne.' }, // källa: https://www.smithsonianmag.com/science-nature/ten-wild-facts-about-octopuses-they-have-three-hearts-big-brains-and-blue-blood-7625828/
+        { q: 'Vilken svensk drottning abdikerade, blev katolik och flyttade till Rom?', a: 'Drottning Kristina', accept: 'Kristina', fact: 'Hon ligger begravd i Peterskyrkan i Vatikanen, bland påvar.' }, // källa: https://sv.wikipedia.org/wiki/Drottning_Kristina
+        { q: 'Vilket havsdjur har tre hjärtan och blått blod?', a: 'Bläckfisk', accept: 'Åttaarmad bläckfisk, Octopus', fact: 'Två av hjärtana pumpar blodet genom gälarna, det tredje runt resten av kroppen.' }, // källa: https://www.sciencefocus.com/nature/why-does-an-octopus-have-more-than-one-heart
+        { q: 'I freden i vilken dansk stad fick Sverige Skåne, Halland, Blekinge och Bohuslän?', a: 'Roskilde', fact: 'Freden slöts 1658. Innan dess hade Karl X Gustav lett sin armé över de frusna Bälten.' }, // källa: https://sv.wikipedia.org/wiki/Freden_i_Roskilde
       ] },
     ],
-    final: { cat: 'Skeppsbrott', q: 'Vilket år sjönk regalskeppet Vasa i Stockholm på sin allra första resa?', a: '1628', fact: 'Hon bärgades 1961, efter 333 år på botten.' }, // källa: https://sv.wikipedia.org/wiki/Vasa_(skepp)
+    final: { cat: 'Almanackan', q: 'Vilken månad har fått sitt namn efter en romersk gud med två ansikten, ett bakåt och ett framåt?', a: 'Januari', accept: 'Jan, January', fact: 'Janus var gud för allt som börjar, och ett ansikte såg in i det förflutna, det andra in i framtiden.' }, // källa: https://en.wikipedia.org/wiki/Janus och https://sv.wikipedia.org/wiki/Januari
   },
   { name: 'Omgång 2',
     categories: [
@@ -62,14 +62,14 @@ module.exports = [
       { name: 'Sport', clues: [
         { q: 'Vilken svensk tennisspelare vann Wimbledon fem år i rad, 1976–1980?', a: 'Björn Borg', accept: 'Borg', fact: 'Han vann dessutom Franska öppna sex gånger.' }, // källa: https://sv.wikipedia.org/wiki/Bj%C3%B6rn_Borg
         { q: 'På vilken ort går Vasaloppets målgång?', a: 'Mora', fact: 'Blåbärssoppa har serverats vid kontrollerna längs de nio milen sedan 1958.' }, // källa: https://sv.wikipedia.org/wiki/Vasaloppet
-        { q: 'Vilket land vann fotbolls-VM i Sverige 1958?', a: 'Brasilien', fact: 'Finalen på Råsunda slutade 5–2 mot Sverige, och 17-årige Pelé gjorde mål.' }, // källa: https://sv.wikipedia.org/wiki/V%C3%A4rldsm%C3%A4sterskapet_i_fotboll_1958
-        { q: 'Vilken svensk boxare slog Floyd Patterson och blev världsmästare i tungvikt 1959?', a: 'Ingemar Johansson', accept: 'Ingo', fact: 'Matchen gick mitt i natten svensk tid, men över tre miljoner svenskar lyssnade på radio.' }, // källa: https://sv.wikipedia.org/wiki/Ingemar_Johansson
+        { q: 'Vilket land vann när herrarnas fotbolls-VM spelades i Sverige?', a: 'Brasilien', fact: 'Finalen på Råsunda slutade 5–2 mot Sverige, och 17-årige Pelé gjorde mål.' }, // källa: https://sv.wikipedia.org/wiki/V%C3%A4rldsm%C3%A4sterskapet_i_fotboll_1958
+        { q: 'Vilken svensk boxare slog Floyd Patterson och blev världsmästare i tungvikt?', a: 'Ingemar Johansson', accept: 'Ingo', fact: 'Matchen gick mitt i natten svensk tid, men över tre miljoner svenskar lyssnade på radio.' }, // källa: https://sv.wikipedia.org/wiki/Ingemar_Johansson
         { q: 'I vilken italiensk fotbollsklubb spelade den svenska trion Gre-No-Li?', a: 'AC Milan', accept: 'Milan', fact: 'Gunnar Gren, Gunnar Nordahl och Nils Liedholm hade först tagit OS-guld i London 1948.' }, // källa: https://sv.wikipedia.org/wiki/Gre-No-Li
       ] },
       { name: 'Jul och traditioner', clues: [
         { q: 'I vilken stad står den stora halmbocken som ofta blir nedbränd?', a: 'Gävle', fact: 'Den första bocken restes den 1 december 1966.' }, // källa: https://sv.wikipedia.org/wiki/G%C3%A4vlebocken
         { q: 'Vad heter tjuren som luktar på blommor i Kalle Ankas julafton?', a: 'Ferdinand', accept: 'Tjuren Ferdinand', fact: 'När SVT tog bort honom 1982 blev protesterna så stora att han sändes direkt efteråt.' }, // källa: https://sv.wikipedia.org/wiki/Kalle_Anka_och_hans_v%C3%A4nner_%C3%B6nskar_God_Jul
-        { q: 'Vilket datum infaller tjugondag Knut?', a: '13 januari', fact: 'Dagen är uppkallad efter den danske hertigen Knut Lavard, som mördades 1131.' }, // källa: https://sv.wikipedia.org/wiki/Tjugondag_knut
+        { q: 'Vad heter dagen den 13 januari, då julen dansas ut?', a: 'Tjugondag Knut', accept: 'Tjugondedag Knut, Knut, Knutsdagen', fact: 'Dagen är uppkallad efter den danske hertigen Knut Lavard, som mördades 1131.' }, // källa: https://sv.wikipedia.org/wiki/Tjugondag_knut
         { q: 'Vem skrev sagan om Karl-Bertil Jonssons julafton?', a: 'Tage Danielsson', accept: 'Tage', fact: 'Sagan kom först i boken "Sagor för barn över 18 år" från 1964.' }, // källa: https://sv.wikipedia.org/wiki/Karl-Bertil_Jonssons_julafton
         { q: 'Vem skrev dikten "Tomten", som börjar "Midvinternattens köld är hård"?', a: 'Viktor Rydberg', accept: 'Rydberg', fact: 'Han lär ha skrivit ner alla elva verserna på en väns rygg i Slottsskogen.' }, // källa: https://sv.wikipedia.org/wiki/Tomten_(dikt)
       ] },
@@ -88,13 +88,13 @@ module.exports = [
         { q: 'Vilken svensk konstnär målade "Midvinterblot", som Nationalmuseum först refuserade?', a: 'Carl Larsson', accept: 'Larsson', fact: 'Tavlan såldes utomlands, men museet köpte tillbaka den 1997 för 14,6 miljoner kronor.' }, // källa: https://sv.wikipedia.org/wiki/Midvinterblot_(m%C3%A5lning)
       ] },
       { name: 'Kungligt', clues: [
-        { q: 'Vem gifte sig kung Carl XVI Gustaf med 1976?', a: 'Silvia', accept: 'Drottning Silvia, Silvia Sommerlath', fact: 'De träffades under OS i München 1972, där hon arbetade som värdinna.' }, // källa: https://sv.wikipedia.org/wiki/Silvia_Sommerlath
-        { q: 'Vilket kungligt slott på Lovön blev Sveriges första världsarv 1991?', a: 'Drottningholm', accept: 'Drottningholms slott', fact: 'Slottets kaskader från 1685 fungerade aldrig. De byggdes om med pumpar först 1961.' }, // källa: https://sv.wikipedia.org/wiki/Drottningholms_slott
+        { q: 'Vad heter drottningen som kung Carl XVI Gustaf är gift med?', a: 'Silvia', accept: 'Drottning Silvia, Silvia Sommerlath', fact: 'De träffades under OS i München 1972, där hon arbetade som värdinna.' }, // källa: https://sv.wikipedia.org/wiki/Silvia_Sommerlath
+        { q: 'Vilket kungligt slott på Lovön blev Sveriges första världsarv?', a: 'Drottningholm', accept: 'Drottningholms slott', fact: 'Slottets kaskader från 1685 fungerade aldrig. De byggdes om med pumpar först 1961.' }, // källa: https://sv.wikipedia.org/wiki/Drottningholms_slott
         { q: 'Vad heter Sveriges kungahus, som grundades av en fransk marskalk?', a: 'Bernadotte', accept: 'Huset Bernadotte', fact: 'Jean Bernadotte föddes i Pau i Frankrike och blev kung Karl XIV Johan 1818.' }, // källa: https://sv.wikipedia.org/wiki/Karl_XIV_Johan
-        { q: 'Vilken svensk kung sköts vid Fredriksten i Norge 1718?', a: 'Karl XII', accept: 'Karl den tolfte', fact: 'Han blev kung redan som fjortonåring, 1697.' }, // källa: https://sv.wikipedia.org/wiki/Karl_XII
+        { q: 'Vilken svensk kung sköts vid Fredriksten i Norge?', a: 'Karl XII', accept: 'Karl den tolfte', fact: 'Han blev kung redan som fjortonåring, 1697.' }, // källa: https://sv.wikipedia.org/wiki/Karl_XII
         { q: 'Vilken svensk kung kallades "Lejonet från Norden"?', a: 'Gustav II Adolf', accept: 'Gustav Adolf, Gustav II Adolf den store', fact: 'Han stupade vid Lützen den 6 november 1632, dagen då vi äter Gustav Adolfsbakelse.' }, // källa: https://snl.no/Gustav_2_Adolf och https://en.wikipedia.org/wiki/Gustavus_Adolphus_pastry
       ] },
     ],
-    final: { cat: 'Frihetskämpar', q: 'Hur många år satt Nelson Mandela i fängelse?', a: '27', accept: '27 år, tjugosju', fact: 'Arton av åren satt han på fängelseön Robben Island.' }, // källa: https://sv.wikipedia.org/wiki/Nelson_Mandela
+    final: { cat: 'Namnens ursprung', q: 'Vilket sydamerikanskt land har fått sitt namn efter det latinska ordet för silver?', a: 'Argentina', accept: 'Argentinien', fact: 'Namnet kommer från latinets argentum och hänger ihop med Río de la Plata, Silverfloden.' }, // källa: https://sv.wikipedia.org/wiki/Argentina
   },
 ];
