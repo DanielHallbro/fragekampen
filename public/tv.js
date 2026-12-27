@@ -54,30 +54,7 @@ function tone(freqs, step = 0.1, type = 'triangle') {
     o.connect(g).connect(ac.destination); o.start(t); o.stop(t + step * 2.3);
   });
 }
-// Riktig frågesportssummer: två lite ostämda fyrkantsvågor som "surrar",
-// följt av ett klingande pling i spelarens egen ton så att man hör vem det var.
-function buzzer(f) {
-  if (!soundReady()) return;
-  const t = ac.currentTime, out = ac.createGain(), lp = ac.createBiquadFilter();
-  lp.type = 'lowpass'; lp.frequency.value = 2400;
-  out.gain.setValueAtTime(0.0001, t);
-  out.gain.exponentialRampToValueAtTime(0.32, t + 0.015);
-  out.gain.setValueAtTime(0.32, t + 0.42);
-  out.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
-  lp.connect(out).connect(ac.destination);
-  for (const [hz, type] of [[138, 'square'], [146, 'square'], [277, 'sawtooth']]) {
-    const o = ac.createOscillator(); o.type = type; o.frequency.value = hz;
-    o.connect(lp); o.start(t); o.stop(t + 0.6);
-  }
-  for (const [i, m] of [[0, 2], [1, 3]]) {
-    const o = ac.createOscillator(), g = ac.createGain(), s = t + 0.58 + i * 0.11;
-    o.type = 'sine'; o.frequency.value = f * m / 2; // grundton och kvint
-    g.gain.setValueAtTime(0.0001, s);
-    g.gain.exponentialRampToValueAtTime(0.28, s + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, s + 0.7);
-    o.connect(g).connect(ac.destination); o.start(s); o.stop(s + 0.75);
-  }
-}
+function buzzer(f) { if (soundReady()) buzzSound(ac, f); }
 let ticked = '';
 function tickSound(n) {
   if (ticked === `${st.seq}.${n}`) return;
@@ -88,7 +65,7 @@ const RIGHT = [523, 659, 784, 1047], WRONG = [262, 196];
 function sounds(a, b) {
   if (!a || a.seq === b.seq) return;
   if (b.phase === 'clue') tone(b.clue.double ? [523, 659, 784, 1047, 1319] : [392, 523]);
-  else if (b.phase === 'buzzed') { const f = [330, 392, 440, 523, 587, 659, 740, 784][b.players.find((p) => p.id === b.clue.buzz).color]; buzzer(f); }
+  else if (b.phase === 'buzzed') { buzzer(BUZZ_HZ[b.players.find((p) => p.id === b.clue.buzz).color]); }
   else if (a.phase === 'buzzed' && b.phase === 'countdown') tone([196, 147], 0.2, 'sawtooth');
   else if (b.phase === 'open' || b.phase === 'final-answer') tone([880], 0.12);
   else if (b.phase === 'reveal') tone(b.clue.result === 'correct' ? RIGHT : WRONG, 0.13);

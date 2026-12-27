@@ -26,6 +26,15 @@ function joinForm() {
     err, h('button', { class: 'big' }, isHost ? 'Bli värd' : 'Gå med'));
   return form;
 }
+// Ljud på mobilen får bara starta av ett tryck, så det väcks av knappen.
+let ac = null;
+function wakeSound() {
+  try {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state !== 'running') ac.resume().catch(() => {});
+  } catch { ac = null; }
+}
+for (const type of ['pointerdown', 'touchend', 'click']) document.addEventListener(type, wakeSound, { capture: true, passive: true });
 function buzz() {
   const me = byId(st.me);
   if (st.phase === 'clue' || (st.phase === 'countdown' && !st.clue.locked.includes(me.id))) {
@@ -232,5 +241,8 @@ function render() {
   app.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
 }
 const reconnect = connect('/events', (s) => {
+  // Summern låter på mobilen hos den som hann först.
+  const won = s.role === 'player' && s.phase === 'buzzed' && s.clue && s.clue.buzz === s.me && !(st && st.seq === s.seq);
   st = s; st.at = Date.now(); render();
+  if (won && ac && ac.state === 'running') buzzSound(ac, BUZZ_HZ[byId(st.me).color], 0.8);
 }, (ok) => { document.querySelector('.phone .offline').hidden = ok; });

@@ -50,3 +50,29 @@ function countdown(st, onTick) {
   tick();
   return el;
 }
+
+// Varje spelarfärg har en egen ton i summern.
+const BUZZ_HZ = [330, 392, 440, 523, 587, 659, 740, 784];
+// Riktig frågesportssummer: två lite ostämda fyrkantsvågor som "surrar",
+// följt av ett klingande pling i spelarens egen ton så att man hör vem det var.
+function buzzSound(ac, f, vol = 1) {
+  const t = ac.currentTime, out = ac.createGain(), lp = ac.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 2400;
+  out.gain.setValueAtTime(0.0001, t);
+  out.gain.exponentialRampToValueAtTime(0.32 * vol, t + 0.015);
+  out.gain.setValueAtTime(0.32 * vol, t + 0.42);
+  out.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+  lp.connect(out).connect(ac.destination);
+  for (const [hz, type] of [[138, 'square'], [146, 'square'], [277, 'sawtooth']]) {
+    const o = ac.createOscillator(); o.type = type; o.frequency.value = hz;
+    o.connect(lp); o.start(t); o.stop(t + 0.6);
+  }
+  for (const [i, m] of [[0, 2], [1, 3]]) {
+    const o = ac.createOscillator(), g = ac.createGain(), s = t + 0.58 + i * 0.11;
+    o.type = 'sine'; o.frequency.value = f * m / 2; // grundton och kvint
+    g.gain.setValueAtTime(0.0001, s);
+    g.gain.exponentialRampToValueAtTime(0.28 * vol, s + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + 0.7);
+    o.connect(g).connect(ac.destination); o.start(s); o.stop(s + 0.75);
+  }
+}
