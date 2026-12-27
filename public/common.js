@@ -296,24 +296,31 @@ const localNow = () => (typeof performance === 'object' && performance.timeOrigi
 const clock = { offset: 0, samples: [], onChange: null };
 const serverNow = () => localNow() + clock.offset;
 // Ett tryck i serverns tid. Händelsens egen tidsstämpel är exaktare än när koden hann köra.
+// En tidsstämpel i framtiden eller mer än 300 ms bakåt kommer från en annan klocka (äldre Safari), och används inte.
 function eventTime(e) {
   const n = localNow(), at = e && typeof performance === 'object' && performance.timeOrigin && e.timeStamp > 0 ? performance.timeOrigin + e.timeStamp : n;
-  return (Math.abs(n - at) < 1000 ? at : n) + clock.offset;
+  return (at <= n + 5 && n - at < 300 ? at : n) + clock.offset;
 }
-async function timeSample() {
+// gen räknas upp när mätningarna börjar om. En mätning som pågick när skärmen släcktes slängs,
+// eftersom mobilens klocka kan ha stannat mitt i den.
+let syncGen = 0, syncing = false;
+async function timeSample(gen) {
   const t0 = localNow();
   try {
-    const r = await fetch('/api/time', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store' });
+    const opts = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store' };
+    if (typeof AbortSignal === 'function' && typeof AbortSignal.timeout === 'function') opts.signal = AbortSignal.timeout(3000);
+    const r = await fetch('/api/time', opts);
     const { now } = await r.json();
     const t1 = localNow();
-    if (Number.isFinite(now)) clock.samples.push({ rtt: t1 - t0, offset: now - (t0 + t1) / 2, at: t1 });
+    if (Number.isFinite(now) && gen === syncGen) clock.samples.push({ rtt: t1 - t0, offset: now - (t0 + t1) / 2, at: t1 });
   } catch { /* nästa mätning får försöka igen */ }
 }
-let syncing = false;
+function resyncClock() { syncGen++; syncing = false; clock.samples = []; syncClock(6); }
 async function syncClock(n) {
   if (syncing) return;
   syncing = true;
-  for (let i = 0; i < n; i++) await timeSample();
+  const gen = syncGen;
+  for (let i = 0; i < n; i++) { await timeSample(gen); if (gen !== syncGen) return; }
   syncing = false;
   const t = localNow();
   clock.samples = clock.samples.filter((x) => t - x.at < SYNC_KEEP).slice(-20);
@@ -342,7 +349,7 @@ function connect(url, onState, onLink) {
   open();
   syncClock(6);
   // Mobiler tappar kontakten när skärmen släcks, och klockan kan ha stannat. Koppla upp och mät direkt igen.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { open(); clock.samples = []; syncClock(6); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { open(); resyncClock(); } });
   setInterval(() => { if (!document.hidden && Date.now() - last > 12000) { onLink(false); open(); } }, 3000);
   setInterval(() => { if (!document.hidden) syncClock(2); }, SYNC_EVERY);
   return open;

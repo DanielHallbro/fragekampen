@@ -259,20 +259,22 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     const k = S.clue;
     if (!me || !k || !['clue', 'countdown', 'open'].includes(S.phase) || k.locked.includes(me.id) || !field(k).includes(me.id)) return false;
     const at = now(), early = m.early === true;
-    // Timern hann inte öppna knapparna, men tiden har gått. Öppna nu.
-    if (S.phase === 'countdown' && !early && at >= k.openAt) setPhase('open');
+    // Trycket hörde till en tidigare öppning eller fråga (gammal vy). Det räknas inte, inte heller som för tidigt.
+    if (!early && m.openAt !== undefined && m.openAt !== k.openAt) return false;
+    // Timern hann inte öppna knapparna, men tiden har gått. Öppna nu. Läget har ändrats, så svaret blir true.
+    let opened = false;
+    if (S.phase === 'countdown' && !early && at >= k.openAt) { setPhase('open'); opened = true; }
     if (S.phase !== 'open' || early) {
       // För tidigt, enligt mobilen eller enligt servern. Låst tills knappen har lyst i EARLY_LOCK_MS.
       if (k.early.includes(me.id)) return false;
       k.early.push(me.id);
       return true;
     }
-    if (m.openAt !== undefined && m.openAt !== k.openAt) return false; // trycket hörde till en tidigare öppning
-    if (at > k.openAt + OPEN_MS || k.cands.some((x) => x.id === me.id)) return false;
+    if (at > k.openAt + OPEN_MS || k.cands.some((x) => x.id === me.id)) return opened;
     // Reaktionstiden kan inte vara negativ, och inte längre än tiden tills trycket kom fram.
     const claim = Number.isFinite(m.pressedAt) ? m.pressedAt - k.openAt : at - k.openAt;
     const rt = Math.round(Math.max(0, Math.min(claim, at - k.openAt + CLAIM_SLACK_MS)));
-    if (k.early.includes(me.id) && rt < EARLY_LOCK_MS) return false;
+    if (k.early.includes(me.id) && rt < EARLY_LOCK_MS) return opened;
     k.cands.push({ id: me.id, rt });
     if (k.cands.length === 1) {
       collect = setTimeout(decide, COLLECT_MS);

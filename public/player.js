@@ -3,7 +3,8 @@ const app = document.querySelector('.phone .app');
 const offline = document.querySelector('.phone .offline');
 const [, kind, token] = /^\/([jv])\/([\w-]{22})$/.exec(location.pathname) || [];
 // myEarly och myPress: vilken öppning mobilen tryckte för tidigt i, och vilken den buzzade i.
-let st = null, myEarly = '', myPress = '', live = null, redo = false;
+// myPressAt: när buzzen trycktes, i serverns tid.
+let st = null, myEarly = '', myPress = '', myPressAt = 0, live = null, redo = false;
 const act = (type, extra) => post('/api/action', { type, seq: st.seq, ...extra });
 const big = (label, cls, fn, off) => h('button', { class: `big ${cls || ''}`, onclick: fn, disabled: off }, label);
 const byId = (id) => st.players.find((p) => p.id === id);
@@ -84,6 +85,7 @@ function buzz(e) {
   if (earlyLock(k, at)) return;
   const key = openKey(k);
   myPress = key;
+  myPressAt = at;
   if (navigator.vibrate) navigator.vibrate(60);
   act('buzz', { pressedAt: Math.round(at), openAt: k.openAt }).then((r) => { if (!r.ok && myPress === key) { myPress = ''; render(); } });
   render();
@@ -325,6 +327,10 @@ clock.onChange = () => { if (st && !live) render(); };
 const reconnect = connect('/events', (s) => {
   // Summern låter på mobilen hos den som hann först.
   const won = s.role === 'player' && s.phase === 'buzzed' && s.clue && s.clue.buzz === s.me && !(st && st.seq === s.seq);
-  st = s; st.at = Date.now(); render();
+  st = s; st.at = Date.now();
+  // Servern räknade trycket som för tidigt (mobilens klocka gick före). Det räknas inte, så knappen får tryckas igen efter spärren.
+  const k = st.clue;
+  if (k && k.early && k.openAt !== null && myPress === openKey(k) && myPressAt < k.openAt + k.earlyMs) myPress = '';
+  render();
   if (won && ac && ac.state === 'running') buzzSound(ac, BUZZ_HZ[byId(st.me).color], 0.8);
 }, (ok) => { offline.hidden = ok; });

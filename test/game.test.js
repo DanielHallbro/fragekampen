@@ -1379,3 +1379,44 @@ test('checkBoards kontrollerar skiljefrågorna', () => {
   assert.equal(TIEBREAK.length, 3);
   for (const x of TIEBREAK) assert.ok(x.q_en && x.a_en && x.fact_en && !/\d/.test(x.a + x.a_en));
 });
+
+test('ett tryck från en gammal öppning låser inte i nästa nedräkning', (t) => {
+  const c = clocked(t);
+  const [a, b] = c.ids;
+  const old = opened(c);
+  c.wait(200);
+  assert.ok(c.buzz(b, { pressedAt: old + 180 }));
+  c.wait(COLLECT_MS);
+  assert.ok(c.run(HOST, 'judge', { ok: false }));
+  assert.equal(c.S.phase, 'countdown');
+  // Annas mobil visade fortfarande den gamla öppningen. Trycket kommer fram under den nya nedräkningen.
+  c.wait(500);
+  assert.equal(c.g.act(P(a), { type: 'buzz', openAt: old, pressedAt: old + 900 }), false);
+  assert.deepEqual(c.S.clue.early, [], 'inte låst som för tidig');
+  c.wait(2500 + 150);
+  assert.ok(c.buzz(a, { pressedAt: c.S.clue.openAt + 150 }));
+  c.wait(COLLECT_MS);
+  assert.equal(c.S.clue.buzz, a);
+  // Samma sak för en ny fråga: ett tryck från förra frågan låser inte medan värden läser.
+  c.run(HOST, 'reveal'); c.run(HOST, 'next');
+  const prevOpen = c.S.clue ? c.S.clue.openAt : null;
+  assert.equal(prevOpen, null);
+  c.run(HOST, 'select', { c: 0, r: 1 });
+  assert.equal(c.g.act(P(b), { type: 'buzz', openAt: old, pressedAt: old + 100 }), false);
+  assert.deepEqual(c.S.clue.early, []);
+});
+
+test('ett tryck som själv öppnar knapparna sprids även om det avvisas', (t) => {
+  const c = clocked(t);
+  const [a] = c.ids;
+  c.run(HOST, 'select', { c: 0, r: 0 });
+  c.run(HOST, 'open');
+  assert.ok(c.buzz(a, { early: true }));
+  const seq = c.S.seq;
+  // Timern har inte slagit till. Annas tryck är inom spärren och räknas inte, men knapparna har öppnats.
+  c.skip(3010);
+  assert.equal(c.buzz(a, { pressedAt: c.S.clue.openAt + 10 }), true, 'läget ändrades, så alla måste få veta');
+  assert.equal(c.S.phase, 'open');
+  assert.equal(c.S.seq, seq + 1);
+  assert.deepEqual(c.S.clue.cands, []);
+});
