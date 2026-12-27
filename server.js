@@ -1,0 +1,222 @@
+'use strict';
+// Mellandagskampen: frågesport på TV med mobiler som buzzers.
+// Webbserver och åtkomst. Reglerna ligger i game.js. Inga npm-beroenden. Starta med: node server.js
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
+const QUESTIONS = require('./questions.js');
+const { createGame } = require('./game.js');
+
+const PORT = Number(process.env.PORT) || 3000;
+// Nedräkning i sekunder innan knapparna öppnas, 1 till 10.
+const COUNTDOWN = Math.min(10, Math.max(1, Number(process.env.COUNTDOWN) || 3));
+const STATE_FILE = process.env.STATE_FILE || path.join(__dirname, 'state.json');
+// Bara en privat adress används, så servern lyssnar inte på t.ex. VPN.
+function lanIp() {
+  if (process.env.HOST_IP) return process.env.HOST_IP;
+  const isPrivate = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a);
+  const found = [];
+  for (const [name, list] of Object.entries(os.networkInterfaces())) {
+    if (/^(utun|bridge|vmnet|docker|veth|br-|tailscale|vbox)/i.test(name)) continue;
+    for (const i of list) if (i.family === 'IPv4' && !i.internal && isPrivate(i.address)) found.push([name, i.address]);
+  }
+  found.sort((a, b) => /^en\d/.test(b[0]) - /^en\d/.test(a[0]) || a[0].localeCompare(b[0]));
+  return found[0] && found[0][1];
+}
+const LAN = lanIp();
+if (!LAN) {
+  console.error('Hittar inget wifi. Anslut datorn, eller ange adressen: HOST_IP=192.168.x.x node server.js');
+  process.exit(1);
+}
+const LOCAL_HOST = `localhost:${PORT}`;
+const LAN_HOST = `${LAN}:${PORT}`;
+const ALLOWED_HOSTS = new Set([LOCAL_HOST, LAN_HOST]);
+
+const rnd = (n = 16) => crypto.randomBytes(n).toString('base64url');
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const boardHash = sha('v2' + JSON.stringify(QUESTIONS));
+
+// Sparat läge: spelet, sessioner (hashade) och koderna i QR-länkarna.
+function load() {
+  try {
+    const d = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+    if (d.boardHash === boardHash) { console.log('Fortsätter det sparade spelet.'); return d; }
+  } catch { /* inget sparat spel */ }
+  return { boardHash, game: null, sids: {}, playToken: rnd(), hostToken: rnd() };
+}
+const D = load();
+const clients = new Set();
+const game = createGame({
+  questions: QUESTIONS, randInt: (n) => crypto.randomInt(n), newId: () => rnd(9), saved: D.game, countdownMs: COUNTDOWN * 1000,
+  isOnline: (id) => [...clients].some((c) => (id === 'host' ? isHost(c.sid) : c.pid === id)),
+  onChange: commit,
+});
+function isHost(sid) { const h = game.state().host; return !!sid && !!h && h === sid; }
+function save() {
+  try {
+    D.game = game.state();
+    fs.writeFileSync(STATE_FILE + '.tmp', JSON.stringify(D), { mode: 0o600 });
+    fs.renameSync(STATE_FILE + '.tmp', STATE_FILE);
+  } catch (e) { console.error('Kunde inte spara spelet:', e.message); }
+}
+function who(c) {
+  const pid = c.sid && Object.hasOwn(D.sids, c.sid) ? D.sids[c.sid] : null;
+  return { tv: c.tv, host: !c.tv && isHost(c.sid), pid: c.tv ? null : pid };
+}
+function push(c) {
+  const w = who(c);
+  c.pid = w.pid;
+  const v = game.view(w);
+  if (v.role === 'tv') {
+    v.playLink = `http://${LAN_HOST}/j/${D.playToken}`;
+    if (!v.hasHost) v.hostLink = `http://${LAN_HOST}/v/${D.hostToken}`;
+  }
+  c.res.write(`data: ${JSON.stringify(v)}\n\n`);
+}
+function broadcast() { for (const c of clients) push(c); }
+function commit() { broadcast(); save(); }
+
+// HTTP
+const STATIC = {
+  '/': ['player.html', 'text/html'], '/tv': ['tv.html', 'text/html'],
+  '/player.js': ['player.js', 'text/javascript'], '/music.js': ['music.js', 'text/javascript'], '/tv.js': ['tv.js', 'text/javascript'],
+  '/common.js': ['common.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'],
+  '/nosleep.js': ['nosleep.js', 'text/javascript'], '/awake.js': ['awake.js', 'text/javascript'],
+  '/qrcode.js': ['qrcode.js', 'text/javascript'], '/font.woff2': ['font.woff2', 'font/woff2'],
+};
+const FILES = Object.fromEntries(Object.entries(STATIC).map(([url, [f, type]]) =>
+  [url, { type, body: fs.readFileSync(path.join(__dirname, 'public', f)) }]));
+const HEADERS = {
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; media-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+function send(res, code, body = '', type = 'text/plain', extra = {}) {
+  res.writeHead(code, { ...HEADERS, 'Content-Type': `${type}; charset=utf-8`, ...extra });
+  res.end(body);
+}
+const json = (res, code, obj, extra) => send(res, code, JSON.stringify(obj), 'application/json', extra);
+
+// Enkel gräns per adress och sekund. Rymlig nog för ivriga buzzare.
+const hits = new Map();
+function limited(ip, max, bucket) {
+  const key = `${bucket}|${ip}`;
+  const n = (hits.get(key) || 0) + 1;
+  hits.set(key, n);
+  return n > max;
+}
+setInterval(() => hits.clear(), 1000).unref();
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const parts = [];
+    req.on('data', (d) => { size += d.length; if (size > 1024) { reject(new Error('stor')); req.destroy(); } else parts.push(d); });
+    req.on('end', () => {
+      try {
+        const o = JSON.parse(Buffer.concat(parts).toString('utf8'));
+        if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('typ');
+        resolve(o);
+      } catch (e) { reject(e); }
+    });
+    req.on('error', reject);
+  });
+}
+function context(req) {
+  const m = /(?:^|;\s*)sid=([\w-]{43})(?:;|$)/.exec(req.headers.cookie || '');
+  // TV-vyn kan bara styras från datorn som kör spelet.
+  const local = /^(::ffff:)?127\.0\.0\.1$/.test(req.socket.remoteAddress || '') && req.headers.host === LOCAL_HOST;
+  return { sid: m ? sha(m[1]) : null, tv: local };
+}
+const sameToken = (a, b) => typeof a === 'string' && crypto.timingSafeEqual(Buffer.from(sha(a)), Buffer.from(sha(b)));
+const newSession = () => {
+  const sid = rnd(32);
+  return { sid: sha(sid), cookie: { 'Set-Cookie': `sid=${sid}; HttpOnly; SameSite=Lax; Path=/; Max-Age=172800` } };
+};
+function claimHost(ctx, m, res) {
+  const G = game.state();
+  if (G.host || !sameToken(m.token, D.hostToken)) return json(res, 400, { error: 'Koden gäller inte längre. Visa en ny på TV:n.' });
+  if (game.view(who({ sid: ctx.sid })).role === 'player') return json(res, 400, { error: 'Den här mobilen är redan med som spelare.' });
+  const s = newSession();
+  G.host = s.sid;
+  D.hostToken = rnd(); // koden fungerar bara en gång
+  commit();
+  return json(res, 200, { ok: true }, s.cookie);
+}
+function joinPlayer(ctx, m, res) {
+  if (!sameToken(m.token, D.playToken) || typeof m.name !== 'string') return json(res, 400, { error: 'Koden gäller inte längre. Skanna QR-koden på TV:n igen.' });
+  if (isHost(ctx.sid)) return json(res, 400, { error: 'Den här mobilen är redan värd.' });
+  const r = game.join(m.name, who({ sid: ctx.sid }).pid);
+  if (r.error) return json(res, 400, r);
+  let cookie = {};
+  if (r.isNew) { const s = newSession(); D.sids[s.sid] = r.id; cookie = s.cookie; }
+  commit();
+  return json(res, 200, { ok: true }, cookie);
+}
+
+async function handle(req, res) {
+  const ip = req.socket.remoteAddress;
+  if (!ALLOWED_HOSTS.has(req.headers.host)) return send(res, 403, 'Fel adress');
+  if (limited(ip, 60, 'all')) return send(res, 429, 'Lugn i stormen');
+  const url = req.url.split('?')[0];
+  const ctx = context(req);
+
+  if (req.method === 'GET') {
+    if (url === '/tv' && !ctx.tv) return send(res, 403, 'TV-vyn öppnas bara på datorn som kör spelet.');
+    if (/^\/[jv]\/[\w-]{22}$/.test(url)) return send(res, 200, FILES['/'].body, 'text/html');
+    if (Object.hasOwn(FILES, url)) return send(res, 200, FILES[url].body, FILES[url].type);
+    if (url === '/events') return events(req, res, { ...ctx, tv: ctx.tv && /[?&]tv=1/.test(req.url) });
+    return send(res, 404, 'Finns inte');
+  }
+  if (req.method !== 'POST') return send(res, 405, '');
+  if (req.headers.origin !== `http://${req.headers.host}`) return send(res, 403, 'Fel ursprung');
+  if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return send(res, 415, '');
+
+  if (url === '/api/join') {
+    if (limited(ip, 5, 'join')) return json(res, 429, { error: 'Vänta en sekund och försök igen.' });
+    const m = await readJson(req);
+    return m.host === true ? claimHost(ctx, m, res) : joinPlayer(ctx, m, res);
+  }
+  if (url === '/api/action') {
+    const m = await readJson(req);
+    const ok = game.act(who(ctx), m);
+    if (ok) commit();
+    return json(res, 200, { ok });
+  }
+  return send(res, 404, '');
+}
+function events(req, res, ctx) {
+  const same = [...clients].filter((c) => (ctx.tv ? c.tv : c.sid && c.sid === ctx.sid));
+  if (same.length >= 3) same[0].res.end();
+  if (clients.size >= 40) return send(res, 503, 'Fullt');
+  res.writeHead(200, { ...HEADERS, 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
+  req.socket.setNoDelay(true);
+  const c = { res, tv: ctx.tv, sid: ctx.tv ? null : ctx.sid, pid: null };
+  c.pid = who(c).pid;
+  clients.add(c);
+  res.on('close', () => { clients.delete(c); broadcast(); });
+  broadcast();
+}
+setInterval(() => { for (const c of clients) c.res.write('event: ping\ndata: 1\n\n'); }, 8000).unref();
+
+function listen(addr) {
+  const srv = http.createServer((req, res) => {
+    handle(req, res).catch(() => { if (!res.headersSent && !res.destroyed) json(res, 400, { error: 'Något blev fel.' }); });
+  });
+  srv.maxConnections = 100;
+  srv.headersTimeout = 10000;
+  srv.requestTimeout = 15000;
+  srv.on('error', (e) => {
+    console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} används redan. Prova: PORT=3001 node server.js` : e.message);
+    process.exit(1);
+  });
+  return new Promise((ok) => { srv.listen(PORT, addr, ok); });
+}
+Promise.all([listen('127.0.0.1'), listen(LAN)]).then(() => {
+  const url = `http://${LOCAL_HOST}/tv`;
+  console.log(`\nMellandagskampen är igång!\nTV-vyn:   ${url}\nMobiler:  ${LAN_HOST} (skanna QR-koden)\nAvsluta:  Ctrl+C\n`);
+  if (process.platform === 'darwin' && !process.env.NO_OPEN) spawn('open', [url], { stdio: 'ignore' });
+});
