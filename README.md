@@ -44,7 +44,7 @@ Musik och ljud spelas från datorn. Klicka en gång på TV-sidan för att slå p
 - Fel nätverk väljs: `HOST_IP=192.168.x.x node server.js`
 - Längre nedräkning: `COUNTDOWN=5 caffeinate -d node server.js`
 - Porten är upptagen: `PORT=3001 node server.js`
-- Servern stängdes: starta igen. Spelet är sparat i `state.json`. Ta bort filen för att börja om helt.
+- Servern stängdes: starta igen. Spelet är sparat i `state.json`. Börja om helt gör du med knappen längst ner på värdens mobil, eller genom att ta bort filen.
 - Värdens mobil dog: om någon just svarar kan du trycka Rätt eller Fel på datorn. Tryck sedan Visa svaret och Nästa, därefter Byt värdmobil och skanna den nya koden. Under slutfrågan finns Byt värdmobil direkt.
 - Servern startade om mitt i slutfrågan: insatser och svar finns kvar, och svarstiden börjar om på 60 sekunder.
 

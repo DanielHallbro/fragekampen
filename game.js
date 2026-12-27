@@ -314,6 +314,12 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         S.board = firstFree(S.played);
         setPhase('lobby');
         return true;
+      case 'wipe':
+        // Börja om helt: inga spelare, inga poäng, inga spelade omgångar. Värden blir kvar.
+        Object.assign(S, { players: [], played: [], board: 0, used: [], doubles: [], turn: null, clue: null, fin: null });
+        early.clear();
+        setPhase('lobby');
+        return true;
       case 'kick':
         if (S.phase !== 'lobby' || typeof m.id !== 'string') return false;
         S.players = S.players.filter((p) => p.id !== m.id);

@@ -188,7 +188,12 @@ function hostView() {
     if (['clue', 'countdown', 'open'].includes(p)) foot.push(h('button', { class: 'wide', onclick: () => act('reveal') }, 'Hoppa över och visa svaret'));
     if (p === 'reveal') foot.push(big('Nästa fråga', '', () => act('next')));
     kids.push(h('div', { class: 'foot' }, foot));
-  } else kids.push(h('p', { class: 'note' }, 'Slut! Resultatet syns på TV:n. Nytt spel startar du från datorn.'));
+  } else kids.push(h('p', { class: 'note' }, 'Slut! Resultatet syns på TV:n.'),
+    h('div', { class: 'foot' }, big('Nytt spel med samma spelare', 'go', () => act('newgame'))));
+  // Två steg (öppna, sedan bekräfta) så att ingen råkar nolla spelet.
+  kids.push(h('details', { class: 'wipe' }, h('summary', null, 'Börja om helt'),
+    h('p', { class: 'note' }, 'Tar bort alla spelare och poäng och glömmer vilka omgångar som är spelade. Du är kvar som värd. Spelarna skannar QR-koden igen.'),
+    h('button', { class: 'wide bad', onclick: () => act('wipe') }, 'Ja, börja om helt')));
   const sub = p === 'lobby' ? 'Väntar på spelare' : p.startsWith('final') ? `${st.round}, slutfrågan` : p === 'end' ? st.round : `${st.round}, ${st.left} frågor kvar`;
   return h('div', { class: 'hosting' }, h('header', null, h('span', null, 'Du är värd', h('small', null, sub))), kids);
 }

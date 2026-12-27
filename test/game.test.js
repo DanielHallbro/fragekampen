@@ -409,3 +409,15 @@ test('ogiltiga åtgärder avvisas', (t) => {
   assert.ok(s.run(TV, 'newhost'));
   assert.equal(s.S.host, null);
 });
+
+test('Börja om helt nollar allt men behåller värden', () => {
+  const s = start();
+  s.run(HOST, 'select', { c: 0, r: 0 });
+  assert.equal(s.run(P(s.ids[0]), 'wipe'), false, 'spelare får inte nolla');
+  assert.ok(s.run(HOST, 'wipe'));
+  assert.equal(s.S.phase, 'lobby');
+  assert.deepEqual([s.S.players, s.S.played, s.S.used, s.S.clue, s.S.fin], [[], [], [], null, null]);
+  assert.equal(s.S.host, 'hostsid');
+  assert.equal(s.g.view(P(s.ids[0])).role, 'guest', 'gamla spelare måste gå med igen');
+  assert.ok(s.g.join('Anna').isNew);
+});
