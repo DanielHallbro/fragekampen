@@ -92,7 +92,7 @@ module.exports = [
         { q: 'Vad heter rätten som låter alla röra sig fritt i naturen och plocka bär och svamp?', a: 'Allemansrätten', accept: 'Allemansrätt', fact: 'Sedan 1994 står allemansrätten i grundlagen, i regeringsformen.' }, // källa: https://sv.wikipedia.org/wiki/Allemansr%C3%A4tten
         { q: 'Vilken liten skogsblomma med rosa klockor är uppkallad efter Carl von Linné?', a: 'Linnea', accept: 'Linnaea, Linnea borealis', fact: 'Linnea är Smålands landskapsblomma, och Linné hade den i sitt adelsvapen.' }, // källa: https://sv.wikipedia.org/wiki/Linnea_(v%C3%A4xt)
         { q: 'Vilket fjällrovdjur kallades förr filfras och har ett latinskt namn som betyder frossare?', a: 'Järv', accept: 'Järven, Fjällfras, Filfras', fact: 'Den amerikanska delstaten Michigan har smeknamnet "the Wolverine State", alltså Järvstaten.' }, // källa: https://sv.wikipedia.org/wiki/J%C3%A4rv
-        { q: 'Vilket trädslag är Old Tjikko på Fulufjället, vars rotsystem är över 9 000 år gammalt?', a: 'Gran', accept: 'Granen, Vanlig gran', fact: 'Trädet är uppkallat efter upptäckarnas hund, Tjikko.' }, // källa: https://sv.wikipedia.org/wiki/Old_Tjikko
+        { q: 'Vilken sångfågel röstades fram till Sveriges nationalfågel, både 1962 och 2015?', a: 'Koltrast', accept: 'Koltrasten', fact: 'Sångens skönhet avgjorde. Hanen är helsvart med gul näbb, honan är brun.' }, // källa: https://www.sverigesradio.se/artikel/6248463
       ] },
     ],
     final: { cat: 'Namnens ursprung', q: 'Vilket sydamerikanskt land har fått sitt namn efter det latinska ordet för silver?', a: 'Argentina', accept: 'Argentinien', fact: 'Namnet kommer från latinets argentum och hänger ihop med Río de la Plata, Silverfloden.' }, // källa: https://sv.wikipedia.org/wiki/Argentina
