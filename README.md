@@ -94,7 +94,7 @@ Engelska fält är valfria och ligger bredvid de svenska: `name_en` på omgånga
 
     { q: 'Vilken flod rinner genom Kairo?', a: 'Nilen', q_en: 'Which river flows through Cairo?', a_en: 'The Nile', accept_en: 'Nile' }
 
-Testerna för spelreglerna körs med `node --test test/*.test.js`.
+Testerna för spelreglerna körs med `node --test test/*.test.js`. Fler verktyg finns i `test/tools/`, se HANDOFF.md.
 
 ## Säkerhet
 

@@ -1,0 +1,703 @@
+'use strict';
+// End-to-end test for Mellandagskampen against the real server.
+const http = require('node:http');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const SOURCE = path.resolve(__dirname, '..', '..');
+const SCRATCH = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mdk-e2e-'));
+// Frozen copy, so edits to the question files during the run (another agent edits them) can't change the boards between restarts.
+const PROJECT = path.join(SCRATCH, `snap-${Date.now()}`);
+fs.cpSync(SOURCE, PROJECT, { recursive: true, filter: (f) => !/(^|\/)(state\.json|\.git)$/.test(f) });
+const STATE = path.join(SCRATCH, `state-${Date.now()}.json`);
+const PORT = 3999;
+const Q = require(path.join(PROJECT, 'questions.js'));
+const { EARLY_LOCK_MS, COLLECT_MS, OPEN_MS } = require(path.join(PROJECT, 'game.js'));
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let passed = 0; const failures = [];
+function check(cond, msg) { if (cond) { passed++; } else { failures.push(msg); console.log('FAIL:', msg); } }
+
+// ---------- server ----------
+let srv = null, LAN = null;
+function startServer() {
+  return new Promise((resolve, reject) => {
+    srv = spawn(process.execPath, ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, COUNTDOWN: '1' } });
+    let out = '';
+    const t = setTimeout(() => reject(new Error('server did not start: ' + out)), 8000);
+    srv.stdout.on('data', (d) => {
+      out += d;
+      const m = /Mobiler:\s+(\S+)/.exec(out);
+      if (m) { clearTimeout(t); LAN = m[1]; resolve(out); }
+    });
+    srv.stderr.on('data', (d) => { out += d; process.stderr.write('[srv] ' + d); });
+    srv.on('exit', (c) => { if (!LAN) reject(new Error('server exited ' + c + out)); });
+  });
+}
+function stopServer() {
+  return new Promise((r) => { if (!srv || srv.exitCode !== null) return r(); srv.once('exit', r); srv.kill('SIGTERM'); });
+}
+
+// ---------- clients ----------
+class Client {
+  constructor(name, kind) { // kind: 'tv' | 'phone'
+    this.name = name; this.kind = kind; this.cookie = null; this.msgs = []; this.st = null; this.req = null; this.closed = false; this.waiters = [];
+    this.host = kind === 'tv' ? `localhost:${PORT}` : LAN;
+    this.addr = kind === 'tv' ? '127.0.0.1' : LAN.split(':')[0];
+  }
+  headers(extra = {}) { const h = { Host: this.host, ...extra }; if (this.cookie) h.Cookie = `sid=${this.cookie}`; return h; }
+  connect() {
+    const p = this.kind === 'tv' ? '/events?tv=1' : '/events';
+    const req = http.get({ host: this.addr, port: PORT, path: p, headers: this.headers({ Accept: 'text/event-stream' }) }, (res) => {
+      let buf = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => {
+        buf += d;
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const block = buf.slice(0, i); buf = buf.slice(i + 2);
+          if (/^event: ping/m.test(block)) continue;
+          const data = block.split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('\n');
+          if (!data) continue;
+          const v = JSON.parse(data);
+          this.msgs.push({ raw: data, v });
+          this.st = v;
+          this.waiters = this.waiters.filter((w) => { if (w.pred(v)) { w.resolve(v); return false; } return true; });
+        }
+      });
+      res.on('end', () => this.lost(req));
+      res.on('close', () => this.lost(req));
+    });
+    req.on('error', () => this.lost(req));
+    this.req = req;
+  }
+  lost(req) { if (req !== this.req || this.closed || this._re) return; this._re = setTimeout(() => { this._re = null; this.connect(); }, 300); }
+  reconnect() { this.closed = true; if (this.req) this.req.destroy(); this.closed = false; this._re = null; this.connect(); }
+  close() { this.closed = true; if (this.req) this.req.destroy(); }
+  waitFor(pred, what, ms = 4000) {
+    if (this.st && pred(this.st)) return Promise.resolve(this.st);
+    return new Promise((resolve, reject) => {
+      const w = { pred, resolve };
+      this.waiters.push(w);
+      setTimeout(() => { if (this.waiters.includes(w)) { this.waiters = this.waiters.filter((x) => x !== w); reject(new Error(`${this.name}: timeout waiting for ${what}; last=${JSON.stringify(this.st)}`)); } }, ms);
+    });
+  }
+  post(url, body, { origin, ctype = 'application/json' } = {}) {
+    return new Promise((resolve, reject) => {
+      const data = JSON.stringify(body);
+      const req = http.request({ host: this.addr, port: PORT, path: url, method: 'POST',
+        headers: this.headers({ Origin: origin === undefined ? `http://${this.host}` : origin, 'Content-Type': ctype, 'Content-Length': Buffer.byteLength(data) }) }, (res) => {
+        let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; });
+        res.on('end', () => {
+          const sc = [].concat(res.headers['set-cookie'] || []).map((c) => /^sid=([^;]+)/.exec(c)).find(Boolean);
+          if (sc) this.cookie = sc[1];
+          let j = null; try { j = JSON.parse(b); } catch { /* text */ }
+          resolve({ status: res.statusCode, body: j, text: b });
+        });
+      });
+      req.on('error', reject);
+      req.end(data);
+    });
+  }
+  get(url, host = this.host) {
+    return new Promise((resolve, reject) => {
+      http.get({ host: this.addr, port: PORT, path: url, headers: { ...this.headers(), Host: host } }, (res) => {
+        let b = ''; res.on('data', (d) => { b += d; }); res.on('end', () => resolve({ status: res.statusCode, text: b }));
+      }).on('error', reject);
+    });
+  }
+  // Like the real clients: seq from the last state.
+  async act(type, extra = {}) {
+    await sleep(70); // stay under the server's 25 actions/s per address
+    const r = await this.post('/api/action', { type, seq: this.st.seq, ...extra });
+    return r.body;
+  }
+}
+
+// ---------- buzz helpers (new protocol) ----------
+// The test runs on the same machine as the server, so Date.now() is server time.
+const raw = (c, body) => c.post('/api/action', body).then((r) => r.body);
+// Waits for a countdown/open with an openAt from a new opening, then until the buttons light. Returns openAt.
+async function lightUp(c, minOpening = 1) {
+  const s = await c.waitFor((x) => ['countdown', 'open'].includes(x.phase) && x.clue && x.clue.openAt && x.clue.opening >= minOpening, 'openAt', 4000);
+  const openAt = s.clue.openAt, d = openAt - Date.now();
+  if (d > 0) await sleep(d);
+  return openAt;
+}
+// A press rt ms after openAt, sent now (like a real phone, pressedAt is in server time).
+const buzzRt = (c, openAt, rt) => raw(c, { type: 'buzz', openAt, pressedAt: openAt + rt });
+// A press now, after the button lit.
+const buzzNow = (c, openAt) => raw(c, { type: 'buzz', openAt, pressedAt: Date.now() });
+const EARLY = new Set(); // "pid|clue.at|opening" for every early press the test made
+
+// ---------- leak checks over every SSE payload ----------
+const board = (name) => Q.find((b) => b.name === name);
+const PLAYER_FIN_KEYS = new Set(['cat', 'cat_en', 'q', 'q_en', 'max', 'myBet', 'myAnswer', 'mine']);
+const TV_FIN_KEYS_PRE = new Set(['cat', 'cat_en', 'q', 'q_en', 'betIds', 'ready', 'answered']);
+const SECRET_ANSWERS = {}; // pid -> unique answer text
+function audit(clients, players, tv, hostC) {
+  const allClues = Q.flatMap((b) => [...b.categories.flatMap((c) => c.clues), ...(b.tiebreak || [])]).concat(require(path.join(PROJECT, 'game.js')).TIEBREAK);
+  const CLUE_KEYS = new Set(['cat', 'cat_en', 'value', 'double', 'locked', 'buzz', 'result', 'at', 'opening', 'openAt', 'openMs', 'earlyMs', 'race', 'practice', 'tb', 'early', 'myRt']);
+  for (const c of [...players, tv, hostC]) for (const { v, raw } of c.msgs) {
+    check(!raw.includes('"doubles"') && !raw.includes('"cands"') && !raw.includes('"sids"') && !raw.includes('Token'), `${c.name} got internal state (${v.phase})`);
+    if (v.timer) check(Object.keys(v.timer).every((k) => ['from', 'to', 'total', 'left'].includes(k)), `${c.name} timer keys`);
+    if (v.tie) check(Object.keys(v.tie).every((k) => ['ids', 'winner', 'left'].includes(k)), `${c.name} tie keys`);
+    if (v.clue && v.clue.race) for (const x of v.clue.race) check(Object.keys(x).join() === 'id,rt', `${c.name} race entry keys`);
+    // Tiderna efter buzzen: bara id och millisekunder, bara när buzzen är avgjord. Spelaren får bara sin egen tid.
+    if (v.clue) {
+      const after = v.phase === 'buzzed' || v.phase === 'reveal';
+      const pids = new Set(v.players.map((x) => x.id));
+      const entries = (o) => [...o.race, ...o.late];
+      if (v.role === 'player') {
+        check(!('late' in v.clue) && !('earlyIds' in v.clue) && !('prev' in v.clue), `${c.name} got everyone's late/early times`);
+        if ('myRt' in v.clue) check(after && Number.isInteger(v.clue.myRt) && v.clue.myRt >= 0, `${c.name} myRt ${v.clue.myRt} in ${v.phase}`);
+      } else if (after) {
+        check(Array.isArray(v.clue.late) && Array.isArray(v.clue.earlyIds) && 'prev' in v.clue, `${c.name} missing late/earlyIds/prev in ${v.phase}`);
+        for (const x of v.clue.late || []) check(Object.keys(x).join() === 'id,rt' && pids.has(x.id) && Number.isInteger(x.rt), `${c.name} late entry ${JSON.stringify(x)}`);
+        for (const id of v.clue.earlyIds || []) check(typeof id === 'string' && pids.has(id), `${c.name} earlyIds entry ${id}`);
+        const pr = v.clue.prev;
+        if (pr) {
+          check(Object.keys(pr).join() === 'race,late,earlyIds', `${c.name} prev keys ${Object.keys(pr)}`);
+          for (const x of entries(pr)) check(Object.keys(x).join() === 'id,rt' && pids.has(x.id), `${c.name} prev entry`);
+          for (const id of pr.earlyIds) check(pids.has(id), `${c.name} prev earlyIds entry`);
+        }
+        for (const x of v.clue.late || []) check(!v.clue.race.some((y) => y.id === x.id), `${c.name} same player in race and late`);
+      } else check(!('late' in v.clue) && !('earlyIds' in v.clue) && !('prev' in v.clue), `${c.name} got press lists before the buzz was decided (${v.phase})`);
+      check(!('myRt' in v.clue) || v.role === 'player', `${c.name} got myRt`);
+    }
+    if (v.clue && c.kind === 'tv') check(!('early' in v.clue), 'tv got clue.early');
+    if (v.clue && c === hostC) check(!('early' in v.clue), 'host got clue.early');
+    if (v.role === 'player' && v.clue) {
+      for (const k of Object.keys(v.clue)) check(CLUE_KEYS.has(k), `${c.name} got clue.${k} (${v.phase})`);
+      if (v.clue.early) check(EARLY.has(`${v.me}|${v.clue.at}|${v.clue.opening}`) || EARLY.has(`${v.me}|${v.clue.at}|${v.clue.opening + 1}`), `${c.name} marked early without pressing early`);
+    }
+  }
+  for (const pc of players) {
+    for (const { v, raw } of pc.msgs) {
+      if (v.clue) check(!('q' in v.clue) && !('a' in v.clue) && !('fact' in v.clue) && !('accept' in v.clue), `${pc.name} got clue q/a in phase ${v.phase}`);
+      const body = JSON.stringify({ ...v, round: '', round_en: '' });
+      for (const k of allClues) if (body.includes(JSON.stringify(k.a).slice(1, -1)) && k.a.length > 6) check(false, `${pc.name} raw payload contains a clue answer "${k.a}" (${v.phase})`);
+      if (v.fin) {
+        for (const key of Object.keys(v.fin)) check(PLAYER_FIN_KEYS.has(key), `${pc.name} got fin.${key} in ${v.phase}`);
+        if (v.fin.mine) check(v.fin.mine.id === v.me, `${pc.name} got someone else's result`);
+        if (v.phase === 'final-bet') check(!('q' in v.fin), `${pc.name} saw final q during final-bet`);
+        if (!('a' in v.fin) === false) check(false, `${pc.name} got fin.a`);
+      }
+      for (const [pid, text] of Object.entries(SECRET_ANSWERS)) if (pid !== v.me && raw.includes(text)) check(false, `${pc.name} saw another player's answer ${text} in ${v.phase}`);
+      check(!('ranks' in v) || v.phase === 'end', `${pc.name} ranks outside end`);
+      check(!('cats' in v) && !('hostLink' in v) && !('playLink' in v), `${pc.name} got TV/host-only fields`);
+    }
+  }
+  for (const { v, raw } of tv.msgs) {
+    const b = board(v.round);
+    if (v.clue) {
+      const k = Object.values(b.categories).find((c) => c.name === v.clue.cat);
+      check(v.clue.q !== undefined, 'tv should get clue q');
+      if (v.phase !== 'reveal') check(!('a' in v.clue) && !('fact' in v.clue), `tv got clue a outside reveal (${v.phase})`);
+      check(!('accept' in v.clue), 'tv got accept');
+      if (v.phase !== 'reveal' && k) for (const c of k.clues) if (c.q === v.clue.q) check(!raw.includes(`"${c.a}"`), `tv raw contains answer ${c.a} in ${v.phase}`);
+    }
+    if (v.fin) {
+      if (v.phase !== 'final-reveal') {
+        for (const key of Object.keys(v.fin)) check(TV_FIN_KEYS_PRE.has(key), `tv got fin.${key} in ${v.phase}`);
+        for (const text of Object.values(SECRET_ANSWERS)) check(!raw.includes(text), `tv saw an answer in ${v.phase}`);
+      } else {
+        check(!('answers' in v.fin) && !('accept' in v.fin), 'tv got host-only judge data in reveal');
+        if (v.fin.step <= v.fin.count) check(!('a' in v.fin) && !('fact' in v.fin), `tv got final a at step ${v.fin.step}/${v.fin.count}`);
+        check(v.fin.shown.length === Math.min(v.fin.step, v.fin.count), 'tv shown length matches step');
+      }
+    }
+  }
+  // Host may see answers in judge, but never bets before reveal.
+  for (const { v } of hostC.msgs) {
+    if (v.fin && v.phase !== 'final-reveal') check(!('bets' in v.fin) && !(v.fin.answers && v.phase !== 'final-judge'), `host got bets/answers in ${v.phase}`);
+  }
+}
+
+async function main() {
+  const startOut = await startServer();
+  console.log('server up, LAN =', LAN);
+  const tv = new Client('tv', 'tv');
+  tv.connect();
+  await tv.waitFor((s) => s.role === 'tv' && s.playLink && s.hostLink, 'tv links');
+  const hostLink = new URL(tv.st.hostLink), playLink = new URL(tv.st.playLink);
+  check(hostLink.host === LAN && playLink.host === LAN, 'links use LAN address');
+  const hostToken = hostLink.pathname.split('/')[2], playToken = playLink.pathname.split('/')[2];
+
+  const hostC = new Client('host', 'phone');
+  const P = ['Anna', 'Bertil', 'Cecilia'].map((n) => new Client(n, 'phone'));
+  const phones = [hostC, ...P];
+
+  // --- request-level security checks ---
+  check((await hostC.get('/tv')).status === 403, 'phone GET /tv refused');
+  check((await hostC.get(hostLink.pathname)).status === 200, 'host link page loads');
+  check((await new Client('x', 'tv').get('/tv', LAN)).status === 403, '/tv from 127.0.0.1 but LAN Host refused');
+  check((await tv.get('/tv')).status === 200, 'TV GET /tv allowed');
+  check((await hostC.get('/', 'evil.example:3999')).status === 403, 'bad Host refused');
+  check((await hostC.post('/api/join', { token: hostToken, host: true }, { origin: 'http://evil.example' })).status === 403, 'bad Origin refused');
+  check((await hostC.post('/api/join', { token: hostToken, host: true }, { origin: null })).status === 403, 'missing Origin refused');
+  check((await hostC.post('/api/join', { token: hostToken, host: true }, { ctype: 'text/plain' })).status === 415, 'wrong content-type refused');
+  check(hostC.cookie === null, 'no cookie from refused requests');
+
+  // --- /api/time: same Host/Origin/content-type/rate checks as everything else ---
+  {
+    const t0 = Date.now();
+    const tr = await hostC.post('/api/time', {});
+    check(tr.status === 200 && Number.isFinite(tr.body.now) && Math.abs(tr.body.now - t0) < 1000 && Object.keys(tr.body).join() === 'now', `/api/time answers with server time only: ${tr.text}`);
+    check((await tv.post('/api/time', {})).status === 200, '/api/time works for the TV');
+    check((await hostC.post('/api/time', {}, { origin: 'http://evil.example' })).status === 403, '/api/time bad Origin refused');
+    check((await hostC.post('/api/time', {}, { origin: null })).status === 403, '/api/time missing Origin refused');
+    check((await hostC.post('/api/time', {}, { ctype: 'text/plain' })).status === 415, '/api/time wrong content-type refused');
+    const evil = new Client('evilhost', 'phone'); evil.host = 'evil.example:3999';
+    check((await evil.post('/api/time', {})).status === 403, '/api/time bad Host (DNS rebinding) refused');
+    check((await hostC.get('/api/time')).status === 404, 'GET /api/time is not served');
+    check((await hostC.post('/api/time', [1])).status === 400, '/api/time rejects non-object body');
+    check(hostC.cookie === null, 'no cookie from /api/time');
+    await sleep(1100);
+    const many = await Promise.all(Array.from({ length: 24 }, () => hostC.post('/api/time', {})));
+    check(many.filter((x) => x.status === 429).length >= 3 && many.filter((x) => x.status === 200).length <= 20, `/api/time is rate limited (${many.map((x) => x.status).join(',')})`);
+    await sleep(1100);
+  }
+
+  // phone trying TV stream
+  const sneaky = new Client('sneaky', 'phone');
+  await new Promise((r) => { const req = http.get({ host: sneaky.addr, port: PORT, path: '/events?tv=1', headers: { Host: LAN } }, (res) => {
+    res.setEncoding('utf8'); res.once('data', (d) => { check(/"role":"guest"/.test(d) && !d.includes('hostLink'), 'phone /events?tv=1 is guest, no links'); req.destroy(); r(); }); }); });
+
+  // --- host claim, once ---
+  hostC.connect();
+  await hostC.waitFor((s) => s.role === 'guest', 'host guest');
+  let r = await hostC.post('/api/join', { token: hostToken, host: true });
+  check(r.status === 200 && r.body.ok && hostC.cookie, 'host claim ok');
+  hostC.reconnect();
+  await hostC.waitFor((s) => s.role === 'host', 'host role');
+  await tv.waitFor((s) => s.hasHost && !s.hostLink, 'tv hides host link');
+  const thief = new Client('thief', 'phone');
+  r = await thief.post('/api/join', { token: hostToken, host: true });
+  check(r.status === 400 && !thief.cookie, 'host link reused is refused');
+  r = await thief.post('/api/join', { token: playToken, host: true });
+  check(r.status === 400, 'player token cannot claim host');
+
+  // --- players join ---
+  await sleep(1100); // join limit is 5/s per address and all test phones share one address
+  for (const pc of P) {
+    pc.connect();
+    await pc.waitFor((s) => s.role === 'guest', 'guest');
+    await sleep(300); // join limit 5/s per address
+    r = await pc.post('/api/join', { token: playToken, name: pc.name });
+    check(r.status === 200 && pc.cookie, `${pc.name} joined: ${r.status} ${r.text}`);
+    pc.reconnect();
+    await pc.waitFor((s) => s.role === 'player' && s.me, 'player role');
+  }
+  await sleep(250);
+  r = await new Client('dup', 'phone').post('/api/join', { token: playToken, name: 'anna' });
+  check(r.status === 400, 'duplicate name refused');
+  r = await hostC.post('/api/join', { token: playToken, name: 'Värd' });
+  check(r.status === 400, 'host cannot join as player');
+  const pid = Object.fromEntries(P.map((pc) => [pc.name, pc.st.me]));
+  await tv.waitFor((s) => s.players.length === 3, 'tv 3 players');
+
+  // phone cannot do TV/host actions
+  check((await P[0].act('newhost')).ok === false, 'player cannot newhost');
+  check((await P[0].act('start')).ok === false, 'player cannot start');
+  check((await hostC.act('newhost')).ok === false, 'host cannot newhost (TV only)');
+
+  // --- start Omgång 1 ---
+  check(tv.st.phase === 'lobby' && tv.st.boards[tv.st.pick].name === 'Omgång 1', 'lobby preselects Omgång 1');
+  check((await hostC.act('start', { seq: hostC.st.seq - 1 })).ok === false, 'stale seq start refused');
+  check((await hostC.act('start')).ok === true, 'host starts');
+  await hostC.waitFor((s) => s.phase === 'board', 'board');
+  const B1 = board('Omgång 1');
+
+  // --- clue 1: early press in clue, buzz, wrong, second buzz, right ---
+  let s0 = hostC.st.seq;
+  check((await hostC.act('select', { c: 0, r: 0 })).ok, 'select 0,0');
+  check((await hostC.post('/api/action', { type: 'select', c: 0, r: 1, seq: s0 })).body.ok === false, 'double-press select with old seq refused');
+  await hostC.waitFor((s) => s.phase === 'clue', 'clue');
+  check(hostC.st.clue.q === B1.categories[0].clues[0].q && hostC.st.clue.a === B1.categories[0].clues[0].a, 'host sees q and a');
+  await tv.waitFor((s) => s.phase === 'clue', 'tv clue');
+  check(tv.st.clue.q === B1.categories[0].clues[0].q && !('a' in tv.st.clue), 'tv sees q not a');
+  check(tv.st.clue.openAt === null && tv.st.clue.earlyMs === EARLY_LOCK_MS, 'no openAt before open');
+  // Cecilia presses while the host reads: locked for the first opening.
+  await P[2].waitFor((s) => s.phase === 'clue', 'C clue');
+  EARLY.add(`${pid.Cecilia}|${P[2].st.clue.at}|1`);
+  check((await raw(P[2], { type: 'buzz', early: true })).ok, 'early press in clue accepted (as early)');
+  await P[2].waitFor((s) => s.clue && s.clue.early === true, 'Cecilia told she was early');
+  await sleep(100);
+  check(!('early' in P[0].st.clue), 'Anna not told about Cecilia');
+  check((await hostC.act('open')).ok, 'open');
+  await P[0].waitFor((s) => s.phase === 'countdown' && s.timer && s.clue.openAt, 'countdown');
+  check(P[0].st.timer.to === P[0].st.clue.openAt && P[0].st.clue.openAt > Date.now() - 50, 'countdown timer ends at openAt');
+  let openAt = await lightUp(P[0]);
+  await sleep(120);
+  check((await buzzRt(P[2], openAt, 100)).ok === false, 'Cecilia still early-locked (rt < EARLY_LOCK_MS)');
+  check((await buzzNow(P[0], openAt)).ok, 'Anna buzz');
+  await sleep(60);
+  check(tv.st.phase === 'open' && !tv.st.clue.buzz, 'phase stays open during the collection window');
+  await hostC.waitFor((s) => s.phase === 'buzzed' && s.clue.buzz === pid.Anna, 'buzzed Anna');
+  check(hostC.st.timer && hostC.st.timer.total === 15000, '15 s answer timer');
+  // A press after the window can't win, but it is kept for the TV's list of times.
+  check((await buzzNow(P[1], openAt)).ok, 'buzz after the window kept for display');
+  check((await buzzNow(P[1], openAt)).ok === false, 'only one late press per player');
+  await tv.waitFor((s) => s.clue.late && s.clue.late.some((x) => x.id === pid.Bertil), 'tv late Bertil');
+  check(tv.st.phase === 'buzzed' && tv.st.clue.buzz === pid.Anna && tv.st.clue.race.length === 1, 'late press did not change the winner');
+  check(JSON.stringify(tv.st.clue.earlyIds) === JSON.stringify([pid.Cecilia]), `tv shows Cecilia as too early: ${JSON.stringify(tv.st.clue.earlyIds)}`);
+  await P[0].waitFor((s) => s.clue && Number.isInteger(s.clue.myRt), 'Anna gets her own time');
+  await P[1].waitFor((s) => s.clue && Number.isInteger(s.clue.myRt), 'Bertil gets his late time');
+  check(!('myRt' in P[2].st.clue) && P[2].st.clue.early === true, 'Cecilia: no time, told she was early');
+  check((await hostC.act('judge', { ok: false })).ok, 'judge wrong');
+  await P[0].waitFor((s) => s.phase === 'countdown' && s.clue.locked.includes(pid.Anna) && s.clue.opening === 2, 'Anna locked');
+  await P[2].waitFor((s) => s.clue && s.clue.opening === 2, 'C opening 2');
+  check(!('early' in P[2].st.clue), 'early lock cleared for the new opening');
+  // Stale press from opening 1 arriving in opening 2's countdown: ignored, and not counted as early.
+  check((await buzzRt(P[1], openAt, 300)).ok === false, 'stale openAt refused');
+  await sleep(100);
+  check(!('early' in P[1].st.clue), 'stale press did not early-lock Bertil');
+  openAt = await lightUp(P[1], 2);
+  check((await buzzNow(P[0], openAt)).ok === false, 'locked Anna cannot buzz');
+  await sleep(150);
+  check((await buzzNow(P[1], openAt)).ok, 'Bertil buzz');
+  await hostC.waitFor((s) => s.phase === 'buzzed' && s.clue.buzz === pid.Bertil, 'buzzed Bertil');
+  await tv.waitFor((s) => s.phase === 'buzzed' && s.clue.buzz === pid.Bertil, 'tv buzzed Bertil');
+  { const pr = tv.st.clue.prev;
+    check(pr && pr.race.map((x) => x.id).join() === pid.Anna && pr.late.map((x) => x.id).join() === pid.Bertil && pr.earlyIds.join() === pid.Cecilia,
+      `tv keeps the previous opening's times: ${JSON.stringify(pr)}`);
+    check(tv.st.clue.race.map((x) => x.id).join() === pid.Bertil && tv.st.clue.late.length === 0 && tv.st.clue.earlyIds.length === 0, 'current opening starts fresh'); }
+  const v1 = hostC.st.clue.value;
+  check((await hostC.act('judge', { ok: true })).ok, 'judge right');
+  await tv.waitFor((s) => s.phase === 'reveal', 'tv reveal');
+  check(tv.st.clue.a === B1.categories[0].clues[0].a, 'tv gets a on reveal');
+  check(tv.st.players.find((x) => x.id === pid.Anna).score === -v1 && tv.st.players.find((x) => x.id === pid.Bertil).score === v1, 'scores after wrong/right');
+  check(tv.st.players.find((x) => x.id === pid.Bertil).turn, 'Bertil has turn');
+  check((await hostC.act('next')).ok, 'next');
+  await hostC.waitFor((s) => s.phase === 'board', 'board');
+
+  // --- clue 2: TV picks; host reveals without buzzing ---
+  check((await tv.act('select', { c: 1, r: 0 })).ok, 'tv select');
+  await tv.waitFor((s) => s.phase === 'clue', 'clue2');
+  check((await tv.act('reveal')).ok, 'tv reveal skip');
+  await hostC.waitFor((s) => s.phase === 'reveal' && s.clue.result === 'skipped', 'skipped');
+  check((await tv.act('next')).ok, 'tv next');
+  await hostC.waitFor((s) => s.phase === 'board', 'board');
+
+  // --- clue 3: slower-arriving but faster-reacting buzz wins ---
+  check((await hostC.act('select', { c: 2, r: 0 })).ok, 'select 3');
+  await hostC.waitFor((s) => s.phase === 'clue', 'c3');
+  await hostC.act('open');
+  openAt = await lightUp(P[0]);
+  await sleep(150);
+  check((await buzzRt(P[0], openAt, 140)).ok, 'Anna rt 140 arrives first');
+  await sleep(90);
+  check((await buzzRt(P[1], openAt, 100)).ok, 'Bertil rt 100 arrives later');
+  await tv.waitFor((s) => s.phase === 'buzzed', 'b3 race');
+  check(tv.st.clue.buzz === pid.Bertil, `faster reaction wins although it arrived later (winner ${tv.st.clue.buzz})`);
+  check(JSON.stringify(tv.st.clue.race) === JSON.stringify([{ id: pid.Bertil, rt: 100 }, { id: pid.Anna, rt: 140 }]), `race shown: ${JSON.stringify(tv.st.clue.race)}`);
+  // A dishonest claim is clamped: Cecilia can't claim a reaction later than arrival + slack (it only hurts her), never negative.
+  // --- then everyone wrong -> nobody ---
+  await hostC.act('judge', { ok: false });
+  for (const [pc, op] of [[P[0], 2], [P[2], 3]]) {
+    openAt = await lightUp(pc, op);
+    await sleep(100);
+    check((await buzzNow(pc, openAt)).ok, `${pc.name} buzz c3`);
+    await hostC.waitFor((s) => s.phase === 'buzzed' && s.clue.opening === op, 'b3');
+    await hostC.act('judge', { ok: false });
+  }
+  await hostC.waitFor((s) => s.phase === 'reveal' && s.clue.result === 'nobody', 'nobody');
+  await hostC.act('next');
+
+  // --- clue 4: early press in the countdown loses to a slower honest press ---
+  await hostC.waitFor((s) => s.phase === 'board', 'board4');
+  await hostC.act('select', { c: 3, r: 0 });
+  await hostC.waitFor((s) => s.phase === 'clue', 'c4');
+  await hostC.act('open');
+  await P[2].waitFor((s) => s.phase === 'countdown' && s.clue.openAt, 'c4 countdown');
+  EARLY.add(`${pid.Cecilia}|${P[2].st.clue.at}|${P[2].st.clue.opening}`);
+  check((await raw(P[2], { type: 'buzz', early: true })).ok, 'Cecilia presses during countdown');
+  check((await raw(P[2], { type: 'buzz', early: true })).ok === false, 'second early press changes nothing');
+  await P[2].waitFor((s) => s.clue.early === true, 'Cecilia early flag');
+  openAt = await lightUp(P[2]);
+  await sleep(300);
+  check((await buzzRt(P[2], openAt, 290)).ok === false, 'early presser refused inside the lock');
+  await sleep(300);
+  check((await buzzRt(P[0], openAt, 590)).ok, 'Anna rt 590');
+  await tv.waitFor((s) => s.phase === 'buzzed', 'tv buzzed c4');
+  check(tv.st.clue.buzz === pid.Anna, 'early presser lost');
+  // --- TV judges when host is offline ---
+  hostC.close();
+  await tv.waitFor((s) => !s.hostOnline, 'host offline');
+  check((await tv.act('judge', { ok: true })).ok, 'tv judges when host offline');
+  hostC.closed = false; hostC.connect();
+  await hostC.waitFor((s) => s.role === 'host' && s.phase === 'reveal', 'host back');
+  await hostC.act('next');
+
+  // --- finish the rest of the board by skipping ---
+  await hostC.waitFor((s) => s.phase === 'board', 'board');
+  const cBefore = hostC.st.players.find((x) => x.id === pid.Cecilia).score;
+  check((await hostC.act('adjust', { id: pid.Cecilia, delta: 100 })).ok, 'adjust +100');
+  await hostC.waitFor((s) => s.players.find((x) => x.id === pid.Cecilia).score === cBefore + 100, 'adjusted', 2000).catch(() => check(false, 'adjust applied'));
+  const ncat = B1.categories.length;
+  const doubles = [];
+  for (let c = 0; c < ncat; c++) for (let rr = 0; rr < 5; rr++) {
+    if (hostC.st.used.includes(`${c},${rr}`)) continue;
+    const seq = hostC.st.seq;
+    check((await hostC.act('select', { c, r: rr })).ok, `select ${c},${rr}`);
+    await hostC.waitFor((s) => s.phase === 'clue' && s.seq > seq, 'clue');
+    if (hostC.st.clue.double) {
+      doubles.push(`${c},${rr}`);
+      check(hostC.st.clue.value === (rr + 1) * 200, 'double value');
+      await P[1].waitFor((s) => s.phase === 'clue' && s.clue.double === true, 'players see double');
+      check((await tv.waitFor((s) => s.phase === 'clue' && s.clue.double, 'tv double')).clue.value === (rr + 1) * 200, 'tv double value');
+      if (doubles.length === 1) {
+        // Play the first double for real: right answer gives double points.
+        const before = hostC.st.players.find((x) => x.id === pid.Bertil).score;
+        await hostC.act('open');
+        const oa = await lightUp(P[1]);
+        await sleep(120);
+        check((await buzzNow(P[1], oa)).ok, 'buzz double');
+        await hostC.waitFor((s) => s.phase === 'buzzed', 'double buzzed');
+        check((await hostC.act('judge', { ok: true })).ok, 'judge double right');
+        await tv.waitFor((s) => s.phase === 'reveal', 'double reveal');
+        check(tv.st.players.find((x) => x.id === pid.Bertil).score === before + (rr + 1) * 200, 'double points awarded');
+        check((await hostC.act('next')).ok, 'next after double');
+        await hostC.waitFor((s) => s.phase === 'board' || s.phase === 'final-bet', 'after double');
+        continue;
+      }
+    } else check(!hostC.st.clue.double && hostC.st.clue.value === (rr + 1) * 100, 'normal value');
+    check((await hostC.act('reveal')).ok, `reveal ${c},${rr}`);
+    await hostC.waitFor((s) => s.phase === 'reveal', 'reveal');
+    check((await hostC.act('next')).ok, `next ${c},${rr}`);
+    await hostC.waitFor((s) => s.phase === 'board' || s.phase === 'final-bet', 'after next');
+  }
+  check(hostC.st.phase === 'final-bet', 'last next goes to final-bet');
+  check(doubles.length === 2 && doubles.every((d) => +d.split(',')[1] >= 2), `two doubles in rows 300-500: ${doubles}`);
+  await Promise.all([tv, ...P].map((c) => c.waitFor((s) => s.phase === 'final-bet', 'final-bet')));
+  const scores = Object.fromEntries(tv.st.players.map((x) => [x.id, x.score]));
+  console.log('scores before final', scores);
+
+  // --- final bets ---
+  check(!('q' in tv.st.fin) && 'q' in hostC.st.fin, 'final q hidden from tv during bet, host has it');
+  const maxA = P[0].st.fin.max;
+  check(maxA === Math.max(500, scores[pid.Anna]), 'Anna max bet');
+  check((await P[0].act('bet', { amount: maxA + 1 })).ok === false, 'over-max bet rejected');
+  check((await P[0].act('bet', { amount: -5 })).ok === false, 'negative bet rejected');
+  check((await P[0].act('bet', { amount: 1.5 })).ok === false, 'fractional bet rejected');
+  check((await P[0].act('bet', { amount: '100' })).ok === false, 'string bet rejected');
+  await sleep(150);
+  check(P[0].st.fin.myBet === null, 'rejected bet not saved');
+  check((await hostC.act('bet', { amount: 100 })).ok === false, 'host cannot bet');
+  const bets = { [pid.Anna]: 400, [pid.Bertil]: 250 };
+  check((await P[0].act('bet', { amount: 200 })).ok, 'Anna bet 200');
+  check((await P[0].act('bet', { amount: 400 })).ok, 'Anna changes bet to 400');
+  check((await P[1].act('bet', { amount: 250 })).ok, 'Bertil bet');
+  await P[0].waitFor((s) => s.fin.myBet === 400, 'Anna sees own bet');
+  await tv.waitFor((s) => s.fin.betIds.length === 2 && !s.fin.ready, 'tv sees 2 betIds');
+  check((await hostC.act('fq')).ok === false, 'fq refused while not all bet');
+
+  // --- restart mid final-bet ---
+  console.log('restarting server mid final-bet');
+  await stopServer();
+  await sleep(300);
+  await startServer();
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'final-bet' && s.role !== 'guest', 'resume after restart', 6000)));
+  check(P[0].st.fin.myBet === 400 && P[1].st.fin.myBet === 250 && P[2].st.fin.myBet === null, 'phones show own saved bets after restart');
+  check(hostC.st.role === 'host', 'host still host after restart');
+  check(tv.st.players.every((x) => x.score === scores[x.id]), 'scores survived restart');
+  check(tv.st.fin.betIds.length === 2, 'tv betIds survived restart');
+  check(!tv.st.hostLink, 'still no host link after restart');
+  check((await thief.post('/api/join', { token: hostToken, host: true })).status === 400, 'old host token still dead after restart');
+
+  check((await P[2].act('bet', { amount: 0 })).ok, 'Cecilia bets 0');
+  bets[pid.Cecilia] = 0;
+  await tv.waitFor((s) => s.fin.ready, 'ready');
+  check((await hostC.act('fq')).ok, 'fq');
+  await Promise.all([tv, ...P].map((c) => c.waitFor((s) => s.phase === 'final-answer', 'final-answer')));
+  const F1 = B1.final;
+  check(tv.st.fin.q === F1.q && P[0].st.fin.q === F1.q && !('a' in tv.st.fin), 'q shown, a hidden in final-answer');
+  check((await P[0].act('bet', { amount: 1 })).ok === false, 'bet after fq rejected');
+
+  // answers: Anna right, Bertil wrong (unique secret), Cecilia none
+  SECRET_ANSWERS[pid.Bertil] = 'HemligtSvarBertil';
+  SECRET_ANSWERS[pid.Anna] = 'HemligAnna ' + F1.a;
+  check((await P[0].act('answer', { text: 'fel först' })).ok, 'Anna first answer');
+  check((await P[0].act('answer', { text: SECRET_ANSWERS[pid.Anna] })).ok, 'Anna changes answer');
+  check((await P[1].act('answer', { text: SECRET_ANSWERS[pid.Bertil] })).ok, 'Bertil answers');
+  check((await P[2].act('answer', { text: '   ' })).ok === false, 'blank answer rejected');
+  check((await P[2].act('answer', { text: 'x'.repeat(61) })).ok === false, 'too long answer rejected');
+  await tv.waitFor((s) => s.fin.answered && s.fin.answered.length === 2, 'tv answered ids');
+  check(P[1].st.fin.myAnswer === SECRET_ANSWERS[pid.Bertil], 'Bertil sees own answer');
+  console.log('restarting server mid final-answer');
+  await stopServer(); await sleep(300); await startServer();
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'final-answer' && s.role !== 'guest' && s.timer && s.timer.left > 58000, 'resume final-answer', 6000)));
+  check(P[1].st.fin.myAnswer === SECRET_ANSWERS[pid.Bertil] && P[0].st.fin.myAnswer === SECRET_ANSWERS[pid.Anna] && P[2].st.fin.myAnswer === null, 'answers kept after restart');
+  check(P[0].st.fin.myBet === 400 && tv.st.fin.answered.length === 2, 'bet and answered ids kept after restart');
+  check((await tv.act('fstop')).ok, 'fstop');
+  await hostC.waitFor((s) => s.phase === 'final-judge', 'judge');
+  check((await P[2].act('answer', { text: 'sent' })).ok === false, 'answer after stop rejected');
+  const ans = hostC.st.fin.answers;
+  check(ans.find((x) => x.id === pid.Anna).text === SECRET_ANSWERS[pid.Anna] && ans.find((x) => x.id === pid.Cecilia).text === null && ans.find((x) => x.id === pid.Cecilia).ok === false, 'host sees answers, missing = wrong');
+  check(!hostC.st.fin.ready, 'not ready before judging');
+  check((await tv.act('fjudge', { id: pid.Anna, ok: true })).ok === false, 'tv cannot fjudge');
+  check((await hostC.act('freveal')).ok === false, 'freveal refused before judging');
+  check((await hostC.act('fjudge', { id: pid.Anna, ok: true })).ok, 'judge Anna');
+  check((await hostC.act('fjudge', { id: pid.Bertil, ok: true })).ok, 'judge Bertil (oops)');
+  check((await hostC.act('fjudge', { id: pid.Bertil, ok: false })).ok, 'rejudge Bertil wrong');
+  check((await hostC.act('fjudge', { id: pid.Cecilia, ok: true })).ok === false, 'cannot mark no-answer as right');
+  await hostC.waitFor((s) => s.fin.ready, 'judge ready');
+  check(tv.st.phase === 'final-judge' && Object.keys(tv.st.fin).every((k) => ['cat', 'cat_en', 'q', 'q_en'].includes(k)), 'tv shows nothing in judge');
+  check((await hostC.act('freveal')).ok, 'freveal');
+  await tv.waitFor((s) => s.phase === 'final-reveal', 'reveal');
+
+  // reveal steps
+  const order = Object.keys(scores).sort((a, b) => scores[a] - scores[b]);
+  const n = tv.st.fin.count;
+  check(n === 3 && tv.st.fin.step === 0 && tv.st.fin.shown.length === 0, 'reveal starts at 0 of 3');
+  const expected = {};
+  for (const id of order) { const ok = id === pid.Anna; expected[id] = scores[id] + (ok ? bets[id] : -bets[id]); }
+  for (let i = 0; i < n; i++) {
+    const seq = tv.st.seq;
+    check((await (i % 2 ? hostC : tv).act('fnext')).ok, `fnext ${i}`);
+    await tv.waitFor((s) => s.seq > seq, 'step');
+    const sh = tv.st.fin.shown[i];
+    check(sh.id === order[i], `reveal order ${i} lowest first`);
+    check(sh.after === expected[sh.id] && sh.bet === bets[sh.id], `result ${i} math`);
+    check(tv.st.players.find((x) => x.id === sh.id).score === expected[sh.id], `score applied at step ${i}`);
+    // others not yet shown: nothing about them
+    for (const id of order.slice(i + 1)) check(!tv.msgs.at(-1).raw.includes(SECRET_ANSWERS[id] || '\u0000none'), 'unrevealed answer hidden');
+    const pc = P.find((x) => x.st.me === sh.id);
+    await pc.waitFor((s) => s.fin.mine && s.fin.mine.id === sh.id, 'mine');
+    for (const other of P) if (!order.slice(0, i + 1).includes(other.st.me)) check(!other.st.fin.mine, `${other.name} not shown yet`);
+    check(!('a' in tv.st.fin), 'a hidden until last step');
+  }
+  check(tv.st.fin.shown.find((x) => x.id === pid.Cecilia).noBet === false, 'Cecilia bet 0 counts as bet');
+  let seq = tv.st.seq;
+  check((await tv.act('fnext')).ok, 'fnext show answer');
+  await tv.waitFor((s) => s.seq > seq && s.fin.a === F1.a, 'a revealed');
+  check(!P.some((pc) => pc.st.fin && 'a' in pc.st.fin), 'players never get fin.a');
+  seq = tv.st.seq;
+  check((await tv.act('fnext')).ok, 'fnext winner');
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'end', 'end')));
+  const ranks = tv.st.ranks;
+  check(ranks.length === 3 && ranks[0].score === Math.max(...Object.values(expected)), 'ranks winner');
+  check(P.every((pc) => pc.st.ranks && !pc.st.fin), 'players get ranks on end');
+
+  // --- newgame, all boards from questions.js, pick Omgång 2, start ---
+  check((await P[0].act('newgame')).ok === false, 'player cannot newgame');
+  check((await tv.act('newgame')).ok, 'newgame');
+  await tv.waitFor((s) => s.phase === 'lobby', 'lobby');
+  check(tv.st.boards.length === Q.length && Q.length >= 2, `${tv.st.boards.length} boards in lobby`);
+  check(tv.st.boards.map((b) => b.name).join('|') === Q.map((b) => b.name).join('|'), 'board names match questions.js');
+  await Promise.all([hostC, P[0]].map((c) => c.waitFor((s) => s.phase === 'lobby', 'lobby phones')));
+  check(hostC.st.boards && hostC.st.boards.length === Q.length && !('boards' in P[0].st), 'host gets boards, players do not');
+  check(tv.st.boards[0].played && !tv.st.boards[1].played, 'Omgång 1 marked played');
+  check(tv.st.pick === 1, 'Omgång 2 preselected');
+  check(tv.st.players.every((x) => x.score === 0), 'scores reset');
+  check((await tv.act('pick', { b: 0 })).ok, 'tv pick 0');
+  await sleep(100);
+  check((await hostC.act('pick', { b: 1 })).ok, 'host pick Omgång 2');
+  await tv.waitFor((s) => s.pick === 1, 'picked 2');
+  check((await hostC.act('pick', { b: 9 })).ok === false, 'bad pick refused');
+  check((await hostC.act('pick', { b: Q.length })).ok === false, 'pick past the last board refused');
+  check((await P[0].act('pick', { b: 2 })).ok === false, 'player cannot pick');
+  check((await hostC.act('start')).ok, 'start Omgång 2');
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'board' && s.round === 'Omgång 2', 'board 2')));
+  check(tv.st.cats.join() === board('Omgång 2').categories.map((c) => c.name).join(), 'Omgång 2 categories');
+  await hostC.act('select', { c: 0, r: 4 });
+  await hostC.waitFor((s) => s.phase === 'clue', 'clue r2');
+  check(hostC.st.clue.q === board('Omgång 2').categories[0].clues[4].q, 'Omgång 2 clue text');
+  await hostC.act('reveal');
+  await tv.waitFor((s) => s.phase === 'reveal', 'reveal r2');
+  await hostC.act('next');
+  await hostC.waitFor((s) => s.phase === 'board', 'board r2');
+
+  // --- force a tie in the final: Anna 200, Bertil 200, Cecilia 0, all bet 0 ---
+  for (const [name, n] of [['Anna', 2], ['Bertil', 2]]) for (let i = 0; i < n; i++) check((await hostC.act('adjust', { id: pid[name], delta: 100 })).ok, `adjust ${name}`);
+  await tv.waitFor((s) => s.players.find((x) => x.id === pid.Bertil).score === 200 && s.players.find((x) => x.id === pid.Anna).score === 200, 'tie scores');
+  check((await hostC.act('finish')).ok, 'finish round 2');
+  await Promise.all(P.map((c) => c.waitFor((s) => s.phase === 'final-bet', 'fb2')));
+  for (const pc of P) check((await pc.act('bet', { amount: 0 })).ok, `${pc.name} bets 0`);
+  await hostC.waitFor((s) => s.fin.ready, 'fb2 ready');
+  check((await hostC.act('fq')).ok, 'fq2');
+  await hostC.waitFor((s) => s.phase === 'final-answer', 'fa2');
+  check((await hostC.act('fstop')).ok, 'fstop2');
+  await hostC.waitFor((s) => s.phase === 'final-judge' && s.fin.ready, 'fj2 (no answers, all wrong)');
+  check((await hostC.act('freveal')).ok, 'freveal2');
+  await hostC.waitFor((s) => s.phase === 'final-reveal', 'fr2');
+  for (let i = 0; i < 4; i++) { const sq = tv.st.seq; check((await tv.act('fnext')).ok, `fnext2 ${i}`); await tv.waitFor((s) => s.seq > sq, 'fr2 step'); }
+  check(tv.st.phase === 'final-reveal', 'still in reveal before the winner step');
+  check((await tv.act('fnext')).ok, 'fnext2 winner -> tiebreak');
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'tiebreak', 'tiebreak')));
+  check(JSON.stringify([...tv.st.tie.ids].sort()) === JSON.stringify([pid.Anna, pid.Bertil].sort()) && tv.st.tie.winner === null, 'tie between Anna and Bertil');
+  check(P[2].st.tie && P[2].st.tie.ids.length === 2 && !('clue' in P[2].st), 'Cecilia sees who is tied, no clue');
+  // Host offline during the tiebreak: the TV runs it.
+  hostC.close();
+  await tv.waitFor((s) => !s.hostOnline, 'host offline in tiebreak');
+  check((await tv.act('next')).ok, 'tv shows the tiebreak question');
+  await tv.waitFor((s) => s.phase === 'clue' && s.clue.tb, 'tb clue');
+  check(tv.st.clue.value === 0 && typeof tv.st.clue.q === 'string' && !('a' in tv.st.clue), 'tv tb clue: q, no a, no value');
+  await P[0].waitFor((s) => s.phase === 'clue' && s.clue && s.clue.tb, 'Anna tb clue');
+  check(!('q' in P[0].st.clue || 'a' in P[0].st.clue), 'player gets no tb q/a');
+  check((await raw(P[2], { type: 'buzz', early: true })).ok === false, 'Cecilia (not tied) cannot even press early');
+  // Bertil offline: only Anna can buzz. She answers wrong, then the open times out (Bertil never buzzes).
+  P[1].close();
+  await tv.waitFor((s) => !s.players.find((x) => x.id === pid.Bertil).online, 'Bertil offline');
+  check((await tv.act('open')).ok, 'tv opens tb');
+  openAt = await lightUp(P[0]);
+  await sleep(100);
+  check((await buzzRt(P[2], openAt, 50)).ok === false, 'Cecilia cannot buzz the tiebreak');
+  check((await buzzNow(P[0], openAt)).ok, 'Anna buzz tb');
+  await tv.waitFor((s) => s.phase === 'buzzed' && s.clue.buzz === pid.Anna, 'tb buzzed');
+  check((await tv.act('judge', { ok: false })).ok, 'tv judges Anna wrong (host offline)');
+  await tv.waitFor((s) => s.phase === 'countdown' && s.clue.opening === 2, 'tb reopen');
+  console.log('waiting out the 15 s open timeout with Bertil offline...');
+  await tv.waitFor((s) => s.phase === 'reveal' && s.clue.result === 'timeout', 'tb timeout', OPEN_MS + 4000);
+  check(tv.st.players.find((x) => x.id === pid.Anna).score === 200, 'tiebreak does not change scores');
+  check(tv.st.tie.left >= 1, 'more tiebreakers left');
+  check((await tv.act('next')).ok, 'next tiebreaker');
+  await tv.waitFor((s) => s.phase === 'clue' && s.clue.tb, 'tb clue 2');
+  hostC.closed = false; hostC.connect(); P[1].closed = false; P[1].connect();
+  await hostC.waitFor((s) => s.role === 'host' && s.phase === 'clue', 'host back in tb');
+  await P[1].waitFor((s) => s.phase === 'clue', 'Bertil back');
+  check(typeof hostC.st.clue.a === 'string', 'host sees tb answer');
+  check((await hostC.act('open')).ok, 'host opens tb 2');
+  openAt = await lightUp(P[1]);
+  await sleep(150);
+  check((await buzzRt(P[1], openAt, 140)).ok, 'Bertil buzz tb');
+  await hostC.waitFor((s) => s.phase === 'buzzed' && s.clue.buzz === pid.Bertil, 'tb2 buzzed');
+  check((await hostC.act('judge', { ok: true })).ok, 'Bertil right');
+  await tv.waitFor((s) => s.phase === 'reveal' && s.tie.winner === pid.Bertil, 'tb winner');
+  check((await hostC.act('next')).ok, 'to end');
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'end', 'end after tb')));
+  const rk = tv.st.ranks;
+  check(rk[0].id === pid.Bertil && rk[0].place === 1 && rk.find((x) => x.id === pid.Anna).place === 2 && rk.find((x) => x.id === pid.Cecilia).place === 3, `tiebreak winner is sole 1st: ${JSON.stringify(rk)}`);
+  check(tv.st.players.find((x) => x.id === pid.Bertil).score === 200, 'scores unchanged by tiebreak');
+
+  // --- board selection: Omgång 3 preselected, pick the 4th board and play a clue ---
+  check((await tv.act('newgame')).ok, 'newgame 3');
+  await tv.waitFor((s) => s.phase === 'lobby', 'lobby 3');
+  check(tv.st.boards[0].played && tv.st.boards[1].played && !tv.st.boards[2].played && !tv.st.boards[3].played, 'played marks after two rounds');
+  check(tv.st.pick === 2, 'Omgång 3 preselected');
+  check((await hostC.act('pick', { b: 3 })).ok, 'pick board 4');
+  await tv.waitFor((s) => s.pick === 3, 'picked 4');
+  check((await hostC.act('start', { intro: false })).ok, 'start board 4');
+  const B4 = Q[3];
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'board' && s.round === B4.name, 'board 4')));
+  check(tv.st.cats.join() === B4.categories.map((c) => c.name).join(), 'board 4 categories');
+  await hostC.act('select', { c: 5, r: 0 });
+  await tv.waitFor((s) => s.phase === 'clue', 'b4 clue');
+  check(tv.st.clue.q === B4.categories[5].clues[0].q, 'board 4 clue text');
+  await tv.act('reveal');
+  await tv.waitFor((s) => s.phase === 'reveal' && s.clue.a === B4.categories[5].clues[0].a, 'board 4 reveal a');
+
+  audit(null, P, tv, hostC);
+  const counts = [tv, hostC, ...P].map((c) => `${c.name}:${c.msgs.length}`).join(' ');
+  console.log('messages audited', counts);
+  for (const c of [tv, hostC, ...P]) c.close();
+}
+
+main().catch((e) => { failures.push('EXCEPTION ' + e.stack); console.log(e.stack); })
+  .finally(async () => {
+    await stopServer();
+    console.log(`\npassed checks: ${passed}, failures: ${failures.length}`);
+    for (const f of failures) console.log(' -', f);
+    process.exit(failures.length ? 1 : 0);
+  });
