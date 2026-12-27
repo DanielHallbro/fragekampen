@@ -179,7 +179,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   const SLIDES = slides(countdownMs, finalMs);
   const tieList = () => [...(boards[S.board].tiebreak || []), ...TIEBREAK];
   // Sparat spel från en äldre version saknar fälten för buzzarna. Omstart mitt i en öppning börjar om från frågan.
-  if (S.clue) S.clue = { early: [], race: [], opening: 0, at: 0, ...S.clue, cands: [], openAt: null };
+  if (S.clue) S.clue = { early: [], race: [], late: [], prev: null, opening: 0, at: 0, ...S.clue, cands: [], openAt: null };
   if (S.clue && S.clue.tb && !(S.tie && Number.isInteger(S.clue.n) && tieList()[S.clue.n])) { S.clue = null; S.phase = 'end'; }
   if (S.phase === 'tiebreak' && !S.tie) S.phase = 'end';
   // För tidiga tryck under den avbrutna nedräkningen ska inte låsa i nästa.
@@ -197,7 +197,8 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   const practiceOf = () => B().practice || PRACTICE;
   // Frågan som visas just nu, från tavlan, övningen eller skiljefrågorna.
   const clueOf = (k) => (k.practice ? practiceOf() : k.tb ? tieList()[k.n] : B().categories[k.c].clues[k.r]);
-  const newClue = (x) => ({ c: null, r: 0, double: false, buzz: null, result: null, locked: [], early: [], cands: [], race: [], opening: 0, at: now(), openAt: null, ...x });
+  // race är insamlingens reaktionstider, late är tryck som kom fram efter insamlingen och prev är förra öppningens tider.
+  const newClue = (x) => ({ c: null, r: 0, double: false, buzz: null, result: null, locked: [], early: [], cands: [], race: [], late: [], prev: null, opening: 0, at: now(), openAt: null, ...x });
   // De som tävlar om frågan: alla, eller bara de som delar förstaplatsen i skiljefrågan.
   const field = (k) => (k.tb ? S.tie.ids : S.players.map((p) => p.id));
   const tbOn = () => !!S.tie && (S.phase === 'tiebreak' || (ASKING.includes(S.phase) && !!S.clue && !!S.clue.tb));
@@ -235,13 +236,33 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   // Efter omstart mitt i slutfrågan får spelarna en ny hel minut, och den som svarar nya 15 sekunder.
   if (S.phase === 'final-answer' || S.phase === 'buzzed') arm();
   // Nedräkning till en ny öppning. Ett fel svar öppnar igen, och då gäller nya för tidiga tryck.
+  // Förra öppningens tider sparas, så att TV:n kan visa dem mindre.
   function countdown(again) {
     const k = S.clue;
     k.opening++;
-    if (again) k.early = [];
+    if (again) {
+      k.prev = k.race.length || k.late.length || k.early.length ? { race: k.race, late: k.late, earlyIds: k.early } : null;
+      k.early = [];
+    }
     k.cands = [];
     k.race = [];
+    k.late = [];
     setPhase('countdown');
+  }
+  // Reaktionstiden kan inte vara negativ, och inte längre än tiden tills trycket kom fram.
+  function reaction(k, m, at) {
+    const claim = Number.isFinite(m.pressedAt) ? m.pressedAt - k.openAt : at - k.openAt;
+    return Math.round(Math.max(0, Math.min(claim, at - k.openAt + CLAIM_SLACK_MS)));
+  }
+  // Ett giltigt tryck som kom fram efter insamlingen men inom öppningen. Det sparas bara för att visas,
+  // och ändrar aldrig vem som vann.
+  function lateBuzz(k, me, m, at) {
+    if (m.early === true || at > k.openAt + OPEN_MS || [...k.race, ...k.late].some((x) => x.id === me.id)) return false;
+    const rt = reaction(k, m, at);
+    if (k.early.includes(me.id) && rt < EARLY_LOCK_MS) return false;
+    k.late.push({ id: me.id, rt });
+    k.late.sort((a, b) => a.rt - b.rt);
+    return true;
   }
   // Insamlingen är slut: kortast reaktionstid vinner. Lika går till den som kom fram först.
   function decide() {
@@ -257,10 +278,11 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   // m.pressedAt är när mobilen trycktes, i serverns tid enligt mobilens klocka. m.early betyder att knappen inte lyste.
   function buzz(me, m) {
     const k = S.clue;
-    if (!me || !k || !['clue', 'countdown', 'open'].includes(S.phase) || k.locked.includes(me.id) || !field(k).includes(me.id)) return false;
+    if (!me || !k || !['clue', 'countdown', 'open', 'buzzed'].includes(S.phase) || k.locked.includes(me.id) || !field(k).includes(me.id)) return false;
     const at = now(), early = m.early === true;
     // Trycket hörde till en tidigare öppning eller fråga (gammal vy). Det räknas inte, inte heller som för tidigt.
     if (!early && m.openAt !== undefined && m.openAt !== k.openAt) return false;
+    if (S.phase === 'buzzed') return lateBuzz(k, me, m, at);
     // Timern hann inte öppna knapparna, men tiden har gått. Öppna nu. Läget har ändrats, så svaret blir true.
     let opened = false;
     if (S.phase === 'countdown' && !early && at >= k.openAt) { setPhase('open'); opened = true; }
@@ -271,9 +293,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       return true;
     }
     if (at > k.openAt + OPEN_MS || k.cands.some((x) => x.id === me.id)) return opened;
-    // Reaktionstiden kan inte vara negativ, och inte längre än tiden tills trycket kom fram.
-    const claim = Number.isFinite(m.pressedAt) ? m.pressedAt - k.openAt : at - k.openAt;
-    const rt = Math.round(Math.max(0, Math.min(claim, at - k.openAt + CLAIM_SLACK_MS)));
+    const rt = reaction(k, m, at);
     if (k.early.includes(me.id) && rt < EARLY_LOCK_MS) return opened;
     k.cands.push({ id: me.id, rt });
     if (k.cands.length === 1) {
@@ -357,6 +377,15 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       if (k.tb) v.clue.tb = true;
       // Bara den som tryckte för tidigt får veta det.
       if (role === 'player' && k.early.includes(me.id)) v.clue.early = true;
+      // När buzzen är avgjord: alla tider och vilka som tryckte för tidigt till TV:n och värden, den egna tiden till spelaren.
+      // Bara id och millisekunder, aldrig något om frågan.
+      if (p === 'buzzed' || p === 'reveal') {
+        if (role !== 'player') Object.assign(v.clue, { late: k.late, earlyIds: k.early, prev: k.prev });
+        else {
+          const mine = [...k.race, ...k.late].find((x) => x.id === me.id);
+          if (mine) v.clue.myRt = mine.rt;
+        }
+      }
       if (role !== 'player') Object.assign(v.clue, { q: o.q, q_en: en(o, 'q') });
       if (role === 'host') Object.assign(v.clue, { a: o.a, a_en: en(o, 'a'), accept: alts(o.accept), accept_en: alts(en(o, 'accept')), fact: o.fact, fact_en: en(o, 'fact') });
       if (role === 'tv' && p === 'reveal') Object.assign(v.clue, { a: o.a, a_en: en(o, 'a'), fact: o.fact, fact_en: en(o, 'fact') });

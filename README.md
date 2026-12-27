@@ -27,7 +27,7 @@ Den som trycker innan knappen lyser blir låst tills knappen har lyst i en sekun
 
 ### Rättvisa knappar
 
-Varje mobil och TV:n mäter hur mycket deras klocka skiljer sig från datorns, flera gånger när de kopplar upp och sedan var 15:e sekund. Servern bestämmer en exakt tid när knapparna tänds, och alla skärmar tänds på den tiden, oavsett när meddelandet kom fram. Mobilen skickar med hur lång tid det tog från att knappen tändes till trycket. Efter första trycket väntar servern ungefär en kvarts sekund på fler tryck, och den med kortast reaktionstid vinner, även om trycket kom fram senare över wifi. TV:n visar reaktionstiderna när någon svarar.
+Varje mobil och TV:n mäter hur mycket deras klocka skiljer sig från datorns, flera gånger när de kopplar upp och sedan var 15:e sekund. Servern bestämmer en exakt tid när knapparna tänds, och alla skärmar tänds på den tiden, oavsett när meddelandet kom fram. Mobilen skickar med hur lång tid det tog från att knappen tändes till trycket. Efter första trycket väntar servern ungefär en kvarts sekund på fler tryck, och den med kortast reaktionstid vinner, även om trycket kom fram senare över wifi. När buzzen är avgjord visar TV:n allas reaktionstider, snabbast först, och vilka som tryckte för tidigt. Tryck som kom fram efter insamlingen visas också, men kan aldrig vinna. Efter ett fel svar står förra öppningens tider kvar mindre. Varje mobil visar den egna tiden.
 
 ### Skiljefrågan
 

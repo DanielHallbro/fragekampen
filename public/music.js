@@ -126,19 +126,23 @@ function playStep(ac, out, name, i, t, s, el) {
   }
   if (name === 'final') {
     // Musiken växer med tiden: stråkmatta efter 7 s, mässing efter 14 s,
-    // högre tempo och pukor på varje taktslag vid 30 s kvar, snabb klocka vid 15 s kvar.
+    // högre tempo och pukor på varje taktslag vid 30 s kvar, en riktig sekundklocka vid 15 s kvar.
     const fast = el >= 30, clock = el >= 45, first = (at) => el >= at && el - s < at;
+    // Hela sekunder av nedräkningen som infaller under det här steget, och när de ska låta.
+    // Marginalen gör att en sekund som ligger precis på gränsen mellan två steg hamnar i exakt ett av dem.
+    const seconds = (from, to, fn) => { for (let n = from; n < to; n++) if (el - 1e-6 <= n && n < el + s - 1e-6) fn(n, t + Math.max(0, n - el)); };
     const pat = [0, 2, 1, 2, 0, 2, 1, 3, 0, 2, 1, 2, 3, 2, 1, 2];
     voice(ac, out, t, hz(chord[pat[k]] + 12), s * 0.9, k % 4 ? 0.025 : 0.04, 'saw');
     if (k === 0 || k === 8 || (fast && k % 4 === 0) || (bar === 3 && (k === 12 || k === 14))) voice(ac, out, t, hz(root), s * 3, k ? 0.3 : 0.4, 'drum');
     if (k === 0 || k === 8) voice(ac, out, t, hz(root), s * 7, 0.16, 'bass');
     // Ett extra pukslag och en djup bas markerar att tempot har gått upp.
     if (first(30)) { voice(ac, out, t, hz(root - 12), s * 8, 0.3, 'bass'); voice(ac, out, t, hz(root), s * 4, 0.45, 'drum'); }
-    // Klockan går i fjärdedelar och sedan, de sista 15 sekunderna, tick-tack i sextondelar och starkare.
-    if (clock) tick(ac, out, t, k % 2 ? 1800 : 2500, k % 4 ? 0.04 : 0.07);
-    else if (k % 4 === 0) tick(ac, out, t, k % 8 ? 1600 : 2200, 0.045);
-    // De sista fem sekunderna slår en klocka varje hel sekund, en ton högre för varje gång.
-    for (let n = 55; n < 60; n++) if (el <= n && n < el + s) voice(ac, out, t + (n - el), hz(84 + (n - 55) * 2), 0.3, 0.09, 'bell');
+    // Klockan går i fjärdedelar. De sista 15 sekunderna går den som en riktig klocka: ett tick varje hel sekund,
+    // tick och tack om vartannat, starkare än musiken och i takt med sekunderna som är kvar.
+    if (!clock && k % 4 === 0) tick(ac, out, t, k % 8 ? 1600 : 2200, 0.045);
+    seconds(45, 60, (n, at) => tick(ac, out, at, n % 2 ? 1500 : 2300, 0.2));
+    // De sista fem sekunderna slår också en klocka på samma sekunder, en ton högre för varje gång.
+    seconds(55, 60, (n, at) => voice(ac, out, at, hz(84 + (n - 55) * 2), 0.3, 0.09, 'bell'));
     if (el >= 7 && k === 0) chord.forEach((n) => voice(ac, out, t, hz(n), s * 15, 0.025, 'str'));
     if (el >= 14) tune(0.05, 'horn');
   }

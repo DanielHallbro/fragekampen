@@ -176,9 +176,32 @@ const tiedNames = () => h('ul', { class: 'tied' }, st.tie.ids.map((id) => { cons
 function splash(k) {
   return h('div', { class: 'splash' }, h('p', { class: 'big' }, t('doubleSplash')), h('p', { class: 'val' }, t('pointsN', k.value)));
 }
-// Reaktionstiderna från insamlingen, så att alla ser varför någon vann.
-const race = (k) => k.race && k.race.length > 1 && h('p', { class: 'race' }, t('reactions'), ': ',
-  k.race.map((x) => `${byId(x.id).name} ${t('react', x.rt)}`).join(' · '));
+// Alla som tryckte i en öppning: insamlingen snabbast först, sedan de som kom fram efter insamlingen,
+// sist de som tryckte för tidigt. Så ser alla varför någon vann. Varje rad är [spelare, tid eller null, klass, märken].
+function pressRows(o) {
+  const race = o.race || [], late = o.late || [], early = o.earlyIds || [], best = race.length ? race[0].rt : null;
+  const tags = (x, more) => [...more, early.includes(x.id) && t('earlyFirst')].filter(Boolean);
+  const rows = [
+    ...race.map((x, i) => [x, i ? '' : ' win', tags(x, [i === 0 && t('fastestTag')])]),
+    ...late.map((x) => [x, ' slow', tags(x, [best !== null && x.rt < best && t('arrivedLate')])]),
+    ...early.filter((id) => ![...race, ...late].some((x) => x.id === id)).map((id) => [{ id }, ' early', [t('tooEarlyTag')]]),
+  ];
+  return rows.filter(([x]) => byId(x.id));
+}
+function presses(k) {
+  const rows = pressRows(k);
+  const before = k.prev ? pressRows(k.prev) : [];
+  if (!rows.length && !before.length) return null;
+  return h('div', { class: 'presses' },
+    rows.length > 0 && h('ol', { class: 'race', 'aria-label': t('reactions') }, rows.map(([x, cls, marks]) => {
+      const p = byId(x.id);
+      return h('li', { class: `c${p.color}${cls}` }, h('span', null, p.name), x.rt !== undefined && h('b', null, t('react', x.rt)),
+        marks.map((m) => h('small', null, m)));
+    })),
+    // Förra öppningen, mindre, efter ett fel svar.
+    before.length > 0 && h('p', { class: 'prev' }, `${t('prevOpening')}: `,
+      before.map(([x]) => `${byId(x.id).name} ${x.rt !== undefined ? t('react', x.rt) : t('tooEarlyTag')}`).join(' · ')));
+}
 function answerClock(hit) {
   const done = timeLeft(st) <= 0, key = `${st.clue.at}.${st.clue.opening}`;
   const left = countdown(st, null, { zero: true, onZero: () => { if (done) return; once(`up.${key}`, () => tone([220, 0, 220, 0, 165], 0.18, 'square')); render(); } });
@@ -210,7 +233,7 @@ function clue() {
     p === 'countdown' && countdown(st, tickSound),
     p === 'open' && h('div', { class: 'timer', 'data-to': k.openAt + k.openMs, 'data-total': k.openMs }, h('i')),
     p === 'buzzed' && answerClock(hit),
-    (p === 'buzzed' || p === 'reveal') && race(k),
+    (p === 'buzzed' || p === 'reveal') && presses(k),
     status && h('p', { class: 'status' }, status));
 }
 // Skiljefrågan: vilka som delar förstaplatsen.
@@ -275,9 +298,38 @@ function end() {
   const ranks = st.ranks, top = ranks.filter((r) => r.place === 1).map((r) => byId(r.id).name);
   const title = top.length > 1 ? t('sharedWin', top) : t('wins', top[0]);
   const won = st.tie && st.tie.winner;
-  return h('div', { class: 'final' }, h('h1', null, title, won && h('small', { class: 'tiewon' }, t('wonTie'))),
-    h('ol', null, ranks.map((r) => { const p = byId(r.id); return h('li', { class: `c${p.color}${r.place === 1 ? ' top' : ''}` },
-      h('small', null, t('place', r.place)), h('span', null, p.name), h('b', null, score(p.score))); })));
+  return h('div', { class: 'final' }, h('h1', null, title, won && h('small', { class: 'tiewon' }, t('wonTie'))), chart(ranks));
+}
+// SVG, så att höjderna blir attribut och inte inline-stil.
+function svg(tag, props, ...kids) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(props || {})) if (v !== undefined && v !== null && v !== false) el.setAttribute(k, v);
+  el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  return el;
+}
+// Slutställningen som staplar från en nollinje: plus växer uppåt, minus sjunker nedåt, med poängen vid stapelns ände.
+// Namnet står på andra sidan nollinjen. Den som har lägst under noll får en ledsen min.
+function chart(ranks) {
+  const W = 180, BAR = 112, H = 640, rows = ranks.map((r) => ({ ...r, p: byId(r.id) })).filter((r) => r.p);
+  const pts = rows.map((r) => r.p.score), hi = Math.max(0, ...pts), lo = Math.max(0, ...pts.map((x) => -x));
+  // Plats ovanför för poängen och nedanför för poängen och minen.
+  const top = 80, bottom = lo ? 140 : 80, unit = hi + lo ? (H - top - bottom) / (hi + lo) : 0;
+  const y0 = hi + lo ? top + hi * unit : H - bottom;
+  const worst = lo ? Math.min(...pts) : null;
+  // Långa namn trycks ihop så att de inte går in i grannens kolumn.
+  const fit = (s) => (s.length > 8 ? { textLength: W - 14, lengthAdjust: 'spacingAndGlyphs' } : {});
+  const cols = rows.map(({ p, place }, i) => {
+    const s = p.score, up = s >= 0, cx = i * W + W / 2, len = s ? Math.max(10, Math.abs(s) * unit) : 0, end = up ? y0 - len : y0 + len;
+    return svg('g', { class: `c${p.color}${place === 1 ? ' top' : ''}${up ? '' : ' neg'}` },
+      svg('rect', { class: up ? 'up' : 'down', x: cx - BAR / 2, y: up ? end : y0, width: BAR, height: len, rx: 8 }),
+      svg('text', { class: 'pts', x: cx, y: up ? end - 16 : end + 48 }, score(s)),
+      s === worst && svg('text', { class: 'ouch', x: cx, y: end + 110 }, '😢'),
+      svg('text', { class: 'name', x: cx, y: up ? y0 + 42 : y0 - 46, ...fit(p.name) }, p.name),
+      svg('text', { class: 'place', x: cx, y: up ? y0 + 72 : y0 - 16 }, t('place', place)));
+  });
+  return svg('svg', { class: 'chart', viewBox: `0 0 ${rows.length * W} ${H}`, role: 'img',
+    'aria-label': rows.map(({ p, place }) => `${t('place', place)} ${p.name} ${score(p.score)}`).join(', ') },
+  svg('line', { class: 'zero', x1: 0, x2: rows.length * W, y1: y0, y2: y0 }), cols);
 }
 function controls() {
   const b = (label, fn) => h('button', { onclick: fn }, label);

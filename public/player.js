@@ -134,11 +134,15 @@ function playerView() {
     label = r ? t('placeN', r.place) : t('over'); note = t('thanks');
     if (st.tie && st.tie.winner === me.id) note = `${me.name} ${t('wonTie')}! ${t('thanks')}`;
   }
+  // När buzzen är avgjord ser spelaren sin egen reaktionstid, eller att hen tryckte för tidigt.
+  const decided = k && (p === 'buzzed' || p === 'reveal');
+  const myTime = decided && (k.myRt !== undefined ? t('youRt', t('react', k.myRt)) : k.early ? t('tooEarlyTag') : null);
   // pointerdown är snabbare än click. Click behövs bara för tangentbord.
   return h('div', { class: `play c${me.color}${p === 'intro' ? ' intro' : ''}` }, lang(),
     h('header', null, h('span', null, me.name), h('b', null, score(me.score))), trial(), dbl(k),
     h('button', { class: `buzz ${cls}`, 'aria-disabled': cls !== 'live', onpointerdown: (e) => { e.preventDefault(); buzz(e); },
       onclick: (e) => { if (e.detail === 0) buzz(e); } }, label),
+    myTime && h('p', { class: `myrt${k.myRt === undefined ? ' early' : ''}` }, myTime),
     h('p', { class: 'note', role: 'status' }, note));
 }
 
