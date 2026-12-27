@@ -107,7 +107,8 @@ module.exports = [
       { q: 'Vilken pojke flyger genom Sverige på gåskarlen Mårtens rygg i Selma Lagerlöfs bok?', a: 'Nils Holgersson', accept: 'Nils', fact: 'Boken skrevs som läsebok i geografi för skolan, och Nils på Mårten fanns på den gamla tjugolappen.', q_en: 'Which boy flies across Sweden on the back of the goose Mårten in Selma Lagerlöf\'s book?', a_en: 'Nils Holgersson', accept_en: 'Nils', fact_en: 'The book was written as a geography reader for schools, and Nils on Mårten was on the old 20-kronor note.' }, // källa: https://sv.wikipedia.org/wiki/Nils_Holgerssons_underbara_resa_genom_Sverige
     ],
   },
-  // Omgång 3 och 4 ligger i egna filer.
+  // Omgång 3, 4 och extraomgången ligger i egna filer.
   require('./questions-omgang3.js'),
+  require('./questions-omgang4.js'),
   require('./questions-expat.js'),
 ];
