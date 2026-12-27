@@ -97,7 +97,7 @@ Clue fields:
 - **Friction** goes in `/Users/daniel1337/kod/CLAUDE_SESSION_LOG.md` (in Swedish).
 
 ## Backlog / next steps
-1. **Question bank with tags and random boards.** Under discussion, see below.
+1. **Question bank, random boards, category picker and editor.** Spec decided, see below. Build in phases: (a) bank format + migration + generator + history; (b) picker + editor pages; (c) fill the bank.
 2. **Custom boards.** Let people make their own board, possibly as a separate file the packaged app can read.
 3. **Packaging**, decided but done LAST:
    - a Node 22 single executable, one double-click file each for Mac and Windows, built from the Mac;
@@ -111,14 +111,67 @@ Clue fields:
    - the final's ticking;
    - the negative bars on the end screen.
 
-## Question bank with tags: design notes (draft, not decided)
-Idea: every question gets tags, so boards can be generated at random from a bank for replayability.
+## Question bank, random boards and editor: spec (decided with the user 2026-12-27)
 
-Open questions to settle with the user before building:
-- Do the curated boards (Omgång 1–5, Extra) stay alongside a new "Slumpad omgång", or does everything move into the bank?
-- How is a random board built? Automatically, by picking 6 categories that each have enough questions at each level, or by the host choosing categories in a builder page on the TV or computer?
-- Repeats across sessions: should the game remember played questions (a history file) and avoid them?
-- Tags: one main category per question (it becomes the board heading) plus extra tags such as era, audience (young/old/all) or `expat`?
-- Difficulty: store a level of 1–5 instead of a fixed point value, starting from today's position (100 = level 1), and maybe adjust it from play statistics (how often it is answered right)?
-- Finals and tiebreaks: separate pools in the bank?
-- Adding your own questions: edit a file, or an editor page in the browser? This overlaps with backlog item 2.
+### Goals
+- Replayability: every question lives in a tagged bank, and boards are generated from it.
+- **The curated boards (Omgång 1–5) stay**, and their questions are part of the bank.
+- **"Extra: Nya i Sverige" stays a separate bonus board.** Its questions are NOT in the bank, and there is no `expat` tag.
+
+### Bank format (single source of truth)
+- **Location:** `bank/*.js`. The loader reads every file, and each file exports an array of questions.
+- **Fields:**
+  ```js
+  { id: 'geo-014',                 // unique, stable, never reused
+    kind: 'clue' | 'final' | 'tiebreak',
+    cats: ['geografi', 'europa'],  // ≥1 main category id from bank/categories.js; the first is the default heading
+    tags: ['alla'],                // audience: one of 'ung' | 'äldre' | 'alla'; user-made questions also get 'egen'
+    level: 1..5,                   // clue difficulty (1 = 100, 5 = 500); finals/tiebreaks: omit
+    q, a, accept?, fact?, q_en?, a_en?, accept_en?, fact_en?,
+    src: 'https://…' }             // the checked source (was the // källa: comment)
+  ```
+- **`bank/categories.js`** maps a category id to its names: `{ id: { sv, en } }`.
+- **Starting taxonomy** (extend as needed):
+  - geografi, europa, varlden, stader, sverige
+  - historia, svensk-historia
+  - film-tv, svensk-film-tv, musik
+  - mat-dryck, godis
+  - natur-djur, vader-natur, vetenskap-kropp, uppfinningar
+  - sport-spel, jul-traditioner, sprak-ord, konst-litteratur, kandisar, barndom
+- **Curated boards reference ids.** Each board is `{ name, name_en, categories: [{ name, name_en, clues: [5 ids] }], final: id, tiebreak: [ids], practice? }`, and loading resolves the ids. After migration, the resolved boards must equal today's boards exactly.
+
+### History and statistics (stored outside state.json, e.g. `history.json`, mode 0600)
+- **Round counter.** A counter goes up by one each time any board, curated or random, is started. Every question used in a round is stamped with that round's number.
+- **No repeats for 2 rounds.** A random board excludes questions used in the last 2 rounds; they can come back after that.
+- **Statistics per question id:** `asked` and `correct` (a clue answered right by anyone counts as correct). The **effective level** is the base level adjusted from the statistics once `asked` ≥ 3: a question that is rarely answered moves up a level, and one that is almost always answered moves down. The thresholds are named constants.
+- **Resets:** "Börja om helt" and "Glöm spelade omgångar" on the TV start page also clear the history (round stamps and counter). The statistics are KEPT, because they are calibration data.
+
+### Random board ("Slumpad omgång", one click in the lobby)
+1. Pick 6 categories that each have ≥1 available clue at every level 1–5. "Available" means not used in the last 2 rounds and not already on this board.
+2. Take one random clue per level for each category. A question with several categories can fill any of them, but only once per board.
+3. Pick a random final and 3 tiebreaks from their pools. Doubles are placed as on curated boards.
+4. The game should prefer a mix of audience tags so the board stays balanced (ung, äldre, alla), but must never fail because of it.
+5. The board's name is "Slumpad omgång" / "Random round". It is saved in state.json so a restart resumes it.
+
+### Category picker (button in the lobby → a page on the TV/computer, localhost only like /tv)
+- Shows all categories with how many questions are available.
+- Search or scroll, then click to choose; drag and drop is optional.
+- Pick up to 6 categories, with a "Slumpa resten" button that fills the remaining slots at random.
+- Filter by tag, e.g. only questions marked `egen` (the user's own).
+- Then "Skapa omgång" builds the board as above and returns to the lobby with it selected.
+
+### Editor page (localhost only; can share a page with the picker)
+- Add, edit or delete your own questions with these fields:
+  - category (one or more);
+  - level;
+  - audience tag;
+  - q and a;
+  - accept;
+  - fact;
+  - the English fields (optional).
+- Saved to `bank/egna.json` (written by the server, validated, never executable code). Each question gets the tag `egen`, so it can be found in the picker.
+- Questions from bank/*.js are read-only in the editor; only your own questions can be edited.
+
+### Filling the bank
+- Writer agents add questions per category (aim for 10–15 or more per category per level band), and reviewer or fact-check agents follow.
+- Same question rules as above (the "Question rules learned from real play" section), plus a `tags` audience value on every question and correct `cats`/`level`.
