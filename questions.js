@@ -108,5 +108,6 @@ module.exports = [
     ],
   },
   // Omgång 3 och 4 ligger i egna filer.
+  require('./questions-omgang3.js'),
   require('./questions-expat.js'),
 ];
