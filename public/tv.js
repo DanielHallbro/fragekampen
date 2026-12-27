@@ -23,11 +23,14 @@ function wakeSound() {
   if (ac.state !== 'running') ac.resume().catch(() => {});
 }
 for (const type of ['pointerdown', 'click', 'keydown']) document.addEventListener(type, wakeSound);
+// Vilken låt som hör till vilket läge. Allt annat får "hiss".
+const MUSIC = { clue: 'fraga', countdown: 'fraga', open: 'fraga',
+  'final-bet': 'vanta', 'final-answer': 'final', 'final-judge': 'vanta', 'final-reveal': 'vanta' };
 function updateMusic() {
   if (!setMusic || !st) return;
   const p = st.phase;
-  // Tyst när någon svarar, så att alla hör.
-  setMusic(!musicOn || p === 'buzzed' ? null : ['clue', 'countdown', 'open', 'final-answer'].includes(p) ? 'fundera' : 'hiss');
+  // Tyst när någon svarar, så att alla hör. Lägre medan värden läser frågan och när svaren visas.
+  setMusic(!musicOn || p === 'buzzed' ? null : MUSIC[p] || 'hiss', p === 'clue' || p === 'final-reveal');
 }
 function musicBtn() {
   const ready = soundReady();
