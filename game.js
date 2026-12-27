@@ -33,10 +33,10 @@ function slides(countdownMs, finalMs) {
       'Fel svar kostar lika mycket. Då får de andra chansen.',
       'Två hemliga rutor ger dubbla poäng.'] },
     { title: 'Slutfrågan', lines: [
-      'Sist kommer en slutfråga.',
-      'Först satsar alla poäng på mobilen.',
-      `Sedan skriver alla sitt svar. Ni har ${secs(finalMs)} på er.`,
-      'Rätt svar ger det du satsat. Fel svar tar det.'] },
+      'Sist kommer en slutfråga. Först får ni bara veta kategorin.',
+      `Då satsar alla i hemlighet på mobilen, upp till alla sina poäng. Har du under ${BET_FLOOR} får du ändå satsa upp till ${BET_FLOOR}.`,
+      `Sedan visas frågan och alla skriver sitt svar. Ni har ${secs(finalMs)} på er.`,
+      'Rätt svar ger det du satsat, fel svar tar det. Svaren visas ett i taget, och sist ser vi vem som vann.'] },
   ];
 }
 

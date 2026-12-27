@@ -175,7 +175,10 @@ const ticks = (ids, yes, no) => h('ul', { class: 'ticks' }, st.players.map((p) =
   h('span', null, p.name), h('small', null, ids.includes(p.id) ? yes : p.online ? no : 'frånkopplad'))));
 function finalBet() {
   return h('div', { class: 'fin' }, h('h1', null, 'Slutfrågan'), h('p', { class: 'cat' }, st.fin.cat),
-    h('p', { class: 'rules' }, 'Satsa poäng på mobilen. Rätt svar ger poängen, fel svar tar dem.'),
+    h('ul', { class: 'rules' },
+      h('li', null, 'Ni ser bara kategorin. Frågan kommer när alla har satsat.'),
+      h('li', null, 'Satsa i hemlighet på mobilen: upp till alla dina poäng, eller upp till 500 om du har mindre.'),
+      h('li', null, 'Rätt svar ger det du satsat. Fel svar tar det.')),
     ticks(st.fin.betIds, 'har satsat', 'satsar...'), hostQr());
 }
 function finalAnswer() {

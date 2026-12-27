@@ -154,3 +154,4 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .clue .trial { font-size: 3.4vh; border-radius: 1vh; padding: 1vh 3vh; }
 .slide { list-style: none; padding: 0; display: grid; gap: 12px; } .slide li { font-size: 24px; font-weight: 700; line-height: 1.25; }
 .play.intro .note { font-size: 28px; font-weight: 800; color: var(--paper); }
+.fin ul.rules { list-style: none; padding: 0; display: grid; gap: 1.2vh; max-width: 60em; } .fin ul.rules li { font-size: 3.4vh; }
