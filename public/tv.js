@@ -1,7 +1,7 @@
 'use strict';
 const app = document.querySelector('.tv .app');
 const bar = document.querySelector('.tv .bar');
-let st = null, prev = null, showQr = false, confirming = null;
+let st = null, prev = null, showQr = false, confirming = null, counted = '';
 const byId = (id) => st.players.find((p) => p.id === id);
 const act = (type, extra) => post('/api/action', { type, seq: st.seq, ...extra });
 
@@ -27,7 +27,7 @@ function updateMusic() {
   if (!setMusic || !st) return;
   const p = st.phase;
   // Tyst när någon svarar, så att alla hör.
-  setMusic(!musicOn || p === 'buzzed' ? null : ['clue', 'countdown', 'open'].includes(p) ? 'fundera' : 'hiss');
+  setMusic(!musicOn || p === 'buzzed' ? null : ['clue', 'countdown', 'open', 'final-answer'].includes(p) ? 'fundera' : 'hiss');
 }
 function musicBtn() {
   const ready = soundReady();
@@ -41,6 +41,7 @@ function musicBtn() {
 function tone(freqs, step = 0.1, type = 'triangle') {
   if (!soundReady()) return;
   freqs.forEach((f, i) => {
+    if (!f) return; // 0 är en paus
     const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * step;
     o.type = type; o.frequency.value = f;
     g.gain.setValueAtTime(0.0001, t);
@@ -55,14 +56,24 @@ function tickSound(n) {
   ticked = `${st.seq}.${n}`;
   tone([440], 0.1);
 }
+const RIGHT = [523, 659, 784, 1047], WRONG = [262, 196];
 function sounds(a, b) {
   if (!a || a.seq === b.seq) return;
   if (b.phase === 'clue') tone(b.clue.double ? [523, 659, 784, 1047, 1319] : [392, 523]);
   else if (b.phase === 'buzzed') { const f = [330, 392, 440, 523, 587, 659, 740, 784][b.players.find((p) => p.id === b.clue.buzz).color]; tone([f, f], 0.12, 'square'); }
   else if (a.phase === 'buzzed' && b.phase === 'countdown') tone([196, 147], 0.2, 'sawtooth');
-  else if (b.phase === 'open') tone([880], 0.12);
-  else if (b.phase === 'reveal') tone(b.clue.result === 'correct' ? [523, 659, 784, 1047] : [262, 196], 0.13);
-  else if (b.phase === 'final') tone([523, 659, 784, 1047, 784, 1047, 1319], 0.16);
+  else if (b.phase === 'open' || b.phase === 'final-answer') tone([880], 0.12);
+  else if (b.phase === 'reveal') tone(b.clue.result === 'correct' ? RIGHT : WRONG, 0.13);
+  else if (b.phase === 'final-bet') tone([392, 494, 587, 784], 0.18);
+  else if (b.phase === 'final-judge') tone([660, 440], 0.15);
+  else if (b.phase === 'final-reveal' && a.phase === 'final-reveal') {
+    const r = b.fin.shown[b.fin.step - 1];
+    tone(b.fin.step > b.fin.count ? [392, 523, 659] : r && r.ok ? RIGHT : WRONG, 0.13);
+  } else if (b.phase === 'end') {
+    // Liten fanfar
+    tone([392, 392, 392, 523, 0, 659, 523, 659, 784, 784, 1047], 0.14, 'square');
+    setTimeout(() => tone([523, 659, 784, 1047, 1319], 0.12), 1900);
+  }
 }
 
 function qrSvg(text) {
@@ -95,10 +106,12 @@ function joinCards(lobby) {
       h('p', null, !st.hasHost ? 'Värden är inte med än' : st.hostOnline ? 'Värden är redo' : 'Värdens mobil är frånkopplad')));
 }
 function lobby() {
-  const ready = st.hasHost && st.players.length >= 2;
+  const ready = st.hasHost && st.players.length >= 2, chosen = st.boards[st.pick];
   return h('div', { class: 'lobby' }, h('h1', null, 'Mellandagskampen'),
     joinCards(true),
-    h('button', { class: 'go', disabled: !ready, onclick: () => act('start') }, ready ? 'Starta spelet' : st.hasHost ? 'Minst två spelare behövs' : 'Värden behöver gå med först'), musicBtn());
+    h('div', { class: 'pick' }, st.boards.map((b, i) => h('button', { class: i === st.pick ? 'on' : '', 'aria-pressed': String(i === st.pick),
+      onclick: () => act('pick', { b: i }) }, b.name, b.played && h('small', null, 'spelad')))),
+    h('button', { class: 'go', disabled: !ready, onclick: () => act('start') }, ready ? `Starta ${chosen.name}` : st.hasHost ? 'Minst två spelare behövs' : 'Värden behöver gå med först'), musicBtn());
 }
 function board() {
   return h('div', { class: 'board' }, st.cats.map((name, c) => h('div', { class: 'col' }, h('h2', null, name),
@@ -122,42 +135,108 @@ function clue() {
     h('p', { class: 'meta' }, `${k.cat}, ${k.value} poäng`, k.double && h('b', null, 'Dubbla poäng')),
     h('p', { class: 'q' }, k.q),
     p === 'reveal' && h('p', { class: 'a' }, k.a),
+    p === 'reveal' && k.fact && h('p', { class: 'fact' }, k.fact),
     p === 'countdown' && countdown(st, tickSound),
     p === 'open' && h('div', { class: 'timer' }, h('i')),
     h('p', { class: 'status' }, status));
 }
-function final() {
-  const rank = [...st.players].sort((a, b) => b.score - a.score);
-  const top = rank.filter((p) => p.score === rank[0].score);
-  return h('div', { class: 'final' }, h('h1', null, top.length > 1 ? 'Oavgjort!' : `${top[0].name} vinner!`),
-    h('ol', null, rank.map((p) => h('li', { class: `c${p.color}` }, h('span', null, p.name), h('b', null, score(p.score))))));
+
+// Slutfrågan
+const hostQr = () => !st.hasHost && h('div', { class: 'join small' }, qrCard('Ny värd', 'Skanna med värdens nya mobil', st.hostLink, 'hostcard'));
+const ticks = (ids, yes, no) => h('ul', { class: 'ticks' }, st.players.map((p) => h('li', { class: `c${p.color}${ids.includes(p.id) ? ' done' : ''}${p.online ? '' : ' off'}` },
+  h('span', null, p.name), h('small', null, ids.includes(p.id) ? yes : p.online ? no : 'frånkopplad'))));
+function finalBet() {
+  return h('div', { class: 'fin' }, h('h1', null, 'Slutfrågan'), h('p', { class: 'cat' }, st.fin.cat),
+    h('p', { class: 'rules' }, 'Satsa poäng på mobilen. Rätt svar ger poängen, fel svar tar dem.'),
+    ticks(st.fin.betIds, 'har satsat', 'satsar...'), hostQr());
+}
+function finalAnswer() {
+  return h('div', { class: 'fin' }, h('p', { class: 'meta' }, `Slutfrågan: ${st.fin.cat}`), h('p', { class: 'q' }, st.fin.q),
+    h('div', { class: 'clock' }, countdown(st)), h('div', { class: 'timer' }, h('i')),
+    ticks(st.fin.answered, 'har svarat', 'skriver...'), hostQr());
+}
+function finalJudge() {
+  return h('div', { class: 'fin' }, h('p', { class: 'meta' }, `Slutfrågan: ${st.fin.cat}`), h('p', { class: 'q' }, st.fin.q),
+    h('p', { class: 'status' }, 'Värden rättar...'), hostQr());
+}
+// Poängen räknas upp eller ner, men bara första gången steget visas.
+function rollScore(el, from, to) {
+  const key = `${st.seq}`;
+  if (counted === key || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = score(to); return; }
+  counted = key;
+  const t0 = performance.now(), ms = 1400;
+  const step = (t) => {
+    const x = Math.min(1, (t - t0) / ms), e = 1 - (1 - x) ** 3;
+    el.textContent = score(Math.round(from + (to - from) * e));
+    if (x < 1 && el.isConnected) requestAnimationFrame(step);
+  };
+  el.textContent = score(from);
+  setTimeout(() => requestAnimationFrame(step), 700);
+}
+function finalReveal() {
+  const F = st.fin, last = F.shown[F.shown.length - 1];
+  const done = h('ul', { class: 'ticks' }, F.shown.map((r) => { const p = byId(r.id); return h('li', { class: `c${p.color} done` }, h('span', null, p.name), h('small', null, score(r.after))); }));
+  if (F.step > F.count) {
+    return h('div', { class: 'fin' }, h('p', { class: 'meta' }, `Slutfrågan: ${F.cat}`), h('p', { class: 'q' }, F.q),
+      h('p', { class: 'a' }, F.a), F.fact && h('p', { class: 'fact' }, F.fact));
+  }
+  if (!last) {
+    return h('div', { class: 'fin' }, h('p', { class: 'meta' }, `Slutfrågan: ${F.cat}`), h('p', { class: 'q' }, F.q),
+      h('p', { class: 'status' }, 'Nu visar vi svaren, från lägst poäng till högst.'));
+  }
+  const p = byId(last.id), num = h('b', { class: 'num' });
+  rollScore(num, last.before, last.after);
+  return h('div', { class: 'fin' }, h('p', { class: 'meta' }, F.q),
+    h('div', { class: `result c${p.color} ${last.ok ? 'ok' : 'no'}` },
+      h('h2', null, p.name),
+      h('p', { class: 'ans' }, last.answer === null ? 'Inget svar' : last.answer),
+      h('p', { class: 'verdict' }, last.ok ? 'Rätt!' : 'Fel'),
+      h('p', { class: 'bet' }, last.noBet ? 'Satsade inget' : `Insats ${last.bet}: ${signed(last.ok ? last.bet : -last.bet)}`),
+      num),
+    done);
+}
+function end() {
+  const ranks = st.ranks, top = ranks.filter((r) => r.place === 1).map((r) => byId(r.id).name);
+  const title = top.length > 1 ? `Delad seger: ${top.slice(0, -1).join(', ')} och ${top[top.length - 1]}!` : `${top[0]} vinner!`;
+  return h('div', { class: 'final' }, h('h1', null, title),
+    h('ol', null, ranks.map((r) => { const p = byId(r.id); return h('li', { class: `c${p.color}${r.place === 1 ? ' top' : ''}` },
+      h('small', null, `${r.place}:${r.place <= 2 ? 'a' : 'e'}`), h('span', null, p.name), h('b', null, score(p.score))); })));
 }
 function controls() {
   const b = (label, fn) => h('button', { onclick: fn }, label);
   const p = st.phase, out = [];
+  const swapHost = () => confirmBtn('host', 'Byt värdmobil', 'Säker? Ny QR visas', () => { showQr = true; act('newhost'); });
   if (p === 'board') {
-    out.push(b(showQr ? 'Dölj QR' : 'Visa QR', () => { showQr = !showQr; render(); }), st.hasHost && confirmBtn('host', 'Byt värdmobil', 'Säker? Ny QR visas', () => { showQr = true; act('newhost'); }));
-    out.push(confirmBtn('end', 'Avsluta', 'Säker? Visa vinnaren', () => act('finish')));
+    out.push(b(showQr ? 'Dölj QR' : 'Visa QR', () => { showQr = !showQr; render(); }), st.hasHost && swapHost());
+    out.push(confirmBtn('end', 'Avsluta', 'Säker? Till slutfrågan', () => act('finish')));
   }
   if (p === 'clue') out.push(b('Öppna knapparna', () => act('open')));
+  // Värdens mobil är borta: då kan datorn döma.
+  if (p === 'buzzed' && !st.hostOnline) out.push(b('Fel', () => act('judge', { ok: false })), b('Rätt', () => act('judge', { ok: true })));
   if (['clue', 'countdown', 'open', 'buzzed'].includes(p)) out.push(b('Visa svaret', () => act('reveal')));
   if (p === 'reveal') out.push(b('Nästa', () => act('next')));
-  if (p === 'final') out.push(confirmBtn('new', 'Nytt spel', 'Säker? Poängen nollas', () => act('newgame')));
+  if (p.startsWith('final') && st.hasHost && !st.hostOnline) out.push(swapHost());
+  if (p === 'final-bet') out.push(st.fin.ready ? b('Visa frågan', () => act('fq')) : confirmBtn('fq', 'Visa frågan ändå', 'Säker? Saknade insatser blir 0', () => act('fq', { force: true })));
+  if (p === 'final-answer') out.push(confirmBtn('stop', 'Stoppa tiden', 'Säker? Inga fler svar', () => act('fstop')));
+  if (p === 'final-reveal') out.push(b(st.fin.step < st.fin.count ? 'Nästa' : st.fin.step === st.fin.count ? 'Visa rätt svar' : 'Visa vinnaren', () => act('fnext')));
+  if (p === 'end') out.push(confirmBtn('new', 'Nytt spel', 'Säker? Tillbaka till start', () => act('newgame')));
   out.push(musicBtn());
   out.push(b('Helskärm', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})));
   return h('div', { class: 'ctl' }, out);
 }
+const VIEWS = { lobby, end, 'final-bet': finalBet, 'final-answer': finalAnswer, 'final-judge': finalJudge, 'final-reveal': finalReveal,
+  board: () => (showQr ? joinCards(false) : board()) };
 function render() {
   if (!st || st.role !== 'tv') return;
   const p = st.phase;
   if (p !== 'board') showQr = false;
-  app.replaceChildren(p === 'lobby' ? lobby() : p === 'final' ? final() : p === 'board' ? (showQr ? joinCards(false) : board()) : clue());
+  app.replaceChildren((VIEWS[p] || clue)());
   const fill = app.querySelector('.timer i');
-  if (fill) fill.animate([{ transform: `scaleX(${timeLeft(st) / st.clue.total})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, timeLeft(st)), fill: 'forwards' });
+  if (fill) fill.animate([{ transform: `scaleX(${timeLeft(st) / st.timer.total})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, timeLeft(st)), fill: 'forwards' });
   bar.hidden = p === 'lobby';
   if (p === 'lobby') return;
   bar.replaceChildren(h('div', { class: 'scores' }, st.players.map((t) => h('div', {
-    class: `score c${t.color}${p === 'board' && t.turn ? ' turn' : ''}${st.clue && st.clue.locked.includes(t.id) && p !== 'reveal' ? ' out' : ''}` },
+    class: `score c${t.color}${p === 'board' && t.turn ? ' turn' : ''}${st.clue && st.clue.locked.includes(t.id) && p !== 'reveal' ? ' out' : ''}${t.online ? '' : ' off'}` },
     h('b', null, score(t.score)), h('span', null, p === 'board' && t.turn ? `${t.name} väljer` : t.name)))), controls());
 }
 connect('/events?tv=1', (s) => { prev = st; st = s; st.at = Date.now(); if (prev && prev.seq !== s.seq) confirming = null; sounds(prev, s); updateMusic(); render(); },

@@ -7,8 +7,18 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
-const QUESTIONS = require('./questions.js');
-const { createGame } = require('./game.js');
+const { createGame, checkBoards } = require('./game.js');
+
+let QUESTIONS;
+try { QUESTIONS = require('./questions.js'); } catch (e) {
+  console.error(`Kunde inte läsa questions.js: ${e.message}`);
+  process.exit(1);
+}
+const problem = checkBoards(QUESTIONS);
+if (problem) {
+  console.error(`Fel i questions.js: ${problem}\nRätta filen och starta igen. Se README.md för hur den ska se ut.`);
+  process.exit(1);
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 // Nedräkning i sekunder innan knapparna öppnas, 1 till 10.
@@ -37,24 +47,33 @@ const ALLOWED_HOSTS = new Set([LOCAL_HOST, LAN_HOST]);
 
 const rnd = (n = 16) => crypto.randomBytes(n).toString('base64url');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const boardHash = sha('v2' + JSON.stringify(QUESTIONS));
+const boardHash = sha('v3' + JSON.stringify(QUESTIONS));
 
 // Sparat läge: spelet, sessioner (hashade) och koderna i QR-länkarna.
+// Har frågorna ändrats behålls spelarna och värden, men spelet börjar om i lobbyn.
+let same = true;
 function load() {
   try {
     const d = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-    if (d.boardHash === boardHash) { console.log('Fortsätter det sparade spelet.'); return d; }
+    const ok = d && typeof d.sids === 'object' && typeof d.playToken === 'string' && typeof d.hostToken === 'string';
+    if (ok && d.boardHash === boardHash) { console.log('Fortsätter det sparade spelet.'); return d; }
+    if (ok) {
+      console.log('Frågorna har ändrats. Spelet börjar om i lobbyn, men spelarna är kvar.');
+      same = false;
+      return { ...d, boardHash };
+    }
   } catch { /* inget sparat spel */ }
   return { boardHash, game: null, sids: {}, playToken: rnd(), hostToken: rnd() };
 }
 const D = load();
 const clients = new Set();
 const game = createGame({
-  questions: QUESTIONS, randInt: (n) => crypto.randomInt(n), newId: () => rnd(9), saved: D.game, countdownMs: COUNTDOWN * 1000,
+  boards: QUESTIONS, randInt: (n) => crypto.randomInt(n), newId: () => rnd(9), saved: D.game, same, countdownMs: COUNTDOWN * 1000,
   isOnline: (id) => [...clients].some((c) => (id === 'host' ? isHost(c.sid) : c.pid === id)),
   onChange: commit,
 });
 function isHost(sid) { const h = game.state().host; return !!sid && !!h && h === sid; }
+if (!same) save();
 function save() {
   try {
     D.game = game.state();
@@ -181,6 +200,7 @@ async function handle(req, res) {
     return m.host === true ? claimHost(ctx, m, res) : joinPlayer(ctx, m, res);
   }
   if (url === '/api/action') {
+    if (limited(ip, 25, 'act')) return json(res, 429, { ok: false });
     const m = await readJson(req);
     const ok = game.act(who(ctx), m);
     if (ok) commit();

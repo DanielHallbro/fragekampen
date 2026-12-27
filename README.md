@@ -1,6 +1,6 @@
 # Mellandagskampen
 
-Frågesport på TV:n med mobilerna som buzzers. 30 frågor, en värd, två till åtta spelare som tävlar var för sig.
+Frågesport på TV:n med mobilerna som buzzers. Flera omgångar med 30 frågor och en slutfråga var, en värd, två till åtta spelare som tävlar var för sig.
 
 ## Starta
 
@@ -16,10 +16,23 @@ Kräver Node 20 eller senare. Inget behöver installeras.
 1. Skärmdela till TV:n och tryck på Helskärm.
 2. Värden skannar den gula värdkoden. Den fungerar bara en gång och försvinner sedan.
 3. Spelarna skannar spelarkoden och skriver sitt namn.
-4. Värden väljer ruta, läser frågan från sin mobil och öppnar sedan knapparna. Då räknar TV:n och mobilerna ner från 3.
-5. Snabbast får svara. Rätt ger poäng, fel ger minus och de andra får chansen.
+4. Välj omgång på TV:n eller värdens mobil. Första omgången som inte är spelad är förvald. Spelade omgångar står som "spelad".
+5. Värden väljer ruta, läser frågan från sin mobil och öppnar sedan knapparna. Då räknar TV:n och mobilerna ner från 3.
+6. Snabbast får svara. Rätt ger poäng, fel ger minus och de andra får chansen.
 
 Två rutor ger dubbla poäng. Den som trycker innan knapparna öppnas blir låst en halv sekund.
+
+### Slutfrågan
+
+När rutorna är slut, eller när någon trycker Avsluta, kommer slutfrågan.
+
+1. TV:n visar kategorin. Alla satsar poäng på mobilen, från 0 upp till sina poäng. Den som har 500 eller mindre får ändå satsa upp till 500. Insatsen går att ändra tills frågan visas.
+2. Värden går vidare när alla har satsat, eller trycker "Visa frågan ändå". Den som inte satsat har satsat 0.
+3. Frågan visas överallt. Alla skriver sitt svar på mobilen inom 60 sekunder.
+4. Värden rättar svaren på sin mobil. TV:n visar ingenting under tiden. Inget svar räknas som fel.
+5. TV:n visar ett svar i taget, från lägst poäng till högst. Rätt ger insatsen, fel tar den. Sist kommer rätt svar och vinnaren.
+
+Nytt spel går tillbaka till starten, där ni kan välja nästa omgång.
 
 Mobilerna försöker hålla skärmen tänd så länge sidan är öppen. Lågt batteriläge kan stoppa det. Höj då autolåset i mobilens inställningar.
 
@@ -32,9 +45,29 @@ Musik och ljud spelas från datorn. Klicka en gång på TV-sidan för att slå p
 - Längre nedräkning: `COUNTDOWN=5 caffeinate -d node server.js`
 - Porten är upptagen: `PORT=3001 node server.js`
 - Servern stängdes: starta igen. Spelet är sparat i `state.json`. Ta bort filen för att börja om helt.
-- Värdens mobil dog: tryck Visa svaret och Nästa på datorn, sedan Byt värdmobil och skanna den nya koden.
+- Värdens mobil dog: om någon just svarar kan du trycka Rätt eller Fel på datorn. Tryck sedan Visa svaret och Nästa, därefter Byt värdmobil och skanna den nya koden. Under slutfrågan finns Byt värdmobil direkt.
+- Servern startade om mitt i slutfrågan: insatser och svar finns kvar, och svarstiden börjar om på 60 sekunder.
 
-Egna frågor lägger du in i `questions.js`. Den innehåller alla svar, så visa den inte för spelarna.
+## Egna frågor
+
+Frågorna ligger i `questions.js`. Den innehåller alla svar, så visa den inte för spelarna. Filen kontrolleras när servern startar, och fel skrivs ut.
+
+    module.exports = [
+      { name: 'Omgång 1',
+        categories: [
+          { name: 'Geografi', clues: [
+            { q: 'Frågan', a: 'Svaret', accept: ['Annat svar som godtas'], fact: 'Kul fakta som visas efteråt' },
+            // fem frågor per kategori, från 100 till 500 poäng
+          ] },
+          // upp till åtta kategorier, sex passar TV:n bäst
+        ],
+        final: { cat: 'Kategori', q: 'Slutfrågan', a: 'Svaret', accept: 'Annat svar', fact: 'Kul fakta' } },
+      { name: 'Omgång 2', categories: [ /* ... */ ], final: { /* ... */ } },
+    ];
+
+`accept` och `fact` får utelämnas. `accept` kan vara en text eller en lista och syns bara för värden. `fact` visas på TV:n och hos värden när svaret visas. Om du ändrar filen behålls spelarna, men spelet börjar om från starten.
+
+Testerna för spelreglerna körs med `node --test test/*.test.js`.
 
 ## Säkerhet
 
@@ -42,5 +75,6 @@ Egna frågor lägger du in i `questions.js`. Den innehåller alla svar, så visa
 - TV-vyn och dess kontroller nås bara från datorn själv.
 - 128 bitars slumpade koder för spelare och värd. Värdkoden gäller en gång. Sessionen ligger i en HttpOnly-kaka och sparas bara hashad.
 - Svaret skickas bara till värden, och till TV:n när det ska visas.
+- Insatser och svar på slutfrågan ser bara spelaren själv, tills de visas på TV:n. Svaren ser värden när det är dags att rätta.
 - Kontroll av Host och Origin (mot DNS rebinding och CSRF), strikt CSP, begränsad storlek och takt på anrop.
 - Trafiken är okrypterad HTTP. Någon annan på samma wifi kan i teorin avlyssna den, så använd ett nät du litar på.

@@ -35,8 +35,10 @@ function connect(url, onState, onLink) {
   return open;
 }
 const score = (n) => String(n).replace('-', '\u2212');
+// Med plustecken, för vinster och förluster: +300, −300.
+const signed = (n) => (n > 0 ? '+' : '') + score(n);
 // Tid kvar, räknat från när läget kom. Klockorna i mobilerna behöver inte gå lika.
-const timeLeft = (st) => Math.max(0, st.clue.left - (Date.now() - st.at));
+const timeLeft = (st) => (st.timer ? Math.max(0, st.timer.left - (Date.now() - st.at)) : 0);
 function countdown(st, onTick) {
   const el = h('span', { class: 'count' });
   const tick = () => {

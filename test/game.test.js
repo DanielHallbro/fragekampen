@@ -1,0 +1,411 @@
+'use strict';
+// Kör med: node --test test/
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS } = require('../game.js');
+const BOARDS = require('./fixture-questions.js');
+
+const TV = { tv: true }, HOST = { host: true };
+const P = (id) => ({ pid: id });
+
+// Ett spel med styrd slump och styrd uppkoppling.
+function setup({ players = ['Anna', 'Bert', 'Cilla'], saved, same, boards = BOARDS } = {}) {
+  const offline = new Set();
+  let n = 0;
+  const g = createGame({
+    boards, saved, same, countdownMs: 3000,
+    randInt: () => 0, newId: () => `p${++n}`,
+    isOnline: (id) => !offline.has(id), onChange: () => {},
+  });
+  const S = g.state();
+  const ids = players.map((name) => g.join(name).id);
+  const run = (who, type, extra) => g.act(who, { type, seq: S.seq, ...extra });
+  return { g, S, ids, offline, run };
+}
+function start(t, opts) {
+  const s = setup(opts);
+  s.S.host = 'hostsid';
+  assert.ok(s.run(TV, 'start'));
+  return s;
+}
+// Hoppar fram till slutfrågan med givna poäng.
+function toFinal(s, scores) {
+  s.ids.forEach((id, i) => { s.S.players.find((p) => p.id === id).score = scores[i]; });
+  assert.ok(s.run(TV, 'finish'));
+  assert.equal(s.S.phase, 'final-bet');
+}
+const json = (v) => JSON.stringify(v);
+
+test('checkBoards godkänner fixturen och hittar fel', () => {
+  assert.equal(checkBoards(BOARDS), null);
+  assert.match(checkBoards([]), /minst en omgång/);
+  assert.match(checkBoards({}), /minst en omgång/);
+  const bad = JSON.parse(JSON.stringify(BOARDS));
+  bad[0].categories[0].clues.pop();
+  assert.match(checkBoards(bad), /exakt 5 frågor/);
+  const noFinal = JSON.parse(JSON.stringify(BOARDS));
+  delete noFinal[1].final;
+  assert.match(checkBoards(noFinal), /Omgång 2: final/);
+  const badQ = JSON.parse(JSON.stringify(BOARDS));
+  badQ[0].categories[1].clues[2].a = 5;
+  assert.match(checkBoards(badQ), /Musik, fråga 3/);
+  const badAccept = JSON.parse(JSON.stringify(BOARDS));
+  badAccept[0].final.accept = ['ok', 5];
+  assert.match(checkBoards(badAccept), /accept/);
+  const oneAccept = JSON.parse(JSON.stringify(BOARDS));
+  oneAccept[1].final.accept = 'Ett svar';
+  assert.equal(checkBoards(oneAccept), null, 'accept får vara en enda text');
+  const dup = JSON.parse(JSON.stringify(BOARDS));
+  dup[1].name = 'Omgång 1';
+  assert.match(checkBoards(dup), /Två omgångar/);
+});
+
+test('vanlig fråga: välj, öppna, buzza, rätt', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = start(t);
+  const [a, b] = s.ids;
+  assert.equal(s.S.phase, 'board');
+  assert.ok(s.run(HOST, 'select', { c: 0, r: 0 }));
+  assert.equal(s.S.phase, 'clue');
+  // Spelaren får varken fråga eller svar, värden får båda plus accept.
+  const pv = s.g.view(P(a)), hv = s.g.view(HOST), tv = s.g.view(TV);
+  assert.equal(pv.clue.q, undefined); assert.equal(pv.clue.a, undefined);
+  assert.equal(hv.clue.q, 'G1 fråga 1'); assert.equal(hv.clue.a, 'G1 svar 1'); assert.deepEqual(hv.clue.accept, ['G1 alt']);
+  assert.equal(tv.clue.q, 'G1 fråga 1'); assert.equal(tv.clue.a, undefined); assert.equal(tv.clue.fact, undefined);
+  assert.ok(s.run(HOST, 'open'));
+  assert.equal(s.S.phase, 'countdown');
+  assert.equal(s.g.view(P(a)).timer.total, 3000);
+  t.mock.timers.tick(3000);
+  assert.equal(s.S.phase, 'open');
+  assert.ok(s.g.act(P(b), { type: 'buzz' }));
+  assert.equal(s.S.phase, 'buzzed');
+  assert.equal(s.g.act(P(a), { type: 'buzz' }), false, 'bara en kan buzza');
+  assert.ok(s.run(HOST, 'judge', { ok: true }));
+  assert.equal(s.S.phase, 'reveal');
+  assert.equal(s.S.players[1].score, 100);
+  assert.equal(s.S.turn, b);
+  const tr = s.g.view(TV);
+  assert.equal(tr.clue.a, 'G1 svar 1'); assert.equal(tr.clue.fact, 'G1 fakta'); assert.equal(tr.clue.accept, undefined);
+  assert.ok(s.run(TV, 'next'));
+  assert.equal(s.S.phase, 'board');
+});
+
+test('fel svar låser spelaren och de andra får chansen', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = start(t);
+  const [a, b, c] = s.ids;
+  s.run(HOST, 'select', { c: 0, r: 1 });
+  s.run(HOST, 'open');
+  // För tidigt tryck ger en halv sekunds spärr.
+  t.mock.timers.tick(2900);
+  assert.equal(s.g.act(P(a), { type: 'buzz' }), false);
+  t.mock.timers.tick(100);
+  assert.equal(s.S.phase, 'open');
+  assert.equal(s.g.act(P(a), { type: 'buzz' }), false, 'spärrad');
+  assert.ok(s.g.act(P(b), { type: 'buzz' }));
+  assert.ok(s.run(HOST, 'judge', { ok: false }));
+  assert.equal(s.S.players[1].score, -200);
+  assert.equal(s.S.phase, 'countdown');
+  assert.deepEqual(s.S.clue.locked, [b]);
+  t.mock.timers.tick(3000);
+  assert.equal(s.g.act(P(b), { type: 'buzz' }), false, 'utslagen');
+  assert.ok(s.g.act(P(a), { type: 'buzz' }));
+  s.run(HOST, 'judge', { ok: false });
+  t.mock.timers.tick(3000);
+  assert.ok(s.g.act(P(c), { type: 'buzz' }));
+  s.run(HOST, 'judge', { ok: false });
+  assert.equal(s.S.phase, 'reveal');
+  assert.equal(s.S.clue.result, 'nobody');
+});
+
+test('tiden tar slut och TV:n kan döma när värden är borta', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = start(t);
+  s.run(HOST, 'select', { c: 1, r: 0 });
+  s.run(TV, 'open');
+  t.mock.timers.tick(3000);
+  t.mock.timers.tick(OPEN_MS);
+  assert.equal(s.S.phase, 'reveal');
+  assert.equal(s.S.clue.result, 'timeout');
+  s.run(TV, 'next');
+  s.run(TV, 'select', { c: 1, r: 1 });
+  s.run(TV, 'open');
+  t.mock.timers.tick(3000);
+  s.g.act(P(s.ids[2]), { type: 'buzz' });
+  assert.ok(s.run(TV, 'judge', { ok: true }));
+  assert.equal(s.S.players[2].score, 200);
+});
+
+test('dubbla poäng och dubbeltryck', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = start(t);
+  // randInt ger alltid 0, så de två första rutorna i poolen blir dubbla: 0,2 och 0,3.
+  assert.deepEqual(s.S.doubles, ['0,2', '0,3']);
+  const seq = s.S.seq;
+  assert.ok(s.g.act(HOST, { type: 'select', c: 0, r: 2, seq }));
+  assert.equal(s.g.act(TV, { type: 'select', c: 0, r: 4, seq }), false, 'gammalt seq avvisas');
+  assert.equal(s.g.view(TV).clue.value, 600);
+  assert.ok(s.g.view(TV).clue.double);
+  s.run(HOST, 'open');
+  t.mock.timers.tick(3000);
+  s.g.act(P(s.ids[0]), { type: 'buzz' });
+  s.run(HOST, 'judge', { ok: true });
+  assert.equal(s.S.players[0].score, 600);
+  s.run(HOST, 'next');
+  assert.equal(s.run(HOST, 'select', { c: 0, r: 2 }), false, 'redan använd');
+  assert.equal(s.run(HOST, 'select', { c: 2, r: 0 }), false, 'finns inte');
+  assert.equal(s.run(HOST, 'select', { c: '0', r: 1 }), false, 'fel typ');
+});
+
+test('välj omgång i lobbyn, "spelad" och nytt spel går till omgång 2', (t) => {
+  const s = setup();
+  s.S.host = 'hostsid';
+  let v = s.g.view(TV);
+  assert.equal(v.pick, 0);
+  assert.deepEqual(v.boards, [{ name: 'Omgång 1', played: false }, { name: 'Omgång 2', played: false }]);
+  assert.equal(s.g.view(P(s.ids[0])).boards, undefined);
+  assert.equal(s.run(TV, 'pick', { b: 2 }), false);
+  assert.equal(s.run(TV, 'pick', { b: '1' }), false);
+  assert.equal(s.g.act(P(s.ids[0]), { type: 'pick', b: 1, seq: s.S.seq }), false, 'spelare får inte välja');
+  assert.ok(s.run(HOST, 'pick', { b: 1 }));
+  assert.ok(s.run(HOST, 'pick', { b: 0 }));
+  assert.ok(s.run(TV, 'start'));
+  assert.deepEqual(s.g.view(TV).cats, ['Geografi', 'Musik']);
+  assert.deepEqual(s.S.played, ['Omgång 1']);
+  // Spela alla tio rutor utan svar, sedan slutfrågan utan insatser.
+  for (let c = 0; c < 2; c++) for (let r = 0; r < 5; r++) {
+    assert.ok(s.run(HOST, 'select', { c, r }));
+    assert.ok(s.run(HOST, 'reveal'));
+    assert.ok(s.run(HOST, 'next'));
+  }
+  assert.equal(s.S.phase, 'final-bet');
+  s.run(HOST, 'fq', { force: true });
+  s.run(HOST, 'fstop');
+  s.run(HOST, 'freveal');
+  for (let i = 0; i < 4; i++) assert.ok(s.run(TV, 'fnext'));
+  assert.ok(s.run(TV, 'fnext'));
+  assert.equal(s.S.phase, 'end');
+  assert.ok(s.run(TV, 'newgame'));
+  assert.equal(s.S.phase, 'lobby');
+  v = s.g.view(HOST);
+  assert.equal(v.pick, 1, 'första ospelade');
+  assert.deepEqual(v.boards.map((b) => b.played), [true, false]);
+  assert.ok(s.S.players.every((p) => p.score === 0));
+  assert.ok(s.run(HOST, 'start'));
+  assert.equal(s.g.view(TV).round, 'Omgång 2');
+  assert.deepEqual(s.g.view(TV).cats, ['Historia', 'Film']);
+  s.run(HOST, 'select', { c: 0, r: 0 });
+  assert.equal(s.g.view(HOST).clue.q, 'H2 fråga 1');
+  assert.deepEqual(s.S.played, ['Omgång 1', 'Omgång 2']);
+  s.run(HOST, 'reveal'); s.run(HOST, 'next'); s.run(HOST, 'finish');
+  assert.equal(s.g.view(HOST).fin.cat, 'Mat');
+  assert.deepEqual(s.g.view(HOST).fin.accept, ['Svar två'], 'en enda accept-text blir en lista');
+});
+
+test('slutfrågan hela vägen: insatser, svar, rättning, avslöjande, poäng', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = start(t, { players: ['Anna', 'Bert', 'Cilla', 'Dan'] });
+  const [a, b, c, d] = s.ids;
+  toFinal(s, [1200, -300, 400, 800]);
+  // Insatser: max är poängen om den är över 500, annars 500. Minst 0.
+  assert.equal(s.g.view(P(a)).fin.max, 1200);
+  assert.equal(s.g.view(P(b)).fin.max, 500);
+  assert.equal(s.g.view(P(c)).fin.max, 500);
+  const bet = (id, amount) => s.g.act(P(id), { type: 'bet', amount });
+  assert.equal(bet(a, 1201), false);
+  assert.equal(bet(a, -1), false);
+  assert.equal(bet(a, 10.5), false);
+  assert.equal(bet(a, '100'), false);
+  assert.equal(s.g.act(TV, { type: 'bet', amount: 100 }), false, 'TV:n satsar inte');
+  assert.ok(bet(a, 1200));
+  assert.ok(bet(b, 500), 'minuspoäng får satsa 500');
+  assert.equal(bet(c, 501), false);
+  assert.ok(bet(c, 100));
+  assert.ok(bet(c, 0), 'kan ändra sig');
+  // Dan har inte satsat än: vanligt fortsätt går inte, tvingat går.
+  assert.equal(s.g.view(TV).fin.ready, false);
+  assert.deepEqual(s.g.view(TV).fin.betIds, [a, b, c]);
+  assert.equal(s.run(HOST, 'fq'), false);
+  s.offline.add(d);
+  assert.equal(s.g.view(HOST).fin.ready, true, 'frånkopplade räknas inte');
+  s.offline.delete(d);
+  assert.ok(s.run(HOST, 'fq', { force: true }));
+  assert.equal(s.S.phase, 'final-answer');
+  assert.equal(bet(a, 100), false, 'för sent att satsa');
+  // Svar: tvättas, högst 60 tecken, kan skickas om.
+  const ans = (id, text) => s.g.act(P(id), { type: 'answer', text });
+  assert.equal(ans(a, 'x'.repeat(61)), false);
+  assert.equal(ans(a, '   '), false);
+  assert.equal(ans(a, 5), false);
+  assert.ok(ans(a, '  Slutsvar\u0000  ett \n'));
+  assert.equal(s.S.fin.answers[a], 'Slutsvar ett');
+  assert.ok(ans(b, 'Fel svar'));
+  assert.ok(ans(b, 'Annat svar'));
+  assert.ok(ans(d, 'Gissning'), 'den som inte satsade får ändå svara');
+  assert.equal(s.g.view(P(a)).fin.myAnswer, 'Slutsvar ett');
+  assert.deepEqual(s.g.view(TV).fin.answered, [a, b, d]);
+  // Tiden går ut: Cilla svarade inte och räknas som fel.
+  t.mock.timers.tick(FINAL_MS);
+  assert.equal(s.S.phase, 'final-judge');
+  assert.equal(ans(c, 'sent'), false);
+  const hv = s.g.view(HOST).fin;
+  assert.equal(hv.a, 'Slutsvar ett'); assert.deepEqual(hv.accept, ['Annat svar']);
+  assert.deepEqual(hv.answers.map((x) => [x.text, x.ok]), [['Slutsvar ett', null], ['Annat svar', null], [null, false], ['Gissning', null]]);
+  assert.equal(hv.ready, false);
+  const judge = (who, id, ok) => s.g.act(who, { type: 'fjudge', id, ok, seq: s.S.seq });
+  assert.equal(judge(TV, a, true), false, 'bara värden rättar');
+  assert.equal(judge(HOST, c, true), false, 'inget svar att rätta');
+  assert.ok(judge(HOST, a, true));
+  assert.ok(judge(HOST, b, false));
+  assert.ok(judge(HOST, b, true), 'kan ändra sig');
+  assert.equal(s.run(HOST, 'freveal'), false, 'Dan är inte rättad');
+  assert.ok(judge(HOST, d, false));
+  assert.ok(s.g.view(HOST).fin.ready);
+  assert.ok(s.run(TV, 'freveal'));
+  assert.equal(s.S.phase, 'final-reveal');
+  // Lägst först: Bert -300, Cilla 400, Dan 800, Anna 1200.
+  assert.deepEqual(s.S.fin.order, [b, c, d, a]);
+  assert.deepEqual(s.g.view(TV).fin.shown, []);
+  const seq = s.S.seq;
+  assert.ok(s.run(TV, 'fnext'));
+  assert.equal(s.g.act(HOST, { type: 'fnext', seq }), false, 'dubbeltryck');
+  let shown = s.g.view(TV).fin.shown;
+  assert.deepEqual(shown[0], { id: b, answer: 'Annat svar', ok: true, bet: 500, noBet: false, before: -300, after: 200 });
+  assert.equal(s.S.players[1].score, 200);
+  assert.equal(s.S.players[0].score, 1200, 'Anna inte avslöjad än');
+  s.run(TV, 'fnext'); s.run(TV, 'fnext'); s.run(TV, 'fnext');
+  shown = s.g.view(TV).fin.shown;
+  assert.deepEqual(shown.map((x) => [x.ok, x.bet, x.after]), [[true, 500, 200], [false, 0, 400], [false, 0, 800], [true, 1200, 2400]]);
+  assert.equal(shown[2].noBet, true);
+  assert.equal(s.g.view(TV).fin.a, undefined, 'svaret visas efter alla spelare');
+  assert.ok(s.run(TV, 'fnext'));
+  assert.equal(s.g.view(TV).fin.a, 'Slutsvar ett');
+  assert.equal(s.g.view(TV).fin.fact, 'Rolig fakta');
+  assert.ok(s.run(TV, 'fnext'));
+  assert.equal(s.S.phase, 'end');
+  assert.deepEqual(s.S.players.map((p) => p.score), [2400, 200, 400, 800]);
+  assert.deepEqual(s.g.view(P(c)).ranks.map((r) => [r.id, r.place]), [[a, 1], [d, 2], [c, 3], [b, 4]]);
+});
+
+test('slutfrågan: inga läckor till spelare eller TV', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = start(t);
+  const [a, b, c] = s.ids;
+  toFinal(s, [600, 300, 0]);
+  s.g.act(P(a), { type: 'bet', amount: 432 });
+  s.g.act(P(b), { type: 'bet', amount: 321 });
+  const secretsIn = (v) => ['432', '321', 'Slutfråga ett', 'Slutsvar ett', 'Rolig fakta', 'Annat svar', 'Hemligt svar', 'Bert svarar'].filter((x) => json(v).includes(x));
+  const check = (label, want) => {
+    for (const [who, expect] of Object.entries(want)) {
+      const v = who === 'tv' ? s.g.view(TV) : who === 'host' ? s.g.view(HOST) : s.g.view(P(s.ids['abc'.indexOf(who)]));
+      assert.deepEqual(secretsIn(v).sort(), expect.sort(), `${label} ${who}`);
+    }
+  };
+  // final-bet: frågan bara hos värden. Insatserna bara hos den som satsat.
+  check('bet', { tv: [], host: ['Slutfråga ett', 'Slutsvar ett', 'Rolig fakta', 'Annat svar'], a: ['432'], b: ['321'], c: [] });
+  assert.equal(s.g.view(TV).fin.cat, 'Jul');
+  assert.equal(s.g.view(P(c)).fin.cat, 'Jul');
+  s.run(HOST, 'fq', { force: true });
+  s.g.act(P(a), { type: 'answer', text: 'Hemligt svar' });
+  s.g.act(P(b), { type: 'answer', text: 'Bert svarar' });
+  // final-answer: frågan hos alla. Svaren bara hos den som skrev dem.
+  check('answer', { tv: ['Slutfråga ett'], host: ['Slutfråga ett', 'Slutsvar ett', 'Rolig fakta', 'Annat svar'],
+    a: ['Slutfråga ett', '432', 'Hemligt svar'], b: ['Slutfråga ett', '321', 'Bert svarar'], c: ['Slutfråga ett'] });
+  assert.ok(s.g.view(P(a)).timer.left > 0);
+  s.run(HOST, 'fstop');
+  // final-judge: värden ser svaren, inte insatserna.
+  check('judge', { tv: ['Slutfråga ett'], host: ['Slutfråga ett', 'Slutsvar ett', 'Rolig fakta', 'Annat svar', 'Hemligt svar', 'Bert svarar'],
+    a: ['Slutfråga ett', '432', 'Hemligt svar'], b: ['Slutfråga ett', '321', 'Bert svarar'], c: ['Slutfråga ett'] });
+  assert.equal(s.g.view(TV).fin.answers, undefined);
+  s.g.act(HOST, { type: 'fjudge', id: a, ok: true, seq: s.S.seq });
+  s.g.act(HOST, { type: 'fjudge', id: b, ok: false, seq: s.S.seq });
+  s.run(HOST, 'freveal');
+  // final-reveal: ordningen är Cilla (0), Bert (300), Anna (600). Inget visas före Nästa.
+  check('reveal 0', { tv: ['Slutfråga ett'], host: ['Slutfråga ett', 'Slutsvar ett', 'Rolig fakta', 'Annat svar'],
+    a: ['Slutfråga ett', '432', 'Hemligt svar'], b: ['Slutfråga ett', '321', 'Bert svarar'], c: ['Slutfråga ett'] });
+  s.run(TV, 'fnext'); // Cilla
+  s.run(TV, 'fnext'); // Bert
+  check('reveal 2', { tv: ['Slutfråga ett', '321', 'Bert svarar'], host: ['Slutfråga ett', 'Slutsvar ett', 'Rolig fakta', 'Annat svar', '321', 'Bert svarar'],
+    a: ['Slutfråga ett', '432', 'Hemligt svar'], b: ['Slutfråga ett', '321', 'Bert svarar'], c: ['Slutfråga ett'] });
+  assert.equal(s.g.view(P(b)).fin.mine.after, -21);
+  assert.equal(s.g.view(P(a)).fin.mine, undefined);
+  assert.equal(s.g.view(P(a)).fin.shown, undefined, 'spelare får inte de andras resultat');
+  s.run(TV, 'fnext'); // Anna
+  s.run(TV, 'fnext'); // rätt svar
+  check('reveal svar', { tv: ['Slutfråga ett', '321', 'Bert svarar', '432', 'Hemligt svar', 'Slutsvar ett', 'Rolig fakta'] });
+  assert.equal(json(s.g.view(P(c))).includes('Slutsvar ett'), false, 'spelare får aldrig facit');
+});
+
+test('omstart mitt i slutfrågan behåller insatser och svar', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = start(t);
+  const [a, b] = s.ids;
+  toFinal(s, [700, 200, 100]);
+  s.g.act(P(a), { type: 'bet', amount: 700 });
+  // Spara och starta om under insatserna.
+  let saved = JSON.parse(json(s.S));
+  let g2 = createGame({ boards: BOARDS, saved, randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {} });
+  assert.equal(g2.state().phase, 'final-bet');
+  assert.equal(g2.view(P(a)).fin.myBet, 700, 'mobilen ser sin insats igen');
+  assert.equal(g2.view(P(b)).fin.myBet, null);
+  assert.ok(g2.act(P(b), { type: 'bet', amount: 50 }));
+  assert.ok(g2.act(TV, { type: 'fq', force: true, seq: g2.state().seq }));
+  assert.ok(g2.act(P(b), { type: 'answer', text: 'Mitt svar' }));
+  // Omstart under svaren: timern startar om med en hel minut.
+  saved = JSON.parse(json(g2.state()));
+  let changed = 0;
+  g2 = createGame({ boards: BOARDS, saved, randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => { changed++; } });
+  assert.equal(g2.state().phase, 'final-answer');
+  assert.equal(g2.view(P(b)).fin.myAnswer, 'Mitt svar');
+  assert.equal(g2.view(P(b)).fin.myBet, 50);
+  assert.equal(g2.view(P(b)).timer.left, FINAL_MS);
+  t.mock.timers.tick(FINAL_MS);
+  assert.equal(g2.state().phase, 'final-judge');
+  assert.equal(changed, 1);
+  g2.act(HOST, { type: 'fjudge', id: b, ok: true, seq: g2.state().seq });
+  g2.act(HOST, { type: 'freveal', seq: g2.state().seq });
+  g2.act(TV, { type: 'fnext', seq: g2.state().seq });
+  g2.act(TV, { type: 'fnext', seq: g2.state().seq });
+  // Omstart under avslöjandet: redan visade poäng räknas inte två gånger.
+  saved = JSON.parse(json(g2.state()));
+  const g3 = createGame({ boards: BOARDS, saved, randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {} });
+  assert.equal(g3.view(TV).fin.shown.length, 2);
+  assert.deepEqual(g3.state().players.map((p) => p.score), [700, 250, 100]);
+  g3.act(TV, { type: 'fnext', seq: g3.state().seq });
+  assert.deepEqual(g3.state().players.map((p) => p.score), [0, 250, 100], 'Anna satsade allt och svarade inte');
+});
+
+test('ändrade frågor: spelarna är kvar, spelet börjar om i lobbyn', (t) => {
+  const s = start(t);
+  s.run(HOST, 'select', { c: 0, r: 0 });
+  const saved = JSON.parse(json(s.S));
+  const changed = [{ ...BOARDS[0], name: 'Ny omgång' }, BOARDS[1]];
+  const g = createGame({ boards: changed, saved, same: false, randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {} });
+  const S = g.state();
+  assert.equal(S.phase, 'lobby');
+  assert.equal(S.host, 'hostsid');
+  assert.deepEqual(S.players.map((p) => p.name), ['Anna', 'Bert', 'Cilla']);
+  assert.deepEqual(S.played, [], 'Omgång 1 finns inte längre');
+  assert.ok(S.seq > saved.seq);
+  assert.equal(g.view(TV).clue, undefined);
+});
+
+test('lika poäng ger delad placering', () => {
+  assert.deepEqual(ranking([{ id: 'a', score: 300 }, { id: 'b', score: 500 }, { id: 'c', score: 500 }, { id: 'd', score: 100 }]).map((r) => [r.id, r.place]),
+    [['b', 1], ['c', 1], ['a', 3], ['d', 4]]);
+});
+
+test('ogiltiga åtgärder avvisas', (t) => {
+  const s = start(t);
+  const [a] = s.ids;
+  assert.equal(s.g.act(P(a), { type: 'select', c: 0, r: 0, seq: s.S.seq }), false, 'spelare styr inte');
+  assert.equal(s.g.act({}, { type: 'bet', amount: 0 }), false);
+  assert.equal(s.run(TV, 'fq', { force: true }), false, 'inte i slutfrågan än');
+  assert.equal(s.run(TV, 'newgame'), false);
+  assert.equal(s.run(TV, 'nope'), false);
+  assert.equal(s.run(HOST, 'adjust', { id: a, delta: 500 }), false);
+  assert.ok(s.run(HOST, 'adjust', { id: a, delta: -100 }));
+  assert.equal(s.run(HOST, 'newhost'), false, 'bara TV:n byter värd');
+  assert.ok(s.run(TV, 'newhost'));
+  assert.equal(s.S.host, null);
+});
