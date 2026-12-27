@@ -49,6 +49,11 @@ module.exports = [
       ] },
     ],
     final: { cat: 'Almanackan', q: 'Vilken månad har fått sitt namn efter en romersk gud med två ansikten, ett bakåt och ett framåt?', a: 'Januari', accept: 'Jan, January', fact: 'Janus var gud för allt som börjar, och ett ansikte såg in i det förflutna, det andra in i framtiden.', cat_en: 'The calendar', q_en: 'Which month is named after a Roman god with two faces, one looking back and one forward?', a_en: 'January', accept_en: 'Jan, Januari', fact_en: 'Janus was the god of all beginnings. One face looked into the past, the other into the future.' }, // källa: https://en.wikipedia.org/wiki/Janus och https://sv.wikipedia.org/wiki/Januari
+    tiebreak: [
+      { q: 'Vilket är världens största hav, döpt av Magellan efter sitt lugna väder?', a: 'Stilla havet', accept: 'Stilla oceanen, Pacific', fact: 'Stilla havet täcker ungefär en tredjedel av hela jordens yta, mer än alla kontinenter tillsammans.', q_en: 'Which is the world\'s largest ocean, named by Magellan for its calm weather?', a_en: 'The Pacific', accept_en: 'Pacific Ocean, Stilla havet', fact_en: 'The Pacific covers about a third of the Earth\'s entire surface, more than all the continents combined.' }, // källa: https://sv.wikipedia.org/wiki/Stilla_havet
+      { q: 'Vilken ädelgas lyser rödorange i gamla reklamskyltar och har ett namn som betyder "ny"?', a: 'Neon', fact: 'Namnet kommer från grekiskans neos, ny. Andra färger på "neonskyltar" kommer oftast från andra gaser.', q_en: 'Which noble gas glows red-orange in old advertising signs and has a name meaning "new"?', a_en: 'Neon', fact_en: 'The name comes from the Greek neos, new. Other colours in "neon signs" usually come from other gases.' }, // källa: https://en.wikipedia.org/wiki/Neon
+      { q: 'Vem skrev pjäsen om Romeo och Julia?', a: 'William Shakespeare', accept: 'Shakespeare', fact: 'Pjäsen utspelar sig i Verona, där släkterna Montague och Capulet ligger i fejd.', q_en: 'Who wrote the play about Romeo and Juliet?', a_en: 'William Shakespeare', accept_en: 'Shakespeare', fact_en: 'The play is set in Verona, where the Montague and Capulet families are feuding.' }, // källa: https://en.wikipedia.org/wiki/Romeo_and_Juliet
+    ],
   },
   { name: 'Omgång 2', name_en: 'Round 2',
     categories: [
@@ -96,6 +101,11 @@ module.exports = [
       ] },
     ],
     final: { cat: 'Namnens ursprung', q: 'Vilket sydamerikanskt land har fått sitt namn efter det latinska ordet för silver?', a: 'Argentina', accept: 'Argentinien', fact: 'Namnet kommer från latinets argentum och hänger ihop med Río de la Plata, Silverfloden.', cat_en: 'Name origins', q_en: 'Which South American country is named after the Latin word for silver?', a_en: 'Argentina', accept_en: 'Argentinien', fact_en: 'The name comes from the Latin argentum and is linked to the Río de la Plata, the Silver River.' }, // källa: https://sv.wikipedia.org/wiki/Argentina
+    tiebreak: [
+      { q: 'Vilken stad på Gotland kallas "rosornas och ruinernas stad"?', a: 'Visby', fact: 'Ringmuren från 1200-talet är omkring 3,5 kilometer lång, och Hansestaden Visby är ett världsarv.', q_en: 'Which town on Gotland is called "the city of roses and ruins"?', a_en: 'Visby', fact_en: 'The 13th-century town wall is about 3.5 kilometres long, and the Hanseatic town of Visby is a World Heritage Site.' }, // källa: https://sv.wikipedia.org/wiki/Visby
+      { q: 'Vilket slott på Lovön i Mälaren är kungaparets bostad?', a: 'Drottningholm', accept: 'Drottningholms slott', fact: 'Kungen och drottningen har bott där sedan 1981, och slottet blev Sveriges första världsarv.', q_en: 'Which palace on Lovön in Lake Mälaren is the home of the King and Queen?', a_en: 'Drottningholm', accept_en: 'Drottningholm Palace', fact_en: 'The King and Queen have lived there since 1981, and the palace became Sweden\'s first World Heritage Site.' }, // källa: https://sv.wikipedia.org/wiki/Drottningholms_slott
+      { q: 'Vilken pojke flyger genom Sverige på gåskarlen Mårtens rygg i Selma Lagerlöfs bok?', a: 'Nils Holgersson', accept: 'Nils', fact: 'Boken skrevs som läsebok i geografi för skolan, och Nils på Mårten fanns på den gamla tjugolappen.', q_en: 'Which boy flies across Sweden on the back of the goose Mårten in Selma Lagerlöf\'s book?', a_en: 'Nils Holgersson', accept_en: 'Nils', fact_en: 'The book was written as a geography reader for schools, and Nils on Mårten was on the old 20-kronor note.' }, // källa: https://sv.wikipedia.org/wiki/Nils_Holgerssons_underbara_resa_genom_Sverige
+    ],
   },
   // Omgång 3 ligger i en egen fil.
   require('./questions-expat.js'),
