@@ -211,3 +211,6 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 @keyframes fade { from { opacity: 0; } }
 @keyframes ouch { 0% { opacity: 0; transform: translateY(-30px); } 35% { opacity: 1; transform: none; } 55% { transform: rotate(-14deg); } 75% { transform: rotate(10deg); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .chart * { animation: none !important; } }
+.lobby .resets { position: absolute; left: 0; bottom: 0; display: flex; gap: 1vh; }
+.lobby .resets button { border: 1px solid var(--line); border-radius: .6vh; padding: 1vh 1.2vw; color: var(--mist); font-size: 1.8vh; }
+.lobby .resets button.warn { color: #ff8580; border-color: #ff8580; }

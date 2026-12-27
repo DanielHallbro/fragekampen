@@ -608,6 +608,11 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         Object.assign(S, { players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null, intro: null, practice: false, fresh: false, tie: null });
         setPhase('lobby');
         return true;
+      case 'unplay':
+        // Glömmer vilka omgångar som är spelade. Spelarna blir kvar.
+        if (S.phase !== 'lobby' || !S.played.length) return false;
+        S.played = [];
+        return true;
       case 'kick':
         if (S.phase !== 'lobby' || typeof m.id !== 'string') return false;
         S.players = S.players.filter((p) => p.id !== m.id);

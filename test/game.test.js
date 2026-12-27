@@ -1603,3 +1603,14 @@ test('sparat spel utan de nya fälten för tiderna går att läsa', (t) => {
   const v = g2.view(TV).clue;
   assert.deepEqual([v.late, v.prev, v.race], [[], null, [{ id: a, rt: 90 }]]);
 });
+
+test('Glöm spelade omgångar tar bara bort markeringarna', () => {
+  const s = start();
+  assert.ok(s.S.played.length);
+  s.S.phase = 'lobby'; s.S.seq++;
+  assert.equal(s.run(P(s.ids[0]), 'unplay'), false, 'spelare får inte');
+  assert.ok(s.run(TV, 'unplay'));
+  assert.deepEqual(s.S.played, []);
+  assert.equal(s.S.players.length, 3, 'spelarna är kvar');
+  assert.equal(s.run(TV, 'unplay'), false, 'inget att glömma');
+});

@@ -137,7 +137,12 @@ function lobby() {
       onclick: () => act('pick', { b: i }) }, named(b)[0], named(b)[1] && h('small', { class: 'other' }, named(b)[1]), b.played && h('small', null, t('played'))))),
     h('div', { class: 'starts' },
       h('button', { class: 'go', disabled: !ready, onclick: () => act('start', { intro: true }) }, ready ? t('startWith', loc(chosen.name, chosen.name_en)) : st.hasHost ? t('needTwo') : t('needHost')),
-      ready && h('button', { class: 'alt', onclick: () => act('start') }, t('startWithout'))), musicBtn(), lang());
+      ready && h('button', { class: 'alt', onclick: () => act('start') }, t('startWithout'))),
+    // Återställning, med bekräftelse i två steg.
+    h('div', { class: 'resets' },
+      st.boards.some((b) => b.played) && confirmBtn('unplay', t('unplay'), t('unplaySure'), () => act('unplay')),
+      confirmBtn('wipe', t('wipe'), t('wipeSure'), () => act('wipe'))),
+    musicBtn(), lang());
 }
 // Genomgången: en bild i taget, stor text.
 function intro() {
