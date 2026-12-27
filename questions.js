@@ -97,4 +97,6 @@ module.exports = [
     ],
     final: { cat: 'Namnens ursprung', q: 'Vilket sydamerikanskt land har fått sitt namn efter det latinska ordet för silver?', a: 'Argentina', accept: 'Argentinien', fact: 'Namnet kommer från latinets argentum och hänger ihop med Río de la Plata, Silverfloden.', cat_en: 'Name origins', q_en: 'Which South American country is named after the Latin word for silver?', a_en: 'Argentina', accept_en: 'Argentinien', fact_en: 'The name comes from the Latin argentum and is linked to the Río de la Plata, the Silver River.' }, // källa: https://sv.wikipedia.org/wiki/Argentina
   },
+  // Omgång 3 ligger i en egen fil.
+  require('./questions-expat.js'),
 ];
