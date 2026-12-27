@@ -118,6 +118,8 @@ function send(res, code, body = '', type = 'text/plain', extra = {}) {
   res.end(body);
 }
 const json = (res, code, obj, extra) => send(res, code, JSON.stringify(obj), 'application/json', extra);
+// Fel till mobilerna, på båda språken. Mobilen visar det språk den har valt.
+const fail = (res, sv, en, code = 400) => json(res, code, { error: sv, error_en: en });
 
 // Enkel gräns per adress och sekund. Rymlig nog för ivriga buzzare.
 const hits = new Map();
@@ -157,8 +159,8 @@ const newSession = () => {
 };
 function claimHost(ctx, m, res) {
   const G = game.state();
-  if (G.host || !sameToken(m.token, D.hostToken)) return json(res, 400, { error: 'Koden gäller inte längre. Visa en ny på TV:n.' });
-  if (game.view(who({ sid: ctx.sid })).role === 'player') return json(res, 400, { error: 'Den här mobilen är redan med som spelare.' });
+  if (G.host || !sameToken(m.token, D.hostToken)) return fail(res, 'Koden gäller inte längre. Visa en ny på TV:n.', 'This code no longer works. Show a new one on the TV.');
+  if (game.view(who({ sid: ctx.sid })).role === 'player') return fail(res, 'Den här mobilen är redan med som spelare.', 'This phone has already joined as a player.');
   const s = newSession();
   G.host = s.sid;
   D.hostToken = rnd(); // koden fungerar bara en gång
@@ -166,8 +168,8 @@ function claimHost(ctx, m, res) {
   return json(res, 200, { ok: true }, s.cookie);
 }
 function joinPlayer(ctx, m, res) {
-  if (!sameToken(m.token, D.playToken) || typeof m.name !== 'string') return json(res, 400, { error: 'Koden gäller inte längre. Skanna QR-koden på TV:n igen.' });
-  if (isHost(ctx.sid)) return json(res, 400, { error: 'Den här mobilen är redan värd.' });
+  if (!sameToken(m.token, D.playToken) || typeof m.name !== 'string') return fail(res, 'Koden gäller inte längre. Skanna QR-koden på TV:n igen.', 'This code no longer works. Scan the QR code on the TV again.');
+  if (isHost(ctx.sid)) return fail(res, 'Den här mobilen är redan värd.', 'This phone is already the host.');
   const r = game.join(m.name, who({ sid: ctx.sid }).pid);
   if (r.error) return json(res, 400, r);
   let cookie = {};
@@ -184,7 +186,7 @@ async function handle(req, res) {
   const ctx = context(req);
 
   if (req.method === 'GET') {
-    if (url === '/tv' && !ctx.tv) return send(res, 403, 'TV-vyn öppnas bara på datorn som kör spelet.');
+    if (url === '/tv' && !ctx.tv) return send(res, 403, 'TV-vyn öppnas bara på datorn som kör spelet.\nThe TV view only opens on the computer running the game.');
     if (/^\/[jv]\/[\w-]{22}$/.test(url)) return send(res, 200, FILES['/'].body, 'text/html');
     if (Object.hasOwn(FILES, url)) return send(res, 200, FILES[url].body, FILES[url].type);
     if (url === '/events') return events(req, res, { ...ctx, tv: ctx.tv && /[?&]tv=1/.test(req.url) });
@@ -195,7 +197,7 @@ async function handle(req, res) {
   if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return send(res, 415, '');
 
   if (url === '/api/join') {
-    if (limited(ip, 5, 'join')) return json(res, 429, { error: 'Vänta en sekund och försök igen.' });
+    if (limited(ip, 5, 'join')) return fail(res, 'Vänta en sekund och försök igen.', 'Wait a second and try again.', 429);
     const m = await readJson(req);
     return m.host === true ? claimHost(ctx, m, res) : joinPlayer(ctx, m, res);
   }
@@ -224,7 +226,7 @@ setInterval(() => { for (const c of clients) c.res.write('event: ping\ndata: 1\n
 
 function listen(addr) {
   const srv = http.createServer((req, res) => {
-    handle(req, res).catch(() => { if (!res.headersSent && !res.destroyed) json(res, 400, { error: 'Något blev fel.' }); });
+    handle(req, res).catch(() => { if (!res.headersSent && !res.destroyed) fail(res, 'Något blev fel.', 'Something went wrong.'); });
   });
   srv.maxConnections = 100;
   srv.headersTimeout = 10000;

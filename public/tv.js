@@ -4,6 +4,11 @@ const bar = document.querySelector('.tv .bar');
 let st = null, prev = null, showQr = false, confirming = null, counted = '';
 const byId = (id) => st.players.find((p) => p.id === id);
 const act = (type, extra) => post('/api/action', { type, seq: st.seq, ...extra });
+const offline = document.querySelector('.tv .offline');
+// TV:n på svenska visar bara svenskan. På engelska visas svenskan mindre under, om den skiljer sig.
+const tw = (tag, cls, sv, en) => twin(tag, cls, sv, en, true);
+const lang = () => langBtn(() => { offline.textContent = t('lostTv'); render(); });
+offline.textContent = t('lostTv');
 
 // Ljud
 let ac = null, setMusic = null, musicOn = true;
@@ -40,7 +45,7 @@ function musicBtn() {
     musicOn = !musicOn;
     try { localStorage.setItem('musik', musicOn ? 'på' : 'av'); } catch { /* se ovan */ }
     updateMusic(); render();
-  } }, !ready ? 'Slå på ljudet' : musicOn ? 'Stäng av musiken' : 'Spela musik');
+  } }, t(!ready ? 'soundOn' : musicOn ? 'musicOff' : 'musicOn'));
 }
 function tone(freqs, step = 0.1, type = 'triangle') {
   if (!soundReady()) return;
@@ -103,93 +108,92 @@ function confirmBtn(id, label, sure, fn) {
 const qrCard = (title, text, link, cls) => h('section', { class: `card ${cls}` }, h('h2', null, title), h('div', { class: 'qr' }, qrSvg(link)), h('p', null, text));
 function joinCards(lobby) {
   return h('div', { class: 'join' },
-    st.hostLink && qrCard('Värd', 'Bara värden skannar den här', st.hostLink, 'hostcard'),
-    qrCard('Spelare', 'Skanna med mobilkameran', st.playLink, ''),
-    h('section', { class: 'people' }, h('h2', null, st.players.length ? `${st.players.length} med` : 'Vilka är med?'),
+    st.hostLink && qrCard(t('hostCard'), t('hostCardText'), st.hostLink, 'hostcard'),
+    qrCard(t('playerCard'), t('playerCardText'), st.playLink, ''),
+    h('section', { class: 'people' }, h('h2', null, st.players.length ? t('nJoined', st.players.length) : t('whoIsIn')),
       h('ul', null, st.players.map((p) => h('li', { class: `c${p.color}${p.online ? '' : ' off'}` }, h('span', null, p.name),
-        lobby && h('button', { class: 'x', 'aria-label': `Ta bort ${p.name}`, onclick: () => act('kick', { id: p.id }) }, '×')))),
-      h('p', null, !st.hasHost ? 'Värden är inte med än' : st.hostOnline ? 'Värden är redo' : 'Värdens mobil är frånkopplad')));
+        lobby && h('button', { class: 'x', 'aria-label': t('remove', p.name), onclick: () => act('kick', { id: p.id }) }, '×')))),
+      h('p', null, t(!st.hasHost ? 'noHost' : st.hostOnline ? 'hostReady' : 'hostOff'))));
 }
 function lobby() {
   const ready = st.hasHost && st.players.length >= 2, chosen = st.boards[st.pick];
+  // Omgångens namn: engelska stort och svenska under, när TV:n har engelska.
+  const named = (b) => both(b.name, b.name_en, true);
   return h('div', { class: 'lobby' }, h('h1', null, 'Mellandagskampen'),
     joinCards(true),
     h('div', { class: 'pick' }, st.boards.map((b, i) => h('button', { class: i === st.pick ? 'on' : '', 'aria-pressed': String(i === st.pick),
-      onclick: () => act('pick', { b: i }) }, b.name, b.played && h('small', null, 'spelad')))),
+      onclick: () => act('pick', { b: i }) }, named(b)[0], named(b)[1] && h('small', { class: 'other' }, named(b)[1]), b.played && h('small', null, t('played'))))),
     h('div', { class: 'starts' },
-      h('button', { class: 'go', disabled: !ready, onclick: () => act('start', { intro: true }) }, ready ? `Starta ${chosen.name} med genomgång` : st.hasHost ? 'Minst två spelare behövs' : 'Värden behöver gå med först'),
-      ready && h('button', { class: 'alt', onclick: () => act('start') }, 'Starta utan genomgång')), musicBtn());
+      h('button', { class: 'go', disabled: !ready, onclick: () => act('start', { intro: true }) }, ready ? t('startWith', loc(chosen.name, chosen.name_en)) : st.hasHost ? t('needTwo') : t('needHost')),
+      ready && h('button', { class: 'alt', onclick: () => act('start') }, t('startWithout'))), musicBtn(), lang());
 }
 // Genomgången: en bild i taget, stor text.
 function intro() {
   const I = st.intro;
-  return h('div', { class: 'intro' }, h('p', { class: 'meta' }, `Så spelar vi, ${I.step + 1} av ${I.count}`), h('h1', null, I.title),
-    h('ul', null, I.lines.map((x) => h('li', null, x))));
+  return h('div', { class: 'intro' }, h('p', { class: 'meta' }, t('howWePlay', I.step + 1, I.count)), h('h1', null, tx(I, 'title')),
+    h('ul', null, tx(I, 'lines').map((x) => h('li', null, x))));
 }
-const TRIAL = 'Övningsfråga – poängen räknas inte';
 // Övningstavlan: riktiga kategorier, tomma rutor och en enda ruta med Övning i mitten.
 const trialAt = () => [Math.floor((st.cats.length - 1) / 2), 2];
 function practice() {
   const [pc, pr] = trialAt();
-  return h('div', { class: 'boardwrap' }, h('p', { class: 'banner' }, `${TRIAL}. Välj rutan Övning.`),
-    h('div', { class: 'board' }, st.cats.map((name, c) => h('div', { class: 'col' }, h('h2', null, name),
+  return h('div', { class: 'boardwrap' }, h('p', { class: 'banner' }, `${t('trial')}. ${t('pickPractice')}`),
+    h('div', { class: 'board' }, st.cats.map((name, c) => h('div', { class: 'col' }, tw('h2', null, name, st.cats_en[c]),
       [0, 1, 2, 3, 4].map((r) => (c === pc && r === pr
-        ? h('button', { class: 'door trial', 'aria-label': 'Övningsfråga', onclick: () => act('select', { practice: true }) }, h('span', null, 'Övning'))
+        ? h('button', { class: 'door trial', 'aria-label': t('practiceQ'), onclick: () => act('select', { practice: true }) }, h('span', null, t('practice')))
         : h('button', { class: 'door used', disabled: true, 'aria-hidden': 'true' })))))));
 }
 function board() {
-  const grid = h('div', { class: 'board' }, st.cats.map((name, c) => h('div', { class: 'col' }, h('h2', null, name),
+  const grid = h('div', { class: 'board' }, st.cats.map((name, c) => h('div', { class: 'col' }, tw('h2', null, name, st.cats_en[c]),
     [0, 1, 2, 3, 4].map((r) => {
       const used = st.used.includes(`${c},${r}`), w = used && byId(st.won[`${c},${r}`]);
       // Besvarade rutor får vinnarens färg och namn.
-      return h('button', { class: 'door' + (used ? ' used' : '') + (w ? ` won c${w.color}` : ''), disabled: used, 'aria-label': `${name} ${(r + 1) * 100}${w ? `, ${w.name}` : ''}`,
+      return h('button', { class: 'door' + (used ? ' used' : '') + (w ? ` won c${w.color}` : ''), disabled: used, 'aria-label': `${loc(name, st.cats_en[c])} ${(r + 1) * 100}${w ? `, ${w.name}` : ''}`,
         onclick: () => act('select', { c, r }) }, w ? h('em', null, w.name) : used ? '' : h('span', null, (r + 1) * 100));
     }))));
   // Efter genomgången syns en rad tills första rutan väljs.
-  return st.fresh ? h('div', { class: 'boardwrap' }, h('p', { class: 'banner' }, 'Nu kör vi på riktigt!'), grid) : grid;
+  return st.fresh ? h('div', { class: 'boardwrap' }, h('p', { class: 'banner' }, t('forReal')), grid) : grid;
 }
 function clue() {
   const k = st.clue, p = st.phase;
   const hit = k.buzz ? byId(k.buzz) : null;
   const teamCls = hit && (p === 'buzzed' || p === 'reveal') ? ` hit c${hit.color}` : '';
   let status = '';
-  if (p === 'clue') status = 'Lyssna på frågan. Vänta med knappen.';
-  if (p === 'countdown') status = 'Gör er redo';
-  if (p === 'open') status = 'Tryck nu!';
-  if (p === 'buzzed') status = `${hit.name} svarar`;
-  if (p === 'reveal') status = k.result === 'correct' ? `Rätt! ${k.value} poäng till ${hit.name}` : k.result === 'timeout' ? 'Tiden är ute' : 'Ingen poäng den här gången';
-  if (p === 'reveal' && k.practice) status += '. Poängen nollas sedan.';
+  if (p === 'clue') status = t('listen');
+  if (p === 'countdown') status = t('getReadyAll');
+  if (p === 'open') status = t('pressNow');
+  if (p === 'buzzed') status = t('answering', hit.name);
+  if (p === 'reveal') status = k.result === 'correct' ? t('rightTo', k.value, hit.name) : k.result === 'timeout' ? t('timeUp') : t('noPoints');
+  if (p === 'reveal' && k.practice) status += t('resetAfter');
   return h('div', { class: `clue ${p}${teamCls}` },
-    k.practice && h('p', { class: 'trial' }, TRIAL),
-    h('p', { class: 'meta' }, `${k.cat}, ${k.value} poäng`, k.double && h('b', null, 'Dubbla poäng')),
-    h('p', { class: 'q' }, k.q),
-    p === 'reveal' && h('p', { class: 'a' }, k.a),
-    p === 'reveal' && k.fact && h('p', { class: 'fact' }, k.fact),
+    k.practice && h('p', { class: 'trial' }, t('trial')),
+    h('p', { class: 'meta' }, t('points', tx(k, 'cat'), k.value), k.double && h('b', null, t('double'))),
+    tw('p', 'q', k.q, k.q_en),
+    p === 'reveal' && tw('p', 'a', k.a, k.a_en),
+    p === 'reveal' && k.fact && tw('p', 'fact', k.fact, k.fact_en),
     p === 'countdown' && countdown(st, tickSound),
     p === 'open' && h('div', { class: 'timer' }, h('i')),
     h('p', { class: 'status' }, status));
 }
 
 // Slutfrågan
-const hostQr = () => !st.hasHost && h('div', { class: 'join small' }, qrCard('Ny värd', 'Skanna med värdens nya mobil', st.hostLink, 'hostcard'));
+const hostQr = () => !st.hasHost && h('div', { class: 'join small' }, qrCard(t('newHost'), t('newHostText'), st.hostLink, 'hostcard'));
 const ticks = (ids, yes, no) => h('ul', { class: 'ticks' }, st.players.map((p) => h('li', { class: `c${p.color}${ids.includes(p.id) ? ' done' : ''}${p.online ? '' : ' off'}` },
-  h('span', null, p.name), h('small', null, ids.includes(p.id) ? yes : p.online ? no : 'frånkopplad'))));
+  h('span', null, p.name), h('small', null, ids.includes(p.id) ? yes : p.online ? no : t('offline')))));
 function finalBet() {
-  return h('div', { class: 'fin' }, h('h1', null, 'Slutfrågan'), h('p', { class: 'cat' }, st.fin.cat),
-    h('ul', { class: 'rules' },
-      h('li', null, 'Ni ser bara kategorin. Frågan kommer när alla har satsat.'),
-      h('li', null, 'Satsa i hemlighet på mobilen: upp till alla dina poäng, eller upp till 500 om du har mindre.'),
-      h('li', null, 'Rätt svar ger det du satsat. Fel svar tar det.')),
-    ticks(st.fin.betIds, 'har satsat', 'satsar...'), hostQr());
+  return h('div', { class: 'fin' }, h('h1', null, t('final')), tw('p', 'cat', st.fin.cat, st.fin.cat_en),
+    h('ul', { class: 'rules' }, h('li', null, t('finRule1')), h('li', null, t('finRule2')), h('li', null, t('finRule3'))),
+    ticks(st.fin.betIds, t('hasBet'), t('betting')), hostQr());
 }
+// Rubriken och frågan, som de flesta lägen i slutfrågan börjar med.
+const finHead = (F) => [h('p', { class: 'meta' }, t('finalCat', tx(F, 'cat'))), tw('p', 'q', F.q, F.q_en)];
 function finalAnswer() {
-  return h('div', { class: 'fin' }, h('p', { class: 'meta' }, `Slutfrågan: ${st.fin.cat}`), h('p', { class: 'q' }, st.fin.q),
+  return h('div', { class: 'fin' }, finHead(st.fin),
     h('div', { class: 'clock' }, countdown(st)), h('div', { class: 'timer' }, h('i')),
-    ticks(st.fin.answered, 'har svarat', 'skriver...'), hostQr());
+    ticks(st.fin.answered, t('hasAnswered'), t('typing')), hostQr());
 }
 function finalJudge() {
-  return h('div', { class: 'fin' }, h('p', { class: 'meta' }, `Slutfrågan: ${st.fin.cat}`), h('p', { class: 'q' }, st.fin.q),
-    h('p', { class: 'status' }, 'Värden rättar...'), hostQr());
+  return h('div', { class: 'fin' }, finHead(st.fin), h('p', { class: 'status' }, t('hostJudging')), hostQr());
 }
 // Poängen räknas upp eller ner, men bara första gången steget visas.
 function rollScore(el, from, to) {
@@ -209,53 +213,49 @@ function finalReveal() {
   const F = st.fin, last = F.shown[F.shown.length - 1];
   const done = h('ul', { class: 'ticks' }, F.shown.map((r) => { const p = byId(r.id); return h('li', { class: `c${p.color} done` }, h('span', null, p.name), h('small', null, score(r.after))); }));
   if (F.step > F.count) {
-    return h('div', { class: 'fin' }, h('p', { class: 'meta' }, `Slutfrågan: ${F.cat}`), h('p', { class: 'q' }, F.q),
-      h('p', { class: 'a' }, F.a), F.fact && h('p', { class: 'fact' }, F.fact));
+    return h('div', { class: 'fin' }, finHead(F), tw('p', 'a', F.a, F.a_en), F.fact && tw('p', 'fact', F.fact, F.fact_en));
   }
-  if (!last) {
-    return h('div', { class: 'fin' }, h('p', { class: 'meta' }, `Slutfrågan: ${F.cat}`), h('p', { class: 'q' }, F.q),
-      h('p', { class: 'status' }, 'Nu visar vi svaren, från lägst poäng till högst.'));
-  }
+  if (!last) return h('div', { class: 'fin' }, finHead(F), h('p', { class: 'status' }, t('nowReveal')));
   const p = byId(last.id), num = h('b', { class: 'num' });
   rollScore(num, last.before, last.after);
-  return h('div', { class: 'fin' }, h('p', { class: 'meta' }, F.q),
+  return h('div', { class: 'fin' }, h('p', { class: 'meta' }, tx(F, 'q')),
     h('div', { class: `result c${p.color} ${last.ok ? 'ok' : 'no'}` },
       h('h2', null, p.name),
-      h('p', { class: 'ans' }, last.answer === null ? 'Inget svar' : last.answer),
-      h('p', { class: 'verdict' }, last.ok ? 'Rätt!' : 'Fel'),
-      h('p', { class: 'bet' }, last.noBet ? 'Satsade inget' : `Insats ${last.bet}: ${signed(last.ok ? last.bet : -last.bet)}`),
+      h('p', { class: 'ans' }, last.answer === null ? t('noAnswer') : last.answer),
+      h('p', { class: 'verdict' }, last.ok ? t('correct') : t('wrong')),
+      h('p', { class: 'bet' }, last.noBet ? t('noBet') : t('betWas', last.bet, signed(last.ok ? last.bet : -last.bet))),
       num),
     done);
 }
 function end() {
   const ranks = st.ranks, top = ranks.filter((r) => r.place === 1).map((r) => byId(r.id).name);
-  const title = top.length > 1 ? `Delad seger: ${top.slice(0, -1).join(', ')} och ${top[top.length - 1]}!` : `${top[0]} vinner!`;
+  const title = top.length > 1 ? t('sharedWin', top) : t('wins', top[0]);
   return h('div', { class: 'final' }, h('h1', null, title),
     h('ol', null, ranks.map((r) => { const p = byId(r.id); return h('li', { class: `c${p.color}${r.place === 1 ? ' top' : ''}` },
-      h('small', null, `${r.place}:${r.place <= 2 ? 'a' : 'e'}`), h('span', null, p.name), h('b', null, score(p.score))); })));
+      h('small', null, t('place', r.place)), h('span', null, p.name), h('b', null, score(p.score))); })));
 }
 function controls() {
   const b = (label, fn) => h('button', { onclick: fn }, label);
   const p = st.phase, out = [];
-  const swapHost = () => confirmBtn('host', 'Byt värdmobil', 'Säker? Ny QR visas', () => { showQr = true; act('newhost'); });
+  const swapHost = () => confirmBtn('host', t('swapHost'), t('swapHostSure'), () => { showQr = true; act('newhost'); });
   if (p === 'board') {
-    out.push(b(showQr ? 'Dölj QR' : 'Visa QR', () => { showQr = !showQr; render(); }), st.hasHost && swapHost());
-    out.push(confirmBtn('end', 'Avsluta', 'Säker? Till slutfrågan', () => act('finish')));
+    out.push(b(t(showQr ? 'hideQr' : 'showQr'), () => { showQr = !showQr; render(); }), st.hasHost && swapHost());
+    out.push(confirmBtn('end', t('end'), t('endSure'), () => act('finish')));
   }
-  if (p === 'intro') out.push(b('Hoppa över genomgången', () => act('skipintro')), b(st.intro.step < st.intro.count - 1 ? 'Nästa' : 'Till övningsfrågan', () => act('next')));
-  if (p === 'practice') out.push(b('Hoppa över övningen', () => act('skippractice')));
-  if (p === 'clue') out.push(b('Öppna knapparna', () => act('open')));
+  if (p === 'intro') out.push(b(t('skipIntro'), () => act('skipintro')), b(t(st.intro.step < st.intro.count - 1 ? 'next' : 'toPractice'), () => act('next')));
+  if (p === 'practice') out.push(b(t('skipPractice'), () => act('skippractice')));
+  if (p === 'clue') out.push(b(t('openButtons'), () => act('open')));
   // Värdens mobil är borta: då kan datorn döma.
-  if (p === 'buzzed' && !st.hostOnline) out.push(b('Fel', () => act('judge', { ok: false })), b('Rätt', () => act('judge', { ok: true })));
-  if (['clue', 'countdown', 'open', 'buzzed'].includes(p)) out.push(b('Visa svaret', () => act('reveal')));
-  if (p === 'reveal') out.push(b(st.clue.practice ? 'Nästa: nu kör vi på riktigt' : 'Nästa', () => act('next')));
+  if (p === 'buzzed' && !st.hostOnline) out.push(b(t('wrong'), () => act('judge', { ok: false })), b(t('right'), () => act('judge', { ok: true })));
+  if (['clue', 'countdown', 'open', 'buzzed'].includes(p)) out.push(b(t('showA'), () => act('reveal')));
+  if (p === 'reveal') out.push(b(t(st.clue.practice ? 'nextForReal' : 'next'), () => act('next')));
   if (p.startsWith('final') && st.hasHost && !st.hostOnline) out.push(swapHost());
-  if (p === 'final-bet') out.push(st.fin.ready ? b('Visa frågan', () => act('fq')) : confirmBtn('fq', 'Visa frågan ändå', 'Säker? Saknade insatser blir 0', () => act('fq', { force: true })));
-  if (p === 'final-answer') out.push(confirmBtn('stop', 'Stoppa tiden', 'Säker? Inga fler svar', () => act('fstop')));
-  if (p === 'final-reveal') out.push(b(st.fin.step < st.fin.count ? 'Nästa' : st.fin.step === st.fin.count ? 'Visa rätt svar' : 'Visa vinnaren', () => act('fnext')));
-  if (p === 'end') out.push(confirmBtn('new', 'Nytt spel', 'Säker? Tillbaka till start', () => act('newgame')));
-  out.push(musicBtn());
-  out.push(b('Helskärm', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})));
+  if (p === 'final-bet') out.push(st.fin.ready ? b(t('showQ'), () => act('fq')) : confirmBtn('fq', t('showQAnyway'), t('showQSure'), () => act('fq', { force: true })));
+  if (p === 'final-answer') out.push(confirmBtn('stop', t('stop'), t('stopSure'), () => act('fstop')));
+  if (p === 'final-reveal') out.push(b(t(st.fin.step < st.fin.count ? 'next' : st.fin.step === st.fin.count ? 'showRight' : 'showWinner'), () => act('fnext')));
+  if (p === 'end') out.push(confirmBtn('new', t('newGame'), t('newGameSure'), () => act('newgame')));
+  out.push(lang(), musicBtn());
+  out.push(b(t('fullscreen'), () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})));
   return h('div', { class: 'ctl' }, out);
 }
 const VIEWS = { lobby, end, intro, practice, 'final-bet': finalBet, 'final-answer': finalAnswer, 'final-judge': finalJudge, 'final-reveal': finalReveal,
@@ -269,9 +269,9 @@ function render() {
   if (fill) fill.animate([{ transform: `scaleX(${timeLeft(st) / st.timer.total})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, timeLeft(st)), fill: 'forwards' });
   bar.hidden = p === 'lobby';
   if (p === 'lobby') return;
-  bar.replaceChildren(h('div', { class: 'scores' }, st.players.map((t) => h('div', {
-    class: `score c${t.color}${p === 'board' && t.turn ? ' turn' : ''}${st.clue && st.clue.locked.includes(t.id) && p !== 'reveal' ? ' out' : ''}${t.online ? '' : ' off'}` },
-    h('b', null, score(t.score)), h('span', null, p === 'board' && t.turn ? `${t.name} väljer` : t.name)))), controls());
+  bar.replaceChildren(h('div', { class: 'scores' }, st.players.map((x) => h('div', {
+    class: `score c${x.color}${p === 'board' && x.turn ? ' turn' : ''}${st.clue && st.clue.locked.includes(x.id) && p !== 'reveal' ? ' out' : ''}${x.online ? '' : ' off'}` },
+    h('b', null, score(x.score)), h('span', null, p === 'board' && x.turn ? t('picks', x.name) : x.name)))), controls());
 }
 connect('/events?tv=1', (s) => { prev = st; st = s; st.at = Date.now(); if (prev && prev.seq !== s.seq) confirming = null; sounds(prev, s); updateMusic(); render(); },
-  (ok) => { document.querySelector('.tv .offline').hidden = ok; });
+  (ok) => { offline.hidden = ok; });

@@ -9,16 +9,20 @@ const BET_FLOOR = 500;      // alla får satsa minst upp till så här mycket
 const FINAL = ['final-bet', 'final-answer', 'final-judge', 'final-reveal'];
 const ASKING = ['clue', 'countdown', 'open', 'buzzed', 'reveal'];
 // Övningsfrågan som används när omgången inte har någon egen.
-const PRACTICE = { cat: 'Övning', q: 'Vad heter spelet som ni spelar just nu?', a: 'Mellandagskampen', fact: 'Bra! Nu vet ni hur det går till.' };
+const PRACTICE = { cat: 'Övning', q: 'Vad heter spelet som ni spelar just nu?', a: 'Mellandagskampen', fact: 'Bra! Nu vet ni hur det går till.',
+  cat_en: 'Practice', q_en: 'What is the name of the game you are playing right now?', a_en: 'Mellandagskampen', fact_en: 'Nice! Now you know how it works.' };
 const has = Object.hasOwn;
 // accept får vara en text eller en lista med texter.
 const alts = (x) => (x === undefined ? [] : [].concat(x));
+// Den engelska versionen av ett fält. Saknas den används den svenska.
+const en = (o, k) => (o[`${k}_en`] !== undefined ? o[`${k}_en`] : o[k]);
 // 500 blir "en halv sekund", 3000 blir "3 sekunder".
 const secs = (ms) => (ms === 500 ? 'en halv sekund' : ms === 1000 ? '1 sekund' : `${String(ms / 1000).replace('.', ',')} sekunder`);
+const secsEn = (ms) => (ms === 500 ? 'half a second' : ms === 1000 ? '1 second' : `${ms / 1000} seconds`);
 
-// Genomgången före spelet. Tiderna kommer från de riktiga inställningarna.
+// Genomgången före spelet, på svenska och engelska. Tiderna kommer från de riktiga inställningarna.
 function slides(countdownMs, finalMs) {
-  return [
+  const sv = [
     { title: 'Så går det till', lines: [
       'En av er väljer en ruta på tavlan.',
       'Värden läser frågan högt.',
@@ -38,6 +42,27 @@ function slides(countdownMs, finalMs) {
       `Sedan visas frågan och alla skriver sitt svar. Ni har ${secs(finalMs)} på er.`,
       'Rätt svar ger det du satsat, fel svar tar det. Svaren visas ett i taget, och sist ser vi vem som vann.'] },
   ];
+  const english = [
+    { title: 'How it works', lines: [
+      'One of you picks a square on the board.',
+      'The host reads the question out loud.',
+      'Then everyone races to answer first.'] },
+    { title: 'Wait for the button to light up', lines: [
+      `Once the question has been read, the TV counts down from ${Math.round(countdownMs / 1000)}.`,
+      `Then the button on your phone lights up. Press it as fast as you can! You have ${secsEn(OPEN_MS)}.`,
+      `Press too early and you are locked out for ${secsEn(EARLY_LOCK_MS)}.`] },
+    { title: 'Right or wrong', lines: [
+      'Whoever buzzes first says their answer out loud.',
+      'A right answer wins the points, and then you pick the next square.',
+      'A wrong answer costs just as much. Then the others get a chance.',
+      'Two secret squares are worth double points.'] },
+    { title: 'The final question', lines: [
+      'Last comes a final question. At first you only get to know the category.',
+      `Then everyone bets in secret on their phone, up to all their points. If you have less than ${BET_FLOOR}, you can still bet up to ${BET_FLOOR}.`,
+      `Then the question appears and everyone types their answer. You have ${secsEn(finalMs)}.`,
+      'A right answer wins what you bet, a wrong answer loses it. The answers are shown one at a time, and at the end we see who won.'] },
+  ];
+  return sv.map((x, i) => ({ ...x, title_en: english[i].title, lines_en: english[i].lines }));
 }
 
 // Tvättar text från mobilerna: inga styrtecken, ett mellanslag i taget, högst max tecken.
@@ -49,17 +74,24 @@ function clean(raw, max) {
 // Kontrollerar questions.js. Returnerar ett felmeddelande, eller null om allt är rätt.
 function checkBoards(B) {
   const str = (x) => typeof x === 'string' && x.trim() !== '';
-  const extra = (o, at) => (o.accept !== undefined && !alts(o.accept).every(str) ? `${at}: accept ska vara text eller en lista med text.`
-    : o.fact !== undefined && !str(o.fact) ? `${at}: fact ska vara text.` : null);
+  // Valfria fält: accept, fact och de engelska versionerna.
+  const extra = (o, at) => {
+    for (const k of ['accept', 'accept_en']) if (o[k] !== undefined && !alts(o[k]).every(str)) return `${at}: ${k} ska vara text eller en lista med text.`;
+    for (const k of ['fact', 'q_en', 'a_en', 'fact_en', 'cat_en']) if (o[k] !== undefined && !str(o[k])) return `${at}: ${k} ska vara text.`;
+    return null;
+  };
+  const nameEn = (o, at) => (o.name_en !== undefined && !str(o.name_en) ? `${at}: name_en ska vara text.` : null);
   if (!Array.isArray(B) || !B.length) return 'questions.js ska innehålla en lista med minst en omgång.';
   const names = new Set();
   for (const [i, b] of B.entries()) {
     if (!b || !str(b.name)) return `Omgång nummer ${i + 1} saknar name.`;
     if (names.has(b.name)) return `Två omgångar heter "${b.name}". Ge dem olika namn.`;
     names.add(b.name);
+    if (nameEn(b, b.name)) return nameEn(b, b.name);
     if (!Array.isArray(b.categories) || b.categories.length < 1 || b.categories.length > MAX_CATS) return `${b.name}: categories ska vara en lista med 1 till ${MAX_CATS} kategorier.`;
     for (const [j, c] of b.categories.entries()) {
       if (!c || !str(c.name)) return `${b.name}, kategori nummer ${j + 1} saknar name.`;
+      if (nameEn(c, `${b.name}, ${c.name}`)) return nameEn(c, `${b.name}, ${c.name}`);
       if (!Array.isArray(c.clues) || c.clues.length !== 5) return `${b.name}, ${c.name}: ska ha exakt 5 frågor.`;
       for (const [r, k] of c.clues.entries()) {
         const at = `${b.name}, ${c.name}, fråga ${r + 1}`;
@@ -178,33 +210,35 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     if (role === 'guest') return { role };
     const b = B(), p = S.phase;
     const v = {
-      role, seq: S.seq, phase: p, hasHost: !!S.host, hostOnline: !!S.host && isOnline('host'), round: b.name,
+      role, seq: S.seq, phase: p, hasHost: !!S.host, hostOnline: !!S.host && isOnline('host'), round: b.name, round_en: en(b, 'name'),
       players: S.players.map((x) => ({ id: x.id, name: x.name, color: x.color, score: x.score, online: isOnline(x.id), turn: x.id === S.turn })),
     };
     if (role === 'player') v.me = me.id;
     else {
-      v.cats = b.categories.map((c) => c.name); v.used = S.used; v.won = S.won || {}; v.left = total() - S.used.length;
-      if (p === 'lobby') { v.pick = S.board; v.boards = boards.map((x) => ({ name: x.name, played: S.played.includes(x.name) })); }
+      v.cats = b.categories.map((c) => c.name); v.cats_en = b.categories.map((c) => en(c, 'name'));
+      v.used = S.used; v.won = S.won || {}; v.left = total() - S.used.length;
+      if (p === 'lobby') { v.pick = S.board; v.boards = boards.map((x) => ({ name: x.name, name_en: en(x, 'name'), played: S.played.includes(x.name) })); }
     }
     if (S.practice) v.practice = true;
     if (p === 'board' && S.fresh) v.fresh = true;
-    // Spelarna får bara rubriken. TV:n och värden får hela texten.
+    // Spelarna får bara rubriken. TV:n och värden får hela texten. Båda språken, eftersom språket väljs i varje enhet.
     if (p === 'intro') {
       const x = SLIDES[S.intro.step];
-      v.intro = { step: S.intro.step, count: SLIDES.length, title: x.title };
-      if (role !== 'player') v.intro.lines = x.lines;
+      v.intro = { step: S.intro.step, count: SLIDES.length, title: x.title, title_en: x.title_en };
+      if (role !== 'player') Object.assign(v.intro, { lines: x.lines, lines_en: x.lines_en });
     }
     if (p === 'countdown' || p === 'open' || p === 'final-answer') {
       v.timer = { left: Math.max(0, deadline - Date.now()), total: p === 'open' ? OPEN_MS : p === 'countdown' ? countdownMs : finalMs };
     }
     const k = S.clue;
     if (k && !['board', 'lobby', 'end'].includes(p) && !FINAL.includes(p)) {
-      const { q, a, accept, fact, cat } = clueOf(k);
-      v.clue = { cat: k.practice ? cat : b.categories[k.c].name, value: value(k), double: k.double, locked: k.locked, buzz: k.buzz, result: k.result };
+      // Varje text skickas på båda språken, men bara till den som får se den.
+      const o = clueOf(k), c = k.practice ? { name: o.cat, name_en: en(o, 'cat') } : b.categories[k.c];
+      v.clue = { cat: c.name, cat_en: en(c, 'name'), value: value(k), double: k.double, locked: k.locked, buzz: k.buzz, result: k.result };
       if (k.practice) v.clue.practice = true;
-      if (role !== 'player') v.clue.q = q;
-      if (role === 'host') Object.assign(v.clue, { a, accept: alts(accept), fact });
-      if (role === 'tv' && p === 'reveal') Object.assign(v.clue, { a, fact });
+      if (role !== 'player') Object.assign(v.clue, { q: o.q, q_en: en(o, 'q') });
+      if (role === 'host') Object.assign(v.clue, { a: o.a, a_en: en(o, 'a'), accept: alts(o.accept), accept_en: alts(en(o, 'accept')), fact: o.fact, fact_en: en(o, 'fact') });
+      if (role === 'tv' && p === 'reveal') Object.assign(v.clue, { a: o.a, a_en: en(o, 'a'), fact: o.fact, fact_en: en(o, 'fact') });
     }
     if (FINAL.includes(p)) v.fin = finView(role, me);
     if (p === 'end') v.ranks = ranking(S.players);
@@ -212,8 +246,8 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   }
   function finView(role, me) {
     const F = S.fin, f = B().final, p = S.phase, n = F.order.length;
-    const o = { cat: f.cat };
-    if (p !== 'final-bet' || role === 'host') o.q = f.q;
+    const o = { cat: f.cat, cat_en: en(f, 'cat') };
+    if (p !== 'final-bet' || role === 'host') Object.assign(o, { q: f.q, q_en: en(f, 'q') });
     if (role === 'player') {
       o.max = maxBet(me);
       o.myBet = has(F.bets, me.id) ? F.bets[me.id] : null;
@@ -225,7 +259,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     if (p === 'final-bet') { o.betIds = S.players.filter((x) => has(F.bets, x.id)).map((x) => x.id); o.ready = allBet(); }
     if (p === 'final-answer') o.answered = S.players.filter((x) => has(F.answers, x.id)).map((x) => x.id);
     if (role === 'host') {
-      Object.assign(o, { a: f.a, accept: alts(f.accept), fact: f.fact });
+      Object.assign(o, { a: f.a, a_en: en(f, 'a'), accept: alts(f.accept), accept_en: alts(en(f, 'accept')), fact: f.fact, fact_en: en(f, 'fact') });
       if (p === 'final-judge') {
         o.answers = S.players.map((x) => ({ id: x.id, text: has(F.answers, x.id) ? F.answers[x.id] : null, ok: has(F.judged, x.id) ? F.judged[x.id] : null }));
         o.ready = allJudged();
@@ -234,18 +268,19 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     if (p === 'final-reveal') {
       o.step = F.step; o.count = n;
       o.shown = F.order.slice(0, F.step).map(result);
-      if (F.step > n) Object.assign(o, { a: f.a, fact: f.fact });
+      if (F.step > n) Object.assign(o, { a: f.a, a_en: en(f, 'a'), fact: f.fact, fact_en: en(f, 'fact') });
     }
     return o;
   }
 
   function join(rawName, pid) {
     const name = clean(rawName, 14);
-    if (!name) return { error: 'Skriv ett namn på 1 till 14 tecken.' };
+    // Felen skickas på båda språken. Mobilen visar det som passar.
+    if (!name) return { error: 'Skriv ett namn på 1 till 14 tecken.', error_en: 'Enter a name of 1 to 14 characters.' };
     const old = pid ? player(pid) : null;
-    if (S.players.some((p) => p !== old && p.name.toLowerCase() === name.toLowerCase())) return { error: 'Namnet är upptaget. Välj ett annat.' };
+    if (S.players.some((p) => p !== old && p.name.toLowerCase() === name.toLowerCase())) return { error: 'Namnet är upptaget. Välj ett annat.', error_en: 'That name is taken. Pick another one.' };
     if (old) { old.name = name; return { id: old.id }; }
-    if (S.players.length >= MAX_PLAYERS) return { error: 'Spelet är fullt.' };
+    if (S.players.length >= MAX_PLAYERS) return { error: 'Spelet är fullt.', error_en: 'The game is full.' };
     let color = 0;
     while (S.players.some((p) => p.color === color)) color++;
     const p = { id: newId(), name, color, score: 0 };
@@ -429,4 +464,4 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   }
   return { state: () => S, view, join, act };
 }
-if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, PRACTICE };
+if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, PRACTICE, slides };

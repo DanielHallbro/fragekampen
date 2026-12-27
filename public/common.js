@@ -12,11 +12,250 @@ function h(tag, props, ...kids) {
   el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
   return el;
 }
+// Språk. Varje enhet väljer själv och minns valet. Svenska om inget är valt.
+let LANG = 'sv';
+try { if (localStorage.getItem('sprak') === 'en') LANG = 'en'; } catch { /* utan minne blir det svenska */ }
+function setLang(lang) {
+  LANG = lang;
+  try { localStorage.setItem('sprak', lang); } catch { /* valet gäller ändå tills sidan laddas om */ }
+  document.documentElement.lang = lang;
+}
+document.documentElement.lang = LANG;
+// Ordningstal: 1:a, 2:a, 3:e och 1st, 2nd, 3rd, 4th, 11th.
+const ordSv = (n) => `${n}:${n % 10 === 1 || n % 10 === 2 ? (n % 100 === 11 || n % 100 === 12 ? 'e' : 'a') : 'e'}`;
+const ordEn = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+// "Anna, Bert och Cilla"
+const listSv = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} och ${xs[xs.length - 1]}` : xs[0]);
+const listEn = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+
+// All text i gränssnittet, på svenska och engelska. Texter med tal eller namn är funktioner.
+const T = {
+  lang: { sv: 'English', en: 'Svenska' },
+  langLabel: { sv: 'Change language to English', en: 'Byt språk till svenska' },
+  noContact: { sv: 'Ingen kontakt med spelet. Kolla wifi.', en: "Can't reach the game. Check the wifi." },
+  reconnecting: { sv: 'Kopplar upp igen...', en: 'Reconnecting...' },
+  lostTv: { sv: 'Tappade kontakten med spelet', en: 'Lost contact with the game' },
+  someone: { sv: 'Någon', en: 'Someone' },
+  played: { sv: 'spelad', en: 'played' },
+  offline: { sv: 'frånkopplad', en: 'disconnected' },
+  next: { sv: 'Nästa', en: 'Next' },
+  right: { sv: 'Rätt', en: 'Right' },
+  wrong: { sv: 'Fel', en: 'Wrong' },
+  correct: { sv: 'Rätt!', en: 'Correct!' },
+  noAnswer: { sv: 'Inget svar', en: 'No answer' },
+  practice: { sv: 'Övning', en: 'Practice' },
+  practiceQ: { sv: 'Övningsfråga', en: 'Practice question' },
+  trial: { sv: 'Övningsfråga – poängen räknas inte', en: "Practice question – points don't count" },
+  forReal: { sv: 'Nu kör vi på riktigt!', en: "Now it's for real!" },
+  nextForReal: { sv: 'Nästa: nu kör vi på riktigt', en: "Next: now it's for real" },
+  final: { sv: 'Slutfrågan', en: 'The final question' },
+  finalCat: { sv: (c) => `Slutfrågan: ${c}`, en: (c) => `Final question: ${c}` },
+  category: { sv: 'Kategori: ', en: 'Category: ' },
+  points: { sv: (c, v) => `${c}, ${v} poäng`, en: (c, v) => `${c}, ${v} points` },
+  picks: { sv: (n) => `${n} väljer`, en: (n) => `${n} picks` },
+  answering: { sv: (n) => `${n} svarar`, en: (n) => `${n} is answering` },
+  hasBet: { sv: 'har satsat', en: 'has bet' },
+  hasAnswered: { sv: 'har svarat', en: 'has answered' },
+  startWith: { sv: (n) => `Starta ${n} med genomgång`, en: (n) => `Start ${n} with the rules` },
+  startWithout: { sv: 'Starta utan genomgång', en: 'Start without the rules' },
+  skipIntro: { sv: 'Hoppa över genomgången', en: 'Skip the rules' },
+  toPractice: { sv: 'Till övningsfrågan', en: 'To the practice question' },
+  skipPractice: { sv: 'Hoppa över övningen', en: 'Skip the practice' },
+  openButtons: { sv: 'Öppna knapparna', en: 'Open the buttons' },
+  showQ: { sv: 'Visa frågan', en: 'Show the question' },
+  showRight: { sv: 'Visa rätt svar', en: 'Show the right answer' },
+  showWinner: { sv: 'Visa vinnaren', en: 'Show the winner' },
+  revealOrder: { sv: 'Svaren visas på TV:n, från lägst poäng till högst.', en: 'The answers are shown on the TV, from lowest score to highest.' },
+  watchTv: { sv: 'Titta på TV:n', en: 'Watch the TV' },
+  // TV
+  soundOn: { sv: 'Slå på ljudet', en: 'Turn on sound' },
+  musicOff: { sv: 'Stäng av musiken', en: 'Turn off music' },
+  musicOn: { sv: 'Spela musik', en: 'Play music' },
+  hostCard: { sv: 'Värd', en: 'Host' },
+  hostCardText: { sv: 'Bara värden skannar den här', en: 'Only the host scans this one' },
+  playerCard: { sv: 'Spelare', en: 'Players' },
+  playerCardText: { sv: 'Skanna med mobilkameran', en: 'Scan with your phone camera' },
+  nJoined: { sv: (n) => `${n} med`, en: (n) => `${n} joined` },
+  whoIsIn: { sv: 'Vilka är med?', en: "Who's playing?" },
+  remove: { sv: (n) => `Ta bort ${n}`, en: (n) => `Remove ${n}` },
+  noHost: { sv: 'Värden är inte med än', en: "The host hasn't joined yet" },
+  hostReady: { sv: 'Värden är redo', en: 'The host is ready' },
+  hostOff: { sv: 'Värdens mobil är frånkopplad', en: "The host's phone is disconnected" },
+  needTwo: { sv: 'Minst två spelare behövs', en: 'At least two players are needed' },
+  needHost: { sv: 'Värden behöver gå med först', en: 'The host needs to join first' },
+  howWePlay: { sv: (a, b) => `Så spelar vi, ${a} av ${b}`, en: (a, b) => `How to play, ${a} of ${b}` },
+  pickPractice: { sv: 'Välj rutan Övning.', en: 'Pick the Practice square.' },
+  listen: { sv: 'Lyssna på frågan. Vänta med knappen.', en: 'Listen to the question. Hold off on the button.' },
+  getReadyAll: { sv: 'Gör er redo', en: 'Get ready' },
+  pressNow: { sv: 'Tryck nu!', en: 'Buzz now!' },
+  rightTo: { sv: (v, n) => `Rätt! ${v} poäng till ${n}`, en: (v, n) => `Correct! ${v} points to ${n}` },
+  timeUp: { sv: 'Tiden är ute', en: "Time's up" },
+  noPoints: { sv: 'Ingen poäng den här gången', en: 'No points this time' },
+  resetAfter: { sv: '. Poängen nollas sedan.', en: '. The points will be reset afterwards.' },
+  double: { sv: 'Dubbla poäng', en: 'Double points' },
+  newHost: { sv: 'Ny värd', en: 'New host' },
+  newHostText: { sv: 'Skanna med värdens nya mobil', en: "Scan with the host's new phone" },
+  finRule1: { sv: 'Ni ser bara kategorin. Frågan kommer när alla har satsat.', en: 'You only see the category. The question comes once everyone has bet.' },
+  finRule2: { sv: 'Satsa i hemlighet på mobilen: upp till alla dina poäng, eller upp till 500 om du har mindre.', en: 'Bet in secret on your phone: up to all your points, or up to 500 if you have less.' },
+  finRule3: { sv: 'Rätt svar ger det du satsat. Fel svar tar det.', en: 'A right answer wins what you bet. A wrong answer loses it.' },
+  betting: { sv: 'satsar...', en: 'betting...' },
+  typing: { sv: 'skriver...', en: 'typing...' },
+  hostJudging: { sv: 'Värden rättar...', en: 'The host is checking the answers...' },
+  nowReveal: { sv: 'Nu visar vi svaren, från lägst poäng till högst.', en: "Now let's see the answers, from lowest score to highest." },
+  noBet: { sv: 'Satsade inget', en: 'No bet' },
+  betWas: { sv: (b, d) => `Insats ${b}: ${d}`, en: (b, d) => `Bet ${b}: ${d}` },
+  sharedWin: { sv: (xs) => `Delad seger: ${listSv(xs)}!`, en: (xs) => `Shared win: ${listEn(xs)}!` },
+  wins: { sv: (n) => `${n} vinner!`, en: (n) => `${n} wins!` },
+  place: { sv: ordSv, en: ordEn },
+  swapHost: { sv: 'Byt värdmobil', en: 'Change host phone' },
+  swapHostSure: { sv: 'Säker? Ny QR visas', en: 'Sure? A new QR code appears' },
+  hideQr: { sv: 'Dölj QR', en: 'Hide QR' },
+  showQr: { sv: 'Visa QR', en: 'Show QR' },
+  end: { sv: 'Avsluta', en: 'End round' },
+  endSure: { sv: 'Säker? Till slutfrågan', en: 'Sure? To the final question' },
+  showA: { sv: 'Visa svaret', en: 'Show the answer' },
+  showQAnyway: { sv: 'Visa frågan ändå', en: 'Show the question anyway' },
+  showQSure: { sv: 'Säker? Saknade insatser blir 0', en: 'Sure? Missing bets count as 0' },
+  stop: { sv: 'Stoppa tiden', en: 'Stop the clock' },
+  stopSure: { sv: 'Säker? Inga fler svar', en: 'Sure? No more answers' },
+  newGame: { sv: 'Nytt spel', en: 'New game' },
+  newGameSure: { sv: 'Säker? Tillbaka till start', en: 'Sure? Back to the start' },
+  fullscreen: { sv: 'Helskärm', en: 'Full screen' },
+  // Mobilen
+  secret: { sv: 'Svar, visa ingen', en: "Answer, don't show anyone" },
+  alsoAccept: { sv: (xs) => `Godta även: ${xs}`, en: (xs) => `Also accept: ${xs}` },
+  alsoAcceptOther: { sv: (xs) => `Godta även, på engelska: ${xs}`, en: (xs) => `Also accept, in Swedish: ${xs}` },
+  scanToJoin: { sv: 'Skanna QR-koden på TV:n för att gå med.', en: 'Scan the QR code on the TV to join.' },
+  becomeHostText: { sv: 'Du blir värd. Svaren visas bara på den här mobilen.', en: "You'll be the host. The answers only show on this phone." },
+  yourName: { sv: 'Vad heter du?', en: "What's your name?" },
+  becomeHost: { sv: 'Bli värd', en: 'Become host' },
+  join: { sv: 'Gå med', en: 'Join' },
+  wait: { sv: 'Vänta', en: 'Wait' },
+  youreIn: { sv: 'Du är med', en: "You're in" },
+  startsSoon: { sv: 'Spelet startar snart.', en: 'The game starts soon.' },
+  practiceSoon: { sv: 'Snart kommer en övningsfråga. Titta på TV:n.', en: 'A practice question is coming up. Watch the TV.' },
+  youPick: { sv: 'Du väljer', en: 'Your pick' },
+  tellHost: { sv: 'Säg kategori och poäng till värden.', en: 'Tell the host a category and points.' },
+  picksQ: { sv: (n) => `${n} väljer fråga.`, en: (n) => `${n} picks a question.` },
+  tooEarly: { sv: 'För tidigt!', en: 'Too early!' },
+  listenPress: { sv: 'Lyssna på frågan. Tryck när knappen lyser.', en: 'Listen to the question. Press when the button lights up.' },
+  getReady: { sv: 'Gör dig redo. Tryck när knappen lyser.', en: 'Get ready. Press when the button lights up.' },
+  out: { sv: 'Utslagen', en: 'Out' },
+  outNote: { sv: 'Fel svar. De andra får chansen.', en: 'Wrong answer. The others get a chance.' },
+  press: { sv: 'TRYCK!', en: 'BUZZ!' },
+  fastest: { sv: 'Snabbast får svara.', en: 'Fastest gets to answer.' },
+  answer: { sv: 'Svara!', en: 'Answer!' },
+  tooLate: { sv: 'För sent', en: 'Too late' },
+  youFirst: { sv: 'Du var snabbast. Säg svaret högt.', en: 'You were fastest. Say your answer out loud.' },
+  wasFirst: { sv: (n) => `${n} var snabbast.`, en: (n) => `${n} was fastest.` },
+  answerOnTv: { sv: 'Svaret syns på TV:n.', en: 'The answer is on the TV.' },
+  hostChecks: { sv: 'Värden rättar', en: 'The host is checking' },
+  yourAnswerIs: { sv: (a) => `Ditt svar: ${a}`, en: (a) => `Your answer: ${a}` },
+  noTime: { sv: 'Du hann inte svara.', en: "You didn't answer in time." },
+  youNow: { sv: (d, s) => `${d} poäng. Nu har du ${s}.`, en: (d, s) => `${d} points. You now have ${s}.` },
+  oneAtATime: { sv: 'Svaren visas ett i taget.', en: 'The answers are shown one at a time.' },
+  placeN: { sv: (n) => `Plats ${n}`, en: (n) => `${ordEn(n)} place` },
+  over: { sv: 'Slut', en: 'Game over' },
+  thanks: { sv: 'Tack för i dag! Resultatet syns på TV:n.', en: 'Thanks for playing! The results are on the TV.' },
+  betRange: { sv: (m) => `Skriv ett tal från 0 till ${m}.`, en: (m) => `Enter a number from 0 to ${m}.` },
+  tryAgain: { sv: 'Det gick inte. Försök igen.', en: "That didn't work. Try again." },
+  howMuch: { sv: 'Hur mycket satsar du?', en: 'How much do you bet?' },
+  nothing: { sv: 'Inget', en: 'Nothing' },
+  half: { sv: 'Hälften', en: 'Half' },
+  all: { sv: 'Allt', en: 'All' },
+  max: { sv: 'Max', en: 'Max' },
+  bet: { sv: 'Satsa', en: 'Bet' },
+  betRules: { sv: (m) => `Rätt svar ger dig poängen du satsar. Fel svar tar dem. Du kan satsa från 0 till ${m}.`,
+    en: (m) => `A right answer wins you the points you bet. A wrong answer loses them. You can bet from 0 to ${m}.` },
+  notBet: { sv: 'Du har inte satsat än.', en: "You haven't bet yet." },
+  youBet: { sv: (b) => `Du satsar ${b} poäng. Du kan ändra dig tills frågan visas.`, en: (b) => `You're betting ${b} points. You can change it until the question is shown.` },
+  typeFirst: { sv: 'Skriv ditt svar först.', en: 'Type your answer first.' },
+  tooLateMaybe: { sv: 'Det gick inte. Tiden kan vara slut.', en: "That didn't work. Time may be up." },
+  yourAnswer: { sv: 'Ditt svar', en: 'Your answer' },
+  send: { sv: 'Skicka', en: 'Send' },
+  sec: { sv: ' sek', en: ' sec' },
+  notAnswered: { sv: (b) => `Du har inte svarat än. Din insats: ${b} poäng.`, en: (b) => `You haven't answered yet. Your bet: ${b} points.` },
+  sent: { sv: (a) => `Skickat: ${a}. Du kan ändra dig tills tiden är slut.`, en: (a) => `Sent: ${a}. You can change it until time runs out.` },
+  // Värden
+  withOff: { sv: (x) => `${x}, frånkopplad`, en: (x) => `${x}, disconnected` },
+  askScan: { sv: 'Be alla skanna QR-koden på TV:n.', en: 'Ask everyone to scan the QR code on the TV.' },
+  whichRound: { sv: 'Vilken omgång spelar ni?', en: 'Which round are you playing?' },
+  needTwoDot: { sv: 'Minst två spelare behövs.', en: 'At least two players are needed.' },
+  slideOf: { sv: (a, b) => `Genomgång ${a} av ${b}. Läs gärna högt:`, en: (a, b) => `Rules ${a} of ${b}. Feel free to read them out loud:` },
+  tryOnce: { sv: 'Nu provar ni en gång. Tryck på Övning, läs frågan högt och öppna knapparna som vanligt.',
+    en: 'Now you try it once. Tap Practice, read the question out loud and open the buttons as usual.' },
+  fixScores: { sv: 'Rätta poäng', en: 'Fix scores' },
+  minus: { sv: (n) => `Minus 100 för ${n}`, en: (n) => `Minus 100 for ${n}` },
+  plus: { sv: (n) => `Plus 100 för ${n}`, en: (n) => `Plus 100 for ${n}` },
+  endRound: { sv: 'Avsluta omgången', en: 'End the round' },
+  endRoundText: { sv: 'Hoppar över frågorna som är kvar och går till slutfrågan.', en: 'Skips the remaining questions and goes to the final question.' },
+  toFinalNow: { sv: 'Gå till slutfrågan nu', en: 'Go to the final question now' },
+  readCat: { sv: 'Läs upp kategorin. Spelarna satsar på sina mobiler.', en: 'Read out the category. The players bet on their phones.' },
+  notYet: { sv: 'inte än', en: 'not yet' },
+  dontRead: { sv: 'Frågan, läs inte upp den än:', en: "The question, don't read it out yet:" },
+  waitingBets: { sv: 'Väntar på insatser...', en: 'Waiting for bets...' },
+  forceQ: { sv: 'Visa frågan ändå (den som inte satsat satsar 0)', en: "Show the question anyway (anyone who hasn't bet bets 0)" },
+  readQLeft: { sv: 'Läs frågan högt. Tid kvar: ', en: 'Read the question out loud. Time left: ' },
+  stopNow: { sv: 'Stoppa tiden nu', en: 'Stop the clock now' },
+  judgeTitle: { sv: 'Rätta svaren', en: 'Check the answers' },
+  noAnswerWrong: { sv: 'Inget svar, räknas som fel', en: 'No answer, counts as wrong' },
+  showResults: { sv: 'Visa resultatet på TV:n', en: 'Show the results on the TV' },
+  tapEach: { sv: 'Tryck Rätt eller Fel för varje svar.', en: 'Tap Right or Wrong for each answer.' },
+  rightAnswer: { sv: 'Rätt svar', en: 'The right answer' },
+  verdict: { sv: (ok, d, s) => `${ok ? 'Rätt' : 'Fel'}, ${d === null ? 'satsade inget' : d}. Nu ${s} poäng.`,
+    en: (ok, d, s) => `${ok ? 'Right' : 'Wrong'}, ${d === null ? 'no bet' : d}. Now ${s} points.` },
+  reveal: { sv: 'Avslöjandet', en: 'The reveal' },
+  showNext: { sv: (a, b) => `Visa nästa (${a} av ${b})`, en: (a, b) => `Show next (${a} of ${b})` },
+  hostPoints: { sv: (c, v, d) => `${c}, ${v} poäng${d ? ' (dubbla!)' : ''}`, en: (c, v, d) => `${c}, ${v} points${d ? ' (double!)' : ''}` },
+  readThenOpen: { sv: 'Läs frågan högt. Öppna sedan knapparna.', en: 'Read the question out loud. Then open the buttons.' },
+  opensIn: { sv: 'Knapparna öppnas om ', en: 'The buttons open in ' },
+  waitFastest: { sv: 'Väntar på den snabbaste...', en: 'Waiting for the fastest...' },
+  phoneOff: { sv: ' (mobilen är frånkopplad)', en: ' (their phone is disconnected)' },
+  skipShow: { sv: 'Hoppa över och visa svaret', en: 'Skip and show the answer' },
+  practiceDone: { sv: 'Övningen är klar. Poängen nollas nu.', en: 'Practice is over. The points are reset now.' },
+  nextQ: { sv: 'Nästa fråga', en: 'Next question' },
+  overTv: { sv: 'Slut! Resultatet syns på TV:n.', en: 'Game over! The results are on the TV.' },
+  sameAgain: { sv: 'Nytt spel med samma spelare', en: 'New game with the same players' },
+  wipe: { sv: 'Börja om helt', en: 'Start over completely' },
+  wipeText: { sv: 'Tar bort alla spelare och poäng och glömmer vilka omgångar som är spelade. Du är kvar som värd. Spelarna skannar QR-koden igen.',
+    en: 'Removes all players and scores and forgets which rounds have been played. You stay on as host. The players scan the QR code again.' },
+  wipeYes: { sv: 'Ja, börja om helt', en: 'Yes, start over completely' },
+  waitPlayers: { sv: 'Väntar på spelare', en: 'Waiting for players' },
+  subIntro: { sv: (r) => `${r}, genomgång`, en: (r) => `${r}, rules` },
+  subPractice: { sv: (r) => `${r}, övning`, en: (r) => `${r}, practice` },
+  subFinal: { sv: (r) => `${r}, slutfrågan`, en: (r) => `${r}, final question` },
+  subLeft: { sv: (r, n) => `${r}, ${n} frågor kvar`, en: (r, n) => `${r}, ${n} questions left` },
+  youHost: { sv: 'Du är värd', en: "You're the host" },
+};
+// Text på enhetens språk. Saknas en engelsk text används den svenska.
+function t(key, ...args) {
+  const x = T[key][LANG] !== undefined ? T[key][LANG] : T[key].sv;
+  return typeof x === 'function' ? x(...args) : x;
+}
+// Innehåll från servern finns som x och x_en. Engelska används om enheten har engelska.
+const loc = (sv, en) => (LANG === 'en' && en !== undefined && en !== null ? en : sv);
+const tx = (o, key) => loc(o[key], o[`${key}_en`]);
+// Huvudtexten och den andra versionen, om de skiljer sig. solo: bara svenska när enheten har svenska (TV:n).
+function both(sv, en, solo) {
+  if (en === undefined || en === null) en = sv;
+  if (LANG === 'en') return [en, en === sv ? null : sv];
+  return [sv, solo || en === sv ? null : en];
+}
+// Ett element med huvudtexten stort och den andra versionen mindre under.
+function twin(tag, cls, sv, en, solo) {
+  const [main, other] = both(sv, en, solo);
+  return h(tag, { class: cls }, main, other && h('small', { class: 'other' }, other));
+}
+// Språkknappen. Den visar språket man byter till, på det språket.
+function langBtn(after) {
+  return h('button', { type: 'button', class: 'lang', lang: LANG === 'en' ? 'sv' : 'en', 'aria-label': t('langLabel'),
+    onclick: () => { setLang(LANG === 'en' ? 'sv' : 'en'); after(); } }, t('lang'));
+}
 async function post(url, body) {
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     return await r.json();
-  } catch { return { error: 'Ingen kontakt med spelet. Kolla wifi.' }; }
+  } catch { return { error: T.noContact.sv, error_en: T.noContact.en }; }
 }
 function connect(url, onState, onLink) {
   let es, last = 0;

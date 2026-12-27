@@ -2,7 +2,7 @@
 // Kör med: node --test test/
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, PRACTICE } = require('../game.js');
+const { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, PRACTICE, slides } = require('../game.js');
 const BOARDS = require('./fixture-questions.js');
 
 const TV = { tv: true }, HOST = { host: true };
@@ -162,7 +162,7 @@ test('välj omgång i lobbyn, "spelad" och nytt spel går till omgång 2', (t) =
   s.S.host = 'hostsid';
   let v = s.g.view(TV);
   assert.equal(v.pick, 0);
-  assert.deepEqual(v.boards, [{ name: 'Omgång 1', played: false }, { name: 'Omgång 2', played: false }]);
+  assert.deepEqual(v.boards, [{ name: 'Omgång 1', name_en: 'Round 1', played: false }, { name: 'Omgång 2', name_en: 'Omgång 2', played: false }]);
   assert.equal(s.g.view(P(s.ids[0])).boards, undefined);
   assert.equal(s.run(TV, 'pick', { b: 2 }), false);
   assert.equal(s.run(TV, 'pick', { b: '1' }), false);
@@ -473,7 +473,7 @@ test('genomgång, övningsfråga och sedan riktiga spelet', (t) => {
     const tv = s.g.view(TV).intro, hv = s.g.view(HOST).intro, pv = s.g.view(P(a)).intro;
     assert.deepEqual([tv.step, tv.count], [i, 4]);
     assert.deepEqual(hv, tv, 'värden får samma text som TV:n');
-    assert.deepEqual(pv, { step: i, count: 4, title: tv.title }, 'spelare får bara rubriken');
+    assert.deepEqual(pv, { step: i, count: 4, title: tv.title, title_en: tv.title_en }, 'spelare får bara rubriken');
     slides.push(tv);
     assert.ok(s.run(i % 2 ? TV : HOST, 'next'));
   }
@@ -713,4 +713,171 @@ test('Börja om helt och nytt spel rensar genomgång och övning', (t) => {
   s3.S.intro = { step: 1 }; s3.S.practice = true; s3.S.fresh = true; // som om något hängt kvar
   assert.ok(s3.run(TV, 'newgame'));
   assert.deepEqual([s3.S.phase, s3.S.intro, s3.S.practice, s3.S.fresh], ['lobby', null, false, false]);
+});
+
+// Engelska
+
+// Går igenom en vy och kollar att varje x_en har sitt svenska x bredvid sig.
+function enPairs(v, at = 'vy', out = []) {
+  if (v && typeof v === 'object') {
+    for (const [k, x] of Object.entries(v)) {
+      if (k.endsWith('_en')) { assert.ok(Object.hasOwn(v, k.slice(0, -3)), `${at}.${k} saknar ${k.slice(0, -3)}`); out.push(k); }
+      enPairs(x, `${at}.${k}`, out);
+    }
+  }
+  return out;
+}
+
+test('checkBoards godkänner engelska fält och hittar fel i dem', () => {
+  const copy = () => JSON.parse(JSON.stringify(BOARDS));
+  const ok = copy();
+  ok[1].final.accept_en = 'One answer';
+  ok[1].practice = { cat: 'Prov', q: 'Fråga', a: 'Svar', cat_en: 'Test', q_en: 'Question', a_en: 'Answer', accept_en: ['A', 'B'], fact_en: 'Fact' };
+  assert.equal(checkBoards(ok), null, 'accept_en får vara en text eller en lista');
+  const bad = [
+    [(B) => { B[0].name_en = 5; }, /Omgång 1: name_en/],
+    [(B) => { B[0].name_en = ' '; }, /Omgång 1: name_en/],
+    [(B) => { B[0].categories[1].name_en = ['Music']; }, /Omgång 1, Musik: name_en/],
+    [(B) => { B[0].categories[0].clues[2].q_en = ''; }, /Geografi, fråga 3: q_en/],
+    [(B) => { B[0].categories[0].clues[0].a_en = null; }, /Geografi, fråga 1: a_en/],
+    [(B) => { B[0].categories[0].clues[0].accept_en = ['ok', 5]; }, /fråga 1: accept_en ska vara text eller en lista/],
+    [(B) => { B[0].categories[0].clues[0].fact_en = {}; }, /fråga 1: fact_en/],
+    [(B) => { B[0].final.cat_en = 7; }, /slutfrågan: cat_en/],
+    [(B) => { B[1].final.q_en = false; }, /Omgång 2, slutfrågan: q_en/],
+    [(B) => { B[1].practice = { cat: 'P', q: 'F', a: 'S', cat_en: '' }; }, /övningsfrågan: cat_en/],
+    [(B) => { B[1].practice = { cat: 'P', q: 'F', a: 'S', accept_en: [] }; }, null],
+  ];
+  for (const [change, want] of bad) {
+    const B = copy();
+    change(B);
+    if (want) assert.match(checkBoards(B), want); else assert.equal(checkBoards(B), null);
+  }
+});
+
+test('genomgången finns på båda språken, med samma tider', () => {
+  const S = slides(5000, 30000);
+  assert.equal(S.length, 4);
+  for (const x of S) {
+    assert.ok(x.title && x.title_en && x.title !== x.title_en);
+    assert.equal(x.lines.length, x.lines_en.length);
+    assert.ok(x.lines_en.every((l) => typeof l === 'string' && l && !/[åäö]/i.test(l)), 'ingen svenska i den engelska texten');
+  }
+  const en = JSON.stringify(S.map((x) => x.lines_en));
+  assert.match(en, /counts down from 5\./);
+  assert.ok(en.includes(`${OPEN_MS / 1000} seconds`));
+  assert.match(en, /half a second/);
+  assert.match(en, /30 seconds/);
+  assert.match(en, /up to 500/);
+  assert.match(JSON.stringify(S.map((x) => x.lines)), /30 sekunder/);
+});
+
+test('engelska följer med bara till den som får se den svenska texten', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = setup();
+  s.S.host = 'hostsid';
+  const [a, b] = s.ids;
+  // Allt engelskt innehåll i fixturen. Spelare får aldrig se frågor, svar eller fakta.
+  const EN = { q: 'G1 question 1', a: 'G1 answer 1', acc: 'G1 alt en', fact: 'G1 fact', fq: 'Final question one', fa: 'Final answer one', facc: 'Other answer', ffact: 'Fun fact' };
+  const seen = (v) => Object.entries(EN).filter(([, x]) => json(v).includes(x)).map(([k]) => k).sort();
+  const check = (label, want) => {
+    for (const [who, expect] of Object.entries(want)) {
+      const v = who === 'tv' ? s.g.view(TV) : who === 'host' ? s.g.view(HOST) : s.g.view(P(a));
+      enPairs(v, `${label} ${who}`);
+      assert.deepEqual(seen(v), expect.sort(), `${label} ${who}`);
+    }
+  };
+  // Lobbyn: omgångarnas namn till TV och värd, inte till spelare.
+  let v = s.g.view(TV);
+  assert.deepEqual(v.boards.map((x) => x.name_en), ['Round 1', 'Omgång 2'], 'omgång 2 saknar engelska');
+  assert.equal(s.g.view(P(a)).boards, undefined);
+  assert.equal(s.g.view(P(a)).cats_en, undefined, 'spelare får inte kategorierna');
+  assert.equal(s.g.view(P(a)).round_en, 'Round 1');
+  check('lobby', { tv: [], host: [], p: [] });
+  assert.ok(s.run(TV, 'start'));
+  v = s.g.view(TV);
+  assert.deepEqual([v.cats, v.cats_en], [['Geografi', 'Musik'], ['Geography', 'Musik']], 'Musik saknar engelska');
+  assert.ok(s.run(HOST, 'select', { c: 0, r: 0 }));
+  check('clue', { tv: ['q'], host: ['q', 'a', 'acc', 'fact'], p: [] });
+  const hv = s.g.view(HOST).clue, pv = s.g.view(P(a)).clue;
+  assert.deepEqual([hv.cat_en, hv.q_en, hv.a_en, hv.accept, hv.accept_en, hv.fact_en], ['Geography', 'G1 question 1', 'G1 answer 1', ['G1 alt'], ['G1 alt en'], 'G1 fact']);
+  assert.deepEqual(Object.keys(pv).filter((k) => /^(q|a|accept|fact)(_en)?$/.test(k)), [], 'spelaren får varken fråga eller svar på något språk');
+  assert.equal(pv.cat_en, 'Geography');
+  assert.equal(s.g.view(TV).clue.a_en, undefined);
+  s.run(HOST, 'open');
+  t.mock.timers.tick(3000);
+  s.g.act(P(b), { type: 'buzz' });
+  check('buzzed', { tv: ['q'], host: ['q', 'a', 'acc', 'fact'], p: [] });
+  s.run(HOST, 'judge', { ok: true });
+  check('reveal', { tv: ['q', 'a', 'fact'], host: ['q', 'a', 'acc', 'fact'], p: [] });
+  // En fråga utan engelska: de engelska fälten blir de svenska.
+  s.run(HOST, 'next');
+  s.run(HOST, 'select', { c: 1, r: 0 });
+  s.run(HOST, 'reveal');
+  const fb = s.g.view(HOST).clue;
+  assert.deepEqual([fb.cat_en, fb.q_en, fb.a_en, fb.accept_en, fb.fact_en], ['Musik', 'M1 fråga 1', 'M1 svar 1', ['M1 alt'], 'M1 fakta']);
+  assert.deepEqual([s.g.view(TV).clue.a_en, s.g.view(TV).clue.fact_en], ['M1 svar 1', 'M1 fakta']);
+  s.run(HOST, 'next');
+  s.run(HOST, 'select', { c: 1, r: 1 });
+  assert.equal(s.g.view(HOST).clue.fact_en, undefined, 'ingen fakta på något språk');
+  s.run(HOST, 'reveal'); s.run(HOST, 'next');
+  // Slutfrågan
+  s.run(HOST, 'finish');
+  check('bet', { tv: [], host: ['fq', 'fa', 'facc', 'ffact'], p: [] });
+  assert.equal(s.g.view(P(a)).fin.cat_en, 'Christmas');
+  assert.equal(s.g.view(TV).fin.cat_en, 'Christmas');
+  assert.equal(s.g.view(P(a)).fin.q_en, undefined);
+  s.g.act(P(a), { type: 'bet', amount: 0 });
+  s.run(HOST, 'fq', { force: true });
+  check('answer', { tv: ['fq'], host: ['fq', 'fa', 'facc', 'ffact'], p: ['fq'] });
+  assert.equal(s.g.view(P(a)).fin.q_en, 'Final question one');
+  s.run(HOST, 'fstop');
+  check('judge', { tv: ['fq'], host: ['fq', 'fa', 'facc', 'ffact'], p: ['fq'] });
+  s.run(HOST, 'freveal');
+  for (let i = 0; i < 3; i++) s.run(TV, 'fnext');
+  check('reveal steg', { tv: ['fq'], host: ['fq', 'fa', 'facc', 'ffact'], p: ['fq'] });
+  s.run(TV, 'fnext');
+  check('rätt svar', { tv: ['fq', 'fa', 'ffact'], host: ['fq', 'fa', 'facc', 'ffact'], p: ['fq'] });
+  assert.equal(s.g.view(P(a)).fin.a_en, undefined, 'spelare får aldrig facit');
+});
+
+test('engelska som saknas blir svenska, även i slutfrågan och övningen', (t) => {
+  const s = setup();
+  s.S.host = 'hostsid';
+  s.run(TV, 'pick', { b: 1 });
+  assert.ok(s.run(TV, 'start', { intro: true }));
+  const iv = s.g.view(HOST).intro;
+  assert.equal(iv.title_en, 'How it works');
+  assert.equal(iv.lines_en.length, iv.lines.length);
+  assert.equal(s.g.view(TV).round_en, 'Omgång 2');
+  assert.deepEqual(s.g.view(TV).cats_en, ['Historia', 'Film']);
+  for (let i = 0; i < 4; i++) s.run(HOST, 'next');
+  s.run(HOST, 'select', { practice: true });
+  // Den inbyggda övningsfrågan har engelska.
+  const pq = s.g.view(HOST).clue;
+  assert.deepEqual([pq.cat_en, pq.q_en, pq.a_en], [PRACTICE.cat_en, PRACTICE.q_en, 'Mellandagskampen']);
+  assert.equal(PRACTICE.q_en, 'What is the name of the game you are playing right now?');
+  assert.equal(s.g.view(P(s.ids[0])).clue.cat_en, 'Practice');
+  s.run(HOST, 'skippractice');
+  s.run(HOST, 'finish');
+  const f = s.g.view(HOST).fin;
+  assert.deepEqual([f.cat_en, f.q_en, f.a_en, f.accept_en, f.fact_en], ['Mat', 'Slutfråga två', 'Slutsvar två', ['Svar två'], undefined]);
+  // En egen övningsfråga utan engelska.
+  const own = JSON.parse(JSON.stringify(BOARDS));
+  own[0].practice = { cat: 'Prov', q: 'Egen fråga', a: 'Eget svar' };
+  const s2 = setup({ boards: own });
+  s2.S.host = 'hostsid';
+  s2.run(TV, 'start', { intro: true });
+  for (let i = 0; i < 4; i++) s2.run(HOST, 'next');
+  assert.ok(s2.run(HOST, 'select', { practice: true }));
+  const oq = s2.g.view(HOST).clue;
+  assert.deepEqual([oq.cat_en, oq.q_en, oq.a_en, oq.accept_en], ['Prov', 'Egen fråga', 'Eget svar', []]);
+});
+
+test('felen vid anslutning finns på båda språken', () => {
+  const s = setup({ players: [] });
+  for (const r of [s.g.join('   '), s.g.join('x'.repeat(15))]) assert.deepEqual(r, { error: 'Skriv ett namn på 1 till 14 tecken.', error_en: 'Enter a name of 1 to 14 characters.' });
+  s.g.join('Anna');
+  assert.equal(s.g.join('anna').error_en, 'That name is taken. Pick another one.');
+  for (let i = 0; i < 7; i++) s.g.join(`P${i}`);
+  assert.deepEqual(s.g.join('Nio'), { error: 'Spelet är fullt.', error_en: 'The game is full.' });
 });

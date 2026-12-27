@@ -1,9 +1,13 @@
 'use strict';
 // Testfrågor i samma format som questions.js. Två omgångar med två kategorier var.
-const cat = (name, tag) => ({ name, clues: [1, 2, 3, 4, 5].map((n) => ({ q: `${tag} fråga ${n}`, a: `${tag} svar ${n}`, ...(n === 1 ? { accept: [`${tag} alt`], fact: `${tag} fakta` } : {}) })) });
+// Omgång 1 har engelska på Geografi och slutfrågan. Musik och hela omgång 2 saknar engelska, så att reservtexten testas.
+const cat = (name, tag, en) => ({ name, ...(en ? { name_en: en.name } : {}), clues: [1, 2, 3, 4, 5].map((n) => ({
+  q: `${tag} fråga ${n}`, a: `${tag} svar ${n}`, ...(n === 1 ? { accept: [`${tag} alt`], fact: `${tag} fakta` } : {}),
+  ...(en ? { q_en: `${tag} question ${n}`, a_en: `${tag} answer ${n}`, ...(n === 1 ? { accept_en: `${tag} alt en`, fact_en: `${tag} fact` } : {}) } : {}) })) });
 module.exports = [
-  { name: 'Omgång 1', categories: [cat('Geografi', 'G1'), cat('Musik', 'M1')],
-    final: { cat: 'Jul', q: 'Slutfråga ett', a: 'Slutsvar ett', accept: ['Annat svar'], fact: 'Rolig fakta' } },
+  { name: 'Omgång 1', name_en: 'Round 1', categories: [cat('Geografi', 'G1', { name: 'Geography' }), cat('Musik', 'M1')],
+    final: { cat: 'Jul', q: 'Slutfråga ett', a: 'Slutsvar ett', accept: ['Annat svar'], fact: 'Rolig fakta',
+      cat_en: 'Christmas', q_en: 'Final question one', a_en: 'Final answer one', accept_en: ['Other answer'], fact_en: 'Fun fact' } },
   { name: 'Omgång 2', categories: [cat('Historia', 'H2'), cat('Film', 'F2')],
     final: { cat: 'Mat', q: 'Slutfråga två', a: 'Slutsvar två', accept: 'Svar två' } },
 ];

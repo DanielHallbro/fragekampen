@@ -39,6 +39,14 @@ Mobilerna försöker hålla skärmen tänd så länge sidan är öppen. Lågt ba
 
 Musik och ljud spelas från datorn. Klicka en gång på TV-sidan för att slå på ljudet. Musiken stängs av med knappen nere till höger.
 
+## Svenska och engelska
+
+TV:n och varje mobil har en egen språkknapp, "English" eller "Svenska". Den finns redan innan man har gått med, så den som inte pratar svenska kan byta direkt. Valet sparas i webbläsaren, och svenska gäller tills någon byter. Alla väljer själva, så en spelare kan ha engelska medan resten har svenska.
+
+- TV:n på engelska visar frågan, svaret, faktan, kategorierna och omgångarnas namn på engelska, med svenskan mindre under. På svenska visar TV:n bara svenska.
+- Värden ser alltid frågan, svaret, `accept` och faktan på båda språken, med sitt eget språk störst.
+- Spelarnas namn och svaren de skriver översätts aldrig. Värden rättar slutfrågan för hand som vanligt.
+
 ## Om något strular
 
 - Mobilerna når inte spelet: kolla att alla är på samma wifi och inte ett gästnät, som ofta blockerar kontakt mellan enheter. Annars funkar en mobils internetdelning.
@@ -69,6 +77,10 @@ Frågorna ligger i `questions.js`. Den innehåller alla svar, så visa den inte 
 Varje omgång kan också ha en egen övningsfråga, `practice: { cat: 'Övning', q: 'Frågan', a: 'Svaret' }`, med `accept` och `fact` på samma sätt. Utan den används en inbyggd fråga om spelets namn.
 
 `accept` och `fact` får utelämnas. `accept` kan vara en text eller en lista och syns bara för värden. `fact` visas på TV:n och hos värden när svaret visas. Om du ändrar filen behålls spelarna, men spelet börjar om från starten.
+
+Engelska fält är valfria och ligger bredvid de svenska: `name_en` på omgångar och kategorier, `q_en`, `a_en`, `accept_en` och `fact_en` på frågor, och dessutom `cat_en` på `final` och `practice`. `accept_en` kan vara en text eller en lista, precis som `accept`. Saknas ett engelskt fält visas det svenska.
+
+    { q: 'Vilken flod rinner genom Kairo?', a: 'Nilen', q_en: 'Which river flows through Cairo?', a_en: 'The Nile', accept_en: 'Nile' }
 
 Testerna för spelreglerna körs med `node --test test/*.test.js`.
 

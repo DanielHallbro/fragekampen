@@ -155,3 +155,11 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .slide { list-style: none; padding: 0; display: grid; gap: 12px; } .slide li { font-size: 24px; font-weight: 700; line-height: 1.25; }
 .play.intro .note { font-size: 28px; font-weight: 800; color: var(--paper); }
 .fin ul.rules { list-style: none; padding: 0; display: grid; gap: 1.2vh; max-width: 60em; } .fin ul.rules li { font-size: 3.4vh; }
+/* Språk: knappen och den andra versionen av en text, mindre under huvudtexten */
+.other { display: block; font-size: .55em; font-weight: 500; line-height: 1.2; opacity: .75; margin-top: .3em; letter-spacing: 0; }
+.lobby .lang { position: absolute; right: 0; top: 0; border: 2px solid var(--paper); border-radius: .6vh; padding: 1vh 1.4vw; font-size: 2.2vh; font-weight: 700; color: var(--paper); }
+.ctl .lang { color: var(--paper); border-color: var(--paper); font-weight: 700; }
+.phone .lang { align-self: flex-end; font-size: 17px; font-weight: 700; padding: 8px 16px; min-height: 40px; border: 2px solid var(--paper); border-radius: 999px; color: var(--paper); }
+.secret .other { font-size: 18px; font-weight: 700; opacity: .7; }
+.hosting .q .other, .play .q .other { font-size: 20px; }
+.pick button small.other { font-weight: 600; }
