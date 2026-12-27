@@ -5,6 +5,8 @@ let st = null, earlyUntil = 0, live = null;
 const act = (type, extra) => post('/api/action', { type, seq: st.seq, ...extra });
 const big = (label, cls, fn, off) => h('button', { class: `big ${cls || ''}`, onclick: fn, disabled: off }, label);
 const byId = (id) => st.players.find((p) => p.id === id);
+const TRIAL = 'Övningsfråga – poängen räknas inte';
+const trial = () => st.practice && h('p', { class: 'trial' }, TRIAL);
 const nameOf = (id) => (byId(id) || { name: 'Någon' }).name;
 const secret = (a, accept, fact) => h('div', { class: 'secret' }, h('small', null, 'Svar, visa ingen'), a,
   accept && accept.length > 0 && h('small', { class: 'also' }, `Godta även: ${accept.join(', ')}`), fact && h('small', { class: 'also' }, fact));
@@ -41,6 +43,8 @@ function playerView() {
   const hit = k && k.buzz ? byId(k.buzz) : null;
   let label = 'Vänta', cls = '', note = '';
   if (p === 'lobby') { label = 'Du är med'; note = 'Spelet startar snart.'; }
+  if (p === 'intro') { label = 'Titta på TV:n'; note = st.intro.title; }
+  if (p === 'practice') { label = 'Övning'; note = 'Snart kommer en övningsfråga. Titta på TV:n.'; }
   if (p === 'board') { if (me.turn) label = 'Du väljer'; note = me.turn ? 'Säg kategori och poäng till värden.' : `${chooser ? chooser.name : 'Någon'} väljer fråga.`; }
   if (p === 'clue') { if (Date.now() < earlyUntil) label = 'För tidigt!'; cls = 'ready'; note = 'Lyssna på frågan. Tryck när knappen lyser.'; }
   if (p === 'countdown' && !k.locked.includes(me.id)) { label = Date.now() < earlyUntil ? 'För tidigt!' : countdown(st); cls = 'ready'; note = 'Gör dig redo. Tryck när knappen lyser.'; }
@@ -59,8 +63,8 @@ function playerView() {
     label = r ? `Plats ${r.place}` : 'Slut'; note = 'Tack för i dag! Resultatet syns på TV:n.';
   }
   // pointerdown är snabbare än click. Click behövs bara för tangentbord.
-  return h('div', { class: `play c${me.color}` },
-    h('header', null, h('span', null, me.name), h('b', null, score(me.score))),
+  return h('div', { class: `play c${me.color}${p === 'intro' ? ' intro' : ''}` },
+    h('header', null, h('span', null, me.name), h('b', null, score(me.score))), trial(),
     h('button', { class: `buzz ${cls}`, 'aria-disabled': cls !== 'live', onpointerdown: (e) => { e.preventDefault(); buzz(); },
       onclick: (e) => { if (e.detail === 0) buzz(); } }, label),
     h('p', { class: 'note', role: 'status' }, note));
@@ -132,10 +136,21 @@ function hostView() {
       h('p', { class: 'note' }, 'Vilken omgång spelar ni?'),
       h('div', { class: 'pick' }, st.boards.map((b, i) => h('button', { class: i === st.pick ? 'on' : '', 'aria-pressed': String(i === st.pick),
         onclick: () => act('pick', { b: i }) }, b.name, b.played && h('small', null, 'spelad')))),
-      h('div', { class: 'foot' }, n >= 2 ? big(`Starta ${st.boards[st.pick].name}`, 'go', () => act('start')) : h('p', { class: 'note' }, 'Minst två spelare behövs.')));
+      h('div', { class: 'foot' }, n >= 2 ? [big(`Starta ${st.boards[st.pick].name} med genomgång`, 'go', () => act('start', { intro: true })),
+        h('button', { class: 'wide', onclick: () => act('start') }, 'Starta utan genomgång')] : h('p', { class: 'note' }, 'Minst två spelare behövs.')));
+  } else if (p === 'intro') {
+    const I = st.intro, last = I.step === I.count - 1;
+    kids.push(h('p', { class: 'meta' }, `Genomgång ${I.step + 1} av ${I.count}. Läs gärna högt:`), h('h1', null, I.title),
+      h('ul', { class: 'slide' }, I.lines.map((x) => h('li', null, x))),
+      h('div', { class: 'foot' }, big(last ? 'Till övningsfrågan' : 'Nästa', 'go', () => act('next')),
+        h('button', { class: 'wide', onclick: () => act('skipintro') }, 'Hoppa över genomgången')));
+  } else if (p === 'practice') {
+    kids.push(trial(), h('p', { class: 'note' }, 'Nu provar ni en gång. Tryck på Övning, läs frågan högt och öppna knapparna som vanligt.'),
+      h('div', { class: 'foot' }, big('Övning', 'go', () => act('select', { practice: true })),
+        h('button', { class: 'wide', onclick: () => act('skippractice') }, 'Hoppa över övningen')));
   } else if (p === 'board') {
     const chooser = st.players.find((x) => x.turn);
-    kids.push(h('p', { class: `who c${chooser ? chooser.color : 0}` }, `${chooser ? chooser.name : 'Någon'} väljer`),
+    kids.push(st.fresh && h('p', { class: 'trial' }, 'Nu kör vi på riktigt!'), h('p', { class: `who c${chooser ? chooser.color : 0}` }, `${chooser ? chooser.name : 'Någon'} väljer`),
       h('div', { class: 'mini' }, st.cats.map((name, c) => h('div', { class: 'row' }, h('span', null, name),
         [0, 1, 2, 3, 4].map((r) => h('button', { disabled: st.used.includes(`${c},${r}`), class: byId(st.won[`${c},${r}`]) ? `won c${byId(st.won[`${c},${r}`]).color}` : null, 'aria-label': `${name} ${(r + 1) * 100}`, onclick: () => act('select', { c, r }) }, (r + 1) * 100))))),
       h('details', null, h('summary', null, 'Rätta poäng'),
@@ -177,7 +192,7 @@ function hostView() {
     kids.push(h('div', { class: 'foot' }, big(label, 'go', () => act('fnext'))));
   } else if (k) {
     const hit = byId(k.buzz);
-    kids.push(h('p', { class: 'meta' }, `${k.cat}, ${k.value} poäng${k.double ? ' (dubbla!)' : ''}`), h('p', { class: 'q' }, k.q),
+    kids.push(trial(), h('p', { class: 'meta' }, `${k.cat}, ${k.value} poäng${k.double ? ' (dubbla!)' : ''}`), h('p', { class: 'q' }, k.q),
       secret(k.a, k.accept, p === 'reveal' && k.fact));
     const foot = [];
     if (p === 'clue') foot.push(h('p', { class: 'note' }, 'Läs frågan högt. Öppna sedan knapparna.'), big('Öppna knapparna', 'go', () => act('open')));
@@ -186,7 +201,8 @@ function hostView() {
     if (p === 'buzzed') foot.push(h('p', { class: `who c${hit.color}` }, `${hit.name} svarar${hit.online ? '' : ' (mobilen är frånkopplad)'}`),
       h('div', { class: 'two' }, big('Fel', 'bad', () => act('judge', { ok: false })), big('Rätt', 'good', () => act('judge', { ok: true }))));
     if (['clue', 'countdown', 'open'].includes(p)) foot.push(h('button', { class: 'wide', onclick: () => act('reveal') }, 'Hoppa över och visa svaret'));
-    if (p === 'reveal') foot.push(big('Nästa fråga', '', () => act('next')));
+    if (p === 'reveal' && k.practice) foot.push(h('p', { class: 'note' }, 'Övningen är klar. Poängen nollas nu.'), big('Nästa: nu kör vi på riktigt', 'go', () => act('next')));
+    else if (p === 'reveal') foot.push(big('Nästa fråga', '', () => act('next')));
     kids.push(h('div', { class: 'foot' }, foot));
   } else kids.push(h('p', { class: 'note' }, 'Slut! Resultatet syns på TV:n.'),
     h('div', { class: 'foot' }, big('Nytt spel med samma spelare', 'go', () => act('newgame'))));
@@ -194,7 +210,7 @@ function hostView() {
   kids.push(h('details', { class: 'wipe' }, h('summary', null, 'Börja om helt'),
     h('p', { class: 'note' }, 'Tar bort alla spelare och poäng och glömmer vilka omgångar som är spelade. Du är kvar som värd. Spelarna skannar QR-koden igen.'),
     h('button', { class: 'wide bad', onclick: () => act('wipe') }, 'Ja, börja om helt')));
-  const sub = p === 'lobby' ? 'Väntar på spelare' : p.startsWith('final') ? `${st.round}, slutfrågan` : p === 'end' ? st.round : `${st.round}, ${st.left} frågor kvar`;
+  const sub = p === 'lobby' ? 'Väntar på spelare' : p === 'intro' ? `${st.round}, genomgång` : st.practice ? `${st.round}, övning` : p.startsWith('final') ? `${st.round}, slutfrågan` : p === 'end' ? st.round : `${st.round}, ${st.left} frågor kvar`;
   return h('div', { class: 'hosting' }, h('header', null, h('span', null, 'Du är värd', h('small', null, sub))), kids);
 }
 function render() {

@@ -24,7 +24,8 @@ function wakeSound() {
 }
 for (const type of ['pointerdown', 'click', 'keydown']) document.addEventListener(type, wakeSound);
 // Vilken låt som hör till vilket läge. Allt annat får "hiss".
-const MUSIC = { clue: 'fraga', countdown: 'fraga', open: 'fraga',
+// Genomgången och övningstavlan har tavlans musik, övningsfrågan har frågemusiken.
+const MUSIC = { intro: 'hiss', practice: 'hiss', clue: 'fraga', countdown: 'fraga', open: 'fraga',
   'final-bet': 'vanta', 'final-answer': 'final', 'final-judge': 'vanta', 'final-reveal': 'vanta' };
 function updateMusic() {
   if (!setMusic || !st) return;
@@ -114,16 +115,37 @@ function lobby() {
     joinCards(true),
     h('div', { class: 'pick' }, st.boards.map((b, i) => h('button', { class: i === st.pick ? 'on' : '', 'aria-pressed': String(i === st.pick),
       onclick: () => act('pick', { b: i }) }, b.name, b.played && h('small', null, 'spelad')))),
-    h('button', { class: 'go', disabled: !ready, onclick: () => act('start') }, ready ? `Starta ${chosen.name}` : st.hasHost ? 'Minst två spelare behövs' : 'Värden behöver gå med först'), musicBtn());
+    h('div', { class: 'starts' },
+      h('button', { class: 'go', disabled: !ready, onclick: () => act('start', { intro: true }) }, ready ? `Starta ${chosen.name} med genomgång` : st.hasHost ? 'Minst två spelare behövs' : 'Värden behöver gå med först'),
+      ready && h('button', { class: 'alt', onclick: () => act('start') }, 'Starta utan genomgång')), musicBtn());
+}
+// Genomgången: en bild i taget, stor text.
+function intro() {
+  const I = st.intro;
+  return h('div', { class: 'intro' }, h('p', { class: 'meta' }, `Så spelar vi, ${I.step + 1} av ${I.count}`), h('h1', null, I.title),
+    h('ul', null, I.lines.map((x) => h('li', null, x))));
+}
+const TRIAL = 'Övningsfråga – poängen räknas inte';
+// Övningstavlan: riktiga kategorier, tomma rutor och en enda ruta med Övning i mitten.
+const trialAt = () => [Math.floor((st.cats.length - 1) / 2), 2];
+function practice() {
+  const [pc, pr] = trialAt();
+  return h('div', { class: 'boardwrap' }, h('p', { class: 'banner' }, `${TRIAL}. Välj rutan Övning.`),
+    h('div', { class: 'board' }, st.cats.map((name, c) => h('div', { class: 'col' }, h('h2', null, name),
+      [0, 1, 2, 3, 4].map((r) => (c === pc && r === pr
+        ? h('button', { class: 'door trial', 'aria-label': 'Övningsfråga', onclick: () => act('select', { practice: true }) }, h('span', null, 'Övning'))
+        : h('button', { class: 'door used', disabled: true, 'aria-hidden': 'true' })))))));
 }
 function board() {
-  return h('div', { class: 'board' }, st.cats.map((name, c) => h('div', { class: 'col' }, h('h2', null, name),
+  const grid = h('div', { class: 'board' }, st.cats.map((name, c) => h('div', { class: 'col' }, h('h2', null, name),
     [0, 1, 2, 3, 4].map((r) => {
       const used = st.used.includes(`${c},${r}`), w = used && byId(st.won[`${c},${r}`]);
       // Besvarade rutor får vinnarens färg och namn.
       return h('button', { class: 'door' + (used ? ' used' : '') + (w ? ` won c${w.color}` : ''), disabled: used, 'aria-label': `${name} ${(r + 1) * 100}${w ? `, ${w.name}` : ''}`,
         onclick: () => act('select', { c, r }) }, w ? h('em', null, w.name) : used ? '' : h('span', null, (r + 1) * 100));
     }))));
+  // Efter genomgången syns en rad tills första rutan väljs.
+  return st.fresh ? h('div', { class: 'boardwrap' }, h('p', { class: 'banner' }, 'Nu kör vi på riktigt!'), grid) : grid;
 }
 function clue() {
   const k = st.clue, p = st.phase;
@@ -135,7 +157,9 @@ function clue() {
   if (p === 'open') status = 'Tryck nu!';
   if (p === 'buzzed') status = `${hit.name} svarar`;
   if (p === 'reveal') status = k.result === 'correct' ? `Rätt! ${k.value} poäng till ${hit.name}` : k.result === 'timeout' ? 'Tiden är ute' : 'Ingen poäng den här gången';
+  if (p === 'reveal' && k.practice) status += '. Poängen nollas sedan.';
   return h('div', { class: `clue ${p}${teamCls}` },
+    k.practice && h('p', { class: 'trial' }, TRIAL),
     h('p', { class: 'meta' }, `${k.cat}, ${k.value} poäng`, k.double && h('b', null, 'Dubbla poäng')),
     h('p', { class: 'q' }, k.q),
     p === 'reveal' && h('p', { class: 'a' }, k.a),
@@ -214,11 +238,13 @@ function controls() {
     out.push(b(showQr ? 'Dölj QR' : 'Visa QR', () => { showQr = !showQr; render(); }), st.hasHost && swapHost());
     out.push(confirmBtn('end', 'Avsluta', 'Säker? Till slutfrågan', () => act('finish')));
   }
+  if (p === 'intro') out.push(b('Hoppa över genomgången', () => act('skipintro')), b(st.intro.step < st.intro.count - 1 ? 'Nästa' : 'Till övningsfrågan', () => act('next')));
+  if (p === 'practice') out.push(b('Hoppa över övningen', () => act('skippractice')));
   if (p === 'clue') out.push(b('Öppna knapparna', () => act('open')));
   // Värdens mobil är borta: då kan datorn döma.
   if (p === 'buzzed' && !st.hostOnline) out.push(b('Fel', () => act('judge', { ok: false })), b('Rätt', () => act('judge', { ok: true })));
   if (['clue', 'countdown', 'open', 'buzzed'].includes(p)) out.push(b('Visa svaret', () => act('reveal')));
-  if (p === 'reveal') out.push(b('Nästa', () => act('next')));
+  if (p === 'reveal') out.push(b(st.clue.practice ? 'Nästa: nu kör vi på riktigt' : 'Nästa', () => act('next')));
   if (p.startsWith('final') && st.hasHost && !st.hostOnline) out.push(swapHost());
   if (p === 'final-bet') out.push(st.fin.ready ? b('Visa frågan', () => act('fq')) : confirmBtn('fq', 'Visa frågan ändå', 'Säker? Saknade insatser blir 0', () => act('fq', { force: true })));
   if (p === 'final-answer') out.push(confirmBtn('stop', 'Stoppa tiden', 'Säker? Inga fler svar', () => act('fstop')));
@@ -228,7 +254,7 @@ function controls() {
   out.push(b('Helskärm', () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})));
   return h('div', { class: 'ctl' }, out);
 }
-const VIEWS = { lobby, end, 'final-bet': finalBet, 'final-answer': finalAnswer, 'final-judge': finalJudge, 'final-reveal': finalReveal,
+const VIEWS = { lobby, end, intro, practice, 'final-bet': finalBet, 'final-answer': finalAnswer, 'final-judge': finalJudge, 'final-reveal': finalReveal,
   board: () => (showQr ? joinCards(false) : board()) };
 function render() {
   if (!st || st.role !== 'tv') return;

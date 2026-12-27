@@ -7,9 +7,38 @@ const MAX_PLAYERS = 8;
 const MAX_CATS = 8;
 const BET_FLOOR = 500;      // alla får satsa minst upp till så här mycket
 const FINAL = ['final-bet', 'final-answer', 'final-judge', 'final-reveal'];
+const ASKING = ['clue', 'countdown', 'open', 'buzzed', 'reveal'];
+// Övningsfrågan som används när omgången inte har någon egen.
+const PRACTICE = { cat: 'Övning', q: 'Vad heter spelet som ni spelar just nu?', a: 'Mellandagskampen', fact: 'Bra! Nu vet ni hur det går till.' };
 const has = Object.hasOwn;
 // accept får vara en text eller en lista med texter.
 const alts = (x) => (x === undefined ? [] : [].concat(x));
+// 500 blir "en halv sekund", 3000 blir "3 sekunder".
+const secs = (ms) => (ms === 500 ? 'en halv sekund' : ms === 1000 ? '1 sekund' : `${String(ms / 1000).replace('.', ',')} sekunder`);
+
+// Genomgången före spelet. Tiderna kommer från de riktiga inställningarna.
+function slides(countdownMs, finalMs) {
+  return [
+    { title: 'Så går det till', lines: [
+      'En av er väljer en ruta på tavlan.',
+      'Värden läser frågan högt.',
+      'Sedan tävlar alla om att få svara först.'] },
+    { title: 'Vänta tills knappen lyser', lines: [
+      `När frågan är läst räknar TV:n ner från ${Math.round(countdownMs / 1000)}.`,
+      `Sedan lyser knappen på mobilen. Tryck så fort du kan! Du har ${secs(OPEN_MS)} på dig.`,
+      `Trycker du för tidigt blir du låst ${secs(EARLY_LOCK_MS)}.`] },
+    { title: 'Rätt eller fel', lines: [
+      'Den som trycker först säger sitt svar högt.',
+      'Rätt svar ger poäng, och då väljer du nästa ruta.',
+      'Fel svar kostar lika mycket. Då får de andra chansen.',
+      'Två hemliga rutor ger dubbla poäng.'] },
+    { title: 'Slutfrågan', lines: [
+      'Sist kommer en slutfråga.',
+      'Först satsar alla poäng på mobilen.',
+      `Sedan skriver alla sitt svar. Ni har ${secs(finalMs)} på er.`,
+      'Rätt svar ger det du satsat. Fel svar tar det.'] },
+  ];
+}
 
 // Tvättar text från mobilerna: inga styrtecken, ett mellanslag i taget, högst max tecken.
 function clean(raw, max) {
@@ -43,6 +72,13 @@ function checkBoards(B) {
     if (!f || !str(f.cat) || !str(f.q) || !str(f.a)) return `${b.name}: final ska ha cat, q och a som text.`;
     const e = extra(f, `${b.name}, slutfrågan`);
     if (e) return e;
+    // Övningsfrågan får utelämnas. Då används en inbyggd.
+    const o = b.practice;
+    if (o !== undefined) {
+      if (!o || !str(o.cat) || !str(o.q) || !str(o.a)) return `${b.name}: practice ska ha cat, q och a som text.`;
+      const pe = extra(o, `${b.name}, övningsfrågan`);
+      if (pe) return pe;
+    }
   }
   return null;
 }
@@ -56,7 +92,9 @@ function ranking(players) {
 // same = false betyder att frågefilen har ändrats sedan spelet sparades.
 function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = true, countdownMs = 3000, finalMs = FINAL_MS }) {
   const firstFree = (played) => Math.max(0, boards.findIndex((b) => !played.includes(b.name)));
-  let S = { seq: 1, phase: 'lobby', host: null, players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null };
+  // intro = vilken bild i genomgången som visas, practice = övningsfrågan pågår, fresh = första rutan i riktiga spelet.
+  let S = { seq: 1, phase: 'lobby', host: null, players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null,
+    intro: null, practice: false, fresh: false };
   if (saved && same) S = { ...S, ...saved };
   else if (saved) {
     // Behåll spelare och värd, men börja om i lobbyn med de nya frågorna.
@@ -67,14 +105,20 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     S.board = firstFree(S.played);
   }
   if (!Number.isInteger(S.board) || !boards[S.board]) S.board = 0;
+  const SLIDES = slides(countdownMs, finalMs);
   if (S.phase === 'open' || S.phase === 'countdown') S.phase = 'clue';
-  if ((FINAL.includes(S.phase) && !S.fin) || (['clue', 'buzzed', 'reveal'].includes(S.phase) && !S.clue)) S.phase = 'board';
+  if ((FINAL.includes(S.phase) && !S.fin) || (['clue', 'buzzed', 'reveal'].includes(S.phase) && !S.clue)) S.phase = S.practice ? 'practice' : 'board';
+  if (S.phase === 'intro' && !(S.intro && Number.isInteger(S.intro.step) && S.intro.step >= 0 && S.intro.step < SLIDES.length)) S.intro = { step: 0 };
+  if (S.phase === 'practice') S.practice = true;
   let timer = null, deadline = 0;
   const early = new Map();
   const player = (id) => S.players.find((p) => p.id === id);
   const B = () => boards[S.board];
   const total = () => B().categories.length * 5;
   const value = (k) => (k.r + 1) * 100 * (k.double ? 2 : 1);
+  const practiceOf = () => B().practice || PRACTICE;
+  // Frågan som visas just nu, från tavlan eller övningen.
+  const clueOf = (k) => (k.practice ? practiceOf() : B().categories[k.c].clues[k.r]);
   const maxBet = (p) => Math.max(p.score, BET_FLOOR);
   const allBet = () => S.players.every((p) => !isOnline(p.id) || has(S.fin.bets, p.id));
   const allJudged = () => S.players.every((p) => !has(S.fin.answers, p.id) || has(S.fin.judged, p.id));
@@ -97,13 +141,22 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
 
   function reset() {
     S.players.forEach((p) => { p.score = 0; });
-    Object.assign(S, { used: [], won: {}, clue: null, turn: null, doubles: [], fin: null });
+    Object.assign(S, { used: [], won: {}, clue: null, turn: null, doubles: [], fin: null, intro: null, practice: false, fresh: false });
     const pool = [];
     B().categories.forEach((_, c) => { for (let r = 2; r < 5; r++) pool.push(`${c},${r}`); });
     for (let i = 0; i < 2; i++) S.doubles.push(pool.splice(randInt(pool.length), 1)[0]);
   }
+  // Från genomgången eller övningen till riktiga spelet. Övningspoängen nollas.
+  function toReal() {
+    S.players.forEach((p) => { p.score = 0; });
+    Object.assign(S, { clue: null, intro: null, practice: false, fresh: true });
+    S.turn = S.players[randInt(S.players.length)].id;
+    early.clear();
+    setPhase('board');
+  }
   function toFinal() {
     S.clue = null;
+    S.fresh = false;
     S.fin = { bets: {}, answers: {}, judged: {}, before: {}, order: [], step: 0 };
     setPhase('final-bet');
   }
@@ -133,13 +186,22 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       v.cats = b.categories.map((c) => c.name); v.used = S.used; v.won = S.won || {}; v.left = total() - S.used.length;
       if (p === 'lobby') { v.pick = S.board; v.boards = boards.map((x) => ({ name: x.name, played: S.played.includes(x.name) })); }
     }
+    if (S.practice) v.practice = true;
+    if (p === 'board' && S.fresh) v.fresh = true;
+    // Spelarna får bara rubriken. TV:n och värden får hela texten.
+    if (p === 'intro') {
+      const x = SLIDES[S.intro.step];
+      v.intro = { step: S.intro.step, count: SLIDES.length, title: x.title };
+      if (role !== 'player') v.intro.lines = x.lines;
+    }
     if (p === 'countdown' || p === 'open' || p === 'final-answer') {
       v.timer = { left: Math.max(0, deadline - Date.now()), total: p === 'open' ? OPEN_MS : p === 'countdown' ? countdownMs : finalMs };
     }
     const k = S.clue;
     if (k && !['board', 'lobby', 'end'].includes(p) && !FINAL.includes(p)) {
-      v.clue = { cat: b.categories[k.c].name, value: value(k), double: k.double, locked: k.locked, buzz: k.buzz, result: k.result };
-      const { q, a, accept, fact } = b.categories[k.c].clues[k.r];
+      const { q, a, accept, fact, cat } = clueOf(k);
+      v.clue = { cat: k.practice ? cat : b.categories[k.c].name, value: value(k), double: k.double, locked: k.locked, buzz: k.buzz, result: k.result };
+      if (k.practice) v.clue.practice = true;
       if (role !== 'player') v.clue.q = q;
       if (role === 'host') Object.assign(v.clue, { a, accept: alts(accept), fact });
       if (role === 'tv' && p === 'reveal') Object.assign(v.clue, { a, fact });
@@ -226,17 +288,38 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         return true;
       case 'start':
         if (S.phase !== 'lobby' || !S.host || S.players.length < 2) return false;
+        if (m.intro !== undefined && typeof m.intro !== 'boolean') return false;
         reset();
         if (!S.played.includes(B().name)) S.played.push(B().name);
+        // Med genomgång väljs den som börjar först när riktiga spelet startar.
+        if (m.intro) { S.intro = { step: 0 }; setPhase('intro'); return true; }
         S.turn = S.players[randInt(S.players.length)].id;
         setPhase('board');
         return true;
+      case 'skipintro':
+        // Hoppar över både genomgången och övningsfrågan.
+        if (S.phase !== 'intro') return false;
+        toReal();
+        return true;
+      case 'skippractice':
+        if (!S.practice || !['practice', ...ASKING].includes(S.phase)) return false;
+        toReal();
+        return true;
       case 'select': {
+        // Övningstavlan har bara en ruta, och den lämnar inga spår på den riktiga tavlan.
+        if (S.phase === 'practice') {
+          if (m.practice !== true) return false;
+          early.clear();
+          S.clue = { practice: true, c: null, r: 0, double: false, buzz: null, result: null, locked: [] };
+          setPhase('clue');
+          return true;
+        }
         if (S.phase !== 'board' || !Number.isInteger(m.c) || !Number.isInteger(m.r)) return false;
         if (m.c < 0 || m.c >= B().categories.length || m.r < 0 || m.r > 4) return false;
         const key = `${m.c},${m.r}`;
         if (S.used.includes(key)) return false;
         S.used.push(key);
+        S.fresh = false;
         early.clear();
         S.clue = { c: m.c, r: m.r, double: S.doubles.includes(key), buzz: null, result: null, locked: [] };
         setPhase('clue');
@@ -251,7 +334,12 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         if (S.phase !== 'buzzed' || typeof m.ok !== 'boolean') return false;
         const p = player(k.buzz);
         p.score += m.ok ? value(k) : -value(k);
-        if (m.ok) { S.won[`${k.c},${k.r}`] = p.id; S.turn = p.id; k.result = 'correct'; setPhase('reveal'); return true; }
+        if (m.ok) {
+          if (!k.practice) { S.won[`${k.c},${k.r}`] = p.id; S.turn = p.id; }
+          k.result = 'correct';
+          setPhase('reveal');
+          return true;
+        }
         k.locked.push(p.id);
         k.buzz = null;
         if (S.players.every((x) => k.locked.includes(x.id))) { k.result = 'nobody'; setPhase('reveal'); } else setPhase('countdown');
@@ -264,7 +352,15 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         setPhase('reveal');
         return true;
       case 'next':
+        if (S.phase === 'intro') {
+          if (S.intro.step < SLIDES.length - 1) { S.intro.step++; S.seq++; return true; }
+          S.intro = null;
+          S.practice = true;
+          setPhase('practice');
+          return true;
+        }
         if (S.phase !== 'reveal') return false;
+        if (k.practice) { toReal(); return true; }
         if (S.used.length >= total()) toFinal();
         else { S.clue = null; setPhase('board'); }
         return true;
@@ -316,7 +412,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         return true;
       case 'wipe':
         // Börja om helt: inga spelare, inga poäng, inga spelade omgångar. Värden blir kvar.
-        Object.assign(S, { players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null });
+        Object.assign(S, { players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null, intro: null, practice: false, fresh: false });
         early.clear();
         setPhase('lobby');
         return true;
@@ -325,7 +421,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         S.players = S.players.filter((p) => p.id !== m.id);
         return true;
       case 'newhost':
-        if (!who.tv || !S.host || ['clue', 'countdown', 'open', 'buzzed', 'reveal'].includes(S.phase)) return false;
+        if (!who.tv || !S.host || ['intro', 'practice', ...ASKING].includes(S.phase)) return false;
         S.host = null;
         return true;
       default: return false;
@@ -333,4 +429,4 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   }
   return { state: () => S, view, join, act };
 }
-if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS };
+if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, PRACTICE };

@@ -138,3 +138,19 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .door.won { display: grid; place-items: center; background: var(--c); box-shadow: none; }
 .door.won em { font-style: normal; font-weight: 800; font-size: 2.6vh; color: var(--ink); padding: 0 .6vh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .row button.won:disabled { background: var(--c); opacity: .85; }
+/* Genomgång och övningsfråga */
+.starts { display: grid; justify-items: center; gap: 1.2vh; }
+.lobby .alt { font-size: 2.4vh; font-weight: 700; color: var(--mist); border: 2px solid var(--line); border-radius: 1vh; padding: 1vh 3vh; }
+.intro { display: flex; flex-direction: column; justify-content: center; gap: 4vh; padding: 0 8vw; }
+.intro .meta { font-size: 3.2vh; color: var(--mist); font-weight: 700; }
+.intro h1 { font-size: 10vh; letter-spacing: -.02em; color: #f5b731; }
+.intro ul { list-style: none; padding: 0; display: grid; gap: 2.6vh; }
+.intro li { font-size: min(5.6vh, 3.6vw); font-weight: 700; line-height: 1.15; text-wrap: balance; padding-left: 1.2em; position: relative; }
+.intro li::before { content: ''; position: absolute; left: 0; top: .4em; width: .5em; height: .5em; border-radius: 50%; background: #f5b731; }
+.boardwrap { display: flex; flex-direction: column; gap: 2vh; } .boardwrap .board { flex: 1; min-height: 0; }
+.banner { text-align: center; font-size: 4.4vh; font-weight: 800; color: #f5b731; }
+.door.trial span { background: #f5b731; font-size: 4.6vh; border-left-color: #c48d12; }
+.trial { background: #f5b731; color: var(--ink); font-weight: 800; border-radius: 10px; padding: 10px 14px; text-align: center; }
+.clue .trial { font-size: 3.4vh; border-radius: 1vh; padding: 1vh 3vh; }
+.slide { list-style: none; padding: 0; display: grid; gap: 12px; } .slide li { font-size: 24px; font-weight: 700; line-height: 1.25; }
+.play.intro .note { font-size: 28px; font-weight: 800; color: var(--paper); }

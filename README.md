@@ -17,8 +17,9 @@ Kräver Node 20 eller senare. Inget behöver installeras.
 2. Värden skannar den gula värdkoden. Den fungerar bara en gång och försvinner sedan.
 3. Spelarna skannar spelarkoden och skriver sitt namn.
 4. Välj omgång på TV:n eller värdens mobil. Första omgången som inte är spelad är förvald. Spelade omgångar står som "spelad".
-5. Värden väljer ruta, läser frågan från sin mobil och öppnar sedan knapparna. Då räknar TV:n och mobilerna ner från 3.
-6. Snabbast får svara. Rätt ger poäng, fel ger minus och de andra får chansen.
+5. Tryck "Starta med genomgång". TV:n visar reglerna på fyra bilder, och värden kan läsa dem högt från mobilen. Sedan kommer en övningsfråga där poängen inte räknas. Efter den nollas poängen och spelet börjar på riktigt. Båda delarna går att hoppa över, och "Starta utan genomgång" går direkt till tavlan.
+6. Värden väljer ruta, läser frågan från sin mobil och öppnar sedan knapparna. Då räknar TV:n och mobilerna ner från 3.
+7. Snabbast får svara. Rätt ger poäng, fel ger minus och de andra får chansen.
 
 Två rutor ger dubbla poäng. Den som trycker innan knapparna öppnas blir låst en halv sekund.
 
@@ -64,6 +65,8 @@ Frågorna ligger i `questions.js`. Den innehåller alla svar, så visa den inte 
         final: { cat: 'Kategori', q: 'Slutfrågan', a: 'Svaret', accept: 'Annat svar', fact: 'Kul fakta' } },
       { name: 'Omgång 2', categories: [ /* ... */ ], final: { /* ... */ } },
     ];
+
+Varje omgång kan också ha en egen övningsfråga, `practice: { cat: 'Övning', q: 'Frågan', a: 'Svaret' }`, med `accept` och `fact` på samma sätt. Utan den används en inbyggd fråga om spelets namn.
 
 `accept` och `fact` får utelämnas. `accept` kan vara en text eller en lista och syns bara för värden. `fact` visas på TV:n och hos värden när svaret visas. Om du ändrar filen behålls spelarna, men spelet börjar om från starten.
 

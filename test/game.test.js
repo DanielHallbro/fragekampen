@@ -2,7 +2,7 @@
 // Kör med: node --test test/
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS } = require('../game.js');
+const { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, PRACTICE } = require('../game.js');
 const BOARDS = require('./fixture-questions.js');
 
 const TV = { tv: true }, HOST = { host: true };
@@ -436,4 +436,281 @@ test('besvarade rutor minns vem som tog poängen', () => {
   assert.deepEqual(Object.keys(s.g.view(HOST).won), ['0,1'], 'överhoppad fråga har ingen vinnare');
   assert.ok(s.run(HOST, 'wipe'));
   assert.deepEqual(s.S.won, {});
+});
+
+// Genomgång och övningsfråga
+function startIntro(t) {
+  const s = setup();
+  s.S.host = 'hostsid';
+  assert.ok(s.run(HOST, 'start', { intro: true }));
+  return s;
+}
+// Den riktiga tavlan ska se ut som efter en vanlig start.
+function assertFreshBoard(s) {
+  assert.equal(s.S.phase, 'board');
+  assert.ok(s.S.players.every((p) => p.score === 0), 'övningspoängen är nollade');
+  assert.deepEqual(s.S.used, []);
+  assert.deepEqual(s.S.won, {});
+  assert.deepEqual(s.S.doubles, ['0,2', '0,3']);
+  assert.equal(s.S.clue, null);
+  assert.equal(s.S.practice, false);
+  assert.equal(s.S.intro, null);
+  assert.ok(s.ids.includes(s.S.turn), 'någon väljer först');
+  assert.equal(s.g.view(TV).fresh, true);
+  assert.equal(s.g.view(HOST).practice, undefined);
+}
+
+test('genomgång, övningsfråga och sedan riktiga spelet', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = startIntro(t);
+  const [a, b] = s.ids;
+  assert.equal(s.S.phase, 'intro');
+  assert.deepEqual(s.S.played, ['Omgång 1']);
+  assert.equal(s.S.turn, null, 'ingen väljer under genomgången');
+  // Tiderna i texten kommer från inställningarna.
+  const slides = [];
+  for (let i = 0; i < 4; i++) {
+    const tv = s.g.view(TV).intro, hv = s.g.view(HOST).intro, pv = s.g.view(P(a)).intro;
+    assert.deepEqual([tv.step, tv.count], [i, 4]);
+    assert.deepEqual(hv, tv, 'värden får samma text som TV:n');
+    assert.deepEqual(pv, { step: i, count: 4, title: tv.title }, 'spelare får bara rubriken');
+    slides.push(tv);
+    assert.ok(s.run(i % 2 ? TV : HOST, 'next'));
+  }
+  const all = json(slides);
+  assert.match(all, /ner från 3\./);
+  assert.ok(all.includes(`${OPEN_MS / 1000} sekunder`));
+  assert.match(all, /en halv sekund/);
+  assert.match(all, /dubbla poäng/);
+  assert.ok(all.includes(`${FINAL_MS / 1000} sekunder`));
+  // Övningstavlan: inga riktiga rutor går att välja.
+  assert.equal(s.S.phase, 'practice');
+  assert.equal(s.g.view(P(a)).practice, true);
+  assert.equal(s.run(HOST, 'select', { c: 0, r: 0 }), false, 'riktig ruta under övningen');
+  assert.equal(s.run(HOST, 'adjust', { id: a, delta: 100 }), false);
+  assert.equal(s.run(HOST, 'finish'), false);
+  assert.ok(s.run(HOST, 'select', { practice: true }));
+  assert.equal(s.S.phase, 'clue');
+  const hv = s.g.view(HOST).clue, tv = s.g.view(TV).clue;
+  assert.deepEqual([hv.cat, hv.q, hv.a, hv.value, hv.double, hv.practice], ['Övning', PRACTICE.q, PRACTICE.a, 100, false, true]);
+  assert.equal(tv.q, PRACTICE.q); assert.equal(tv.a, undefined);
+  // Hela flödet: för tidigt tryck, fel svar, ny chans, rätt svar.
+  assert.ok(s.run(HOST, 'open'));
+  t.mock.timers.tick(2900);
+  assert.equal(s.g.act(P(a), { type: 'buzz' }), false);
+  t.mock.timers.tick(100);
+  assert.equal(s.S.phase, 'open');
+  assert.equal(s.g.act(P(a), { type: 'buzz' }), false, 'spärrad en halv sekund');
+  assert.ok(s.g.act(P(b), { type: 'buzz' }));
+  assert.ok(s.run(HOST, 'judge', { ok: false }));
+  assert.equal(s.S.players[1].score, -100, 'poängen syns under övningen');
+  assert.equal(s.S.phase, 'countdown');
+  t.mock.timers.tick(3000);
+  assert.equal(s.g.act(P(b), { type: 'buzz' }), false, 'utslagen');
+  assert.ok(s.g.act(P(a), { type: 'buzz' }));
+  assert.ok(s.run(HOST, 'judge', { ok: true }));
+  assert.equal(s.S.phase, 'reveal');
+  assert.equal(s.S.players[0].score, 100);
+  assert.deepEqual(s.S.won, {}, 'övningen ger ingen ruta');
+  assert.equal(s.S.turn, null);
+  const tr = s.g.view(TV).clue;
+  assert.equal(tr.a, PRACTICE.a); assert.equal(tr.fact, PRACTICE.fact);
+  assert.equal(s.run(HOST, 'skipintro'), false);
+  assert.ok(s.run(TV, 'next'));
+  assertFreshBoard(s);
+  assert.equal(s.run(HOST, 'skippractice'), false, 'övningen är redan slut');
+  assert.ok(s.run(HOST, 'select', { c: 0, r: 2 }));
+  assert.equal(s.g.view(TV).clue.double, true, 'dubbla rutor finns kvar');
+  assert.equal(s.g.view(TV).fresh, undefined, 'raden försvinner när första rutan väljs');
+});
+
+test('egen övningsfråga i questions.js', () => {
+  const own = JSON.parse(JSON.stringify(BOARDS));
+  own[0].practice = { cat: 'Prov', q: 'Egen fråga', a: 'Eget svar', accept: ['Alt'] };
+  assert.equal(checkBoards(own), null);
+  const s = setup({ boards: own });
+  s.S.host = 'hostsid';
+  s.run(HOST, 'start', { intro: true });
+  for (let i = 0; i < 4; i++) s.run(HOST, 'next');
+  s.run(HOST, 'select', { practice: true });
+  const hv = s.g.view(HOST).clue;
+  assert.deepEqual([hv.cat, hv.q, hv.a, hv.accept, hv.fact], ['Prov', 'Egen fråga', 'Eget svar', ['Alt'], undefined]);
+  // Fel i övningsfrågan hittas.
+  const bad = (practice) => { const x = JSON.parse(JSON.stringify(BOARDS)); x[1].practice = practice; return checkBoards(x); };
+  assert.match(bad(null), /Omgång 2: practice ska ha cat, q och a/);
+  assert.match(bad({ cat: 'X', q: 'Fråga' }), /practice/);
+  assert.match(bad({ cat: 'X', q: 'F', a: 'S', accept: [1] }), /övningsfrågan: accept/);
+  assert.match(bad({ cat: 'X', q: 'F', a: 'S', fact: '' }), /övningsfrågan: fact/);
+});
+
+test('hoppa över genomgången går direkt till riktiga spelet', () => {
+  const s = startIntro();
+  s.run(HOST, 'next');
+  assert.equal(s.g.act(P(s.ids[0]), { type: 'skipintro', seq: s.S.seq }), false, 'spelare får inte hoppa över');
+  const seq = s.S.seq;
+  assert.ok(s.run(TV, 'skipintro'));
+  assert.equal(s.g.act(HOST, { type: 'skipintro', seq }), false, 'dubbeltryck');
+  assertFreshBoard(s);
+});
+
+test('hoppa över övningen, även mitt i frågan', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  let s = startIntro(t);
+  for (let i = 0; i < 4; i++) s.run(HOST, 'next');
+  assert.ok(s.run(HOST, 'skippractice'));
+  assertFreshBoard(s);
+  // Mitt i övningsfrågan, efter ett fel svar.
+  s = startIntro(t);
+  for (let i = 0; i < 4; i++) s.run(HOST, 'next');
+  s.run(HOST, 'select', { practice: true });
+  s.run(HOST, 'open');
+  t.mock.timers.tick(3000);
+  s.g.act(P(s.ids[0]), { type: 'buzz' });
+  s.run(HOST, 'judge', { ok: false });
+  assert.equal(s.S.phase, 'countdown');
+  assert.ok(s.run(TV, 'skippractice'));
+  assertFreshBoard(s);
+  // Nedräkningens timer är stoppad.
+  t.mock.timers.tick(10000);
+  assert.equal(s.S.phase, 'board');
+});
+
+test('start utan genomgång fungerar som förut', () => {
+  const s = setup();
+  s.S.host = 'hostsid';
+  assert.ok(s.run(TV, 'start', { intro: false }));
+  assert.equal(s.S.phase, 'board');
+  assert.equal(s.g.view(TV).fresh, undefined, 'ingen "på riktigt"-rad');
+  assert.equal(s.g.view(TV).practice, undefined);
+  assert.equal(s.S.turn, s.ids[0]);
+  const s2 = start();
+  assert.equal(s2.S.phase, 'board');
+  assert.equal(s2.S.intro, null);
+  assert.equal(s2.run(HOST, 'skipintro'), false);
+  assert.equal(s2.run(HOST, 'skippractice'), false);
+  assert.equal(s2.run(HOST, 'select', { practice: true }), false, 'ingen övningsruta på riktiga tavlan');
+});
+
+test('övningssvaret läcker inte till spelarna', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = startIntro(t);
+  const [a, b] = s.ids;
+  for (let i = 0; i < 4; i++) s.run(HOST, 'next');
+  s.run(HOST, 'select', { practice: true });
+  const leaks = (v) => [PRACTICE.q, PRACTICE.a, PRACTICE.fact].filter((x) => json(v).includes(x));
+  for (const step of ['clue', 'countdown', 'open', 'buzzed', 'reveal']) {
+    if (step === 'countdown') s.run(HOST, 'open');
+    if (step === 'open') t.mock.timers.tick(3000);
+    if (step === 'buzzed') s.g.act(P(b), { type: 'buzz' });
+    if (step === 'reveal') s.run(HOST, 'judge', { ok: true });
+    assert.equal(s.S.phase, step);
+    assert.deepEqual(leaks(s.g.view(P(a))), [], `spelare i ${step}`);
+    assert.deepEqual(leaks(s.g.view(TV)), step === 'reveal' ? [PRACTICE.q, PRACTICE.a, PRACTICE.fact] : [PRACTICE.q], `TV i ${step}`);
+    assert.equal(s.g.view(P(a)).clue.practice, true);
+  }
+});
+
+test('omstart mitt i genomgången och mitt i övningen', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = startIntro(t);
+  const [a, b] = s.ids;
+  s.run(HOST, 'next'); s.run(HOST, 'next');
+  const again = (S) => createGame({ boards: BOARDS, saved: JSON.parse(json(S)), randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {} });
+  let g = again(s.S);
+  assert.equal(g.state().phase, 'intro');
+  assert.equal(g.view(TV).intro.step, 2);
+  // Trasigt sparat steg börjar om från första bilden.
+  g = again({ ...s.S, intro: { step: 9 } });
+  assert.equal(g.view(TV).intro.step, 0);
+  g = again(s.S);
+  const run = (who, type, extra) => g.act(who, { type, seq: g.state().seq, ...extra });
+  run(HOST, 'next'); run(HOST, 'next');
+  assert.equal(g.state().phase, 'practice');
+  g = again(g.state());
+  assert.equal(g.state().phase, 'practice');
+  assert.ok(run(HOST, 'select', { practice: true }));
+  run(HOST, 'open');
+  t.mock.timers.tick(3000);
+  assert.ok(g.act(P(b), { type: 'buzz' }));
+  run(HOST, 'judge', { ok: false });
+  // Omstart under nedräkningen efter ett fel svar: frågan ligger kvar, poängen också.
+  g = again(g.state());
+  const S = g.state();
+  assert.equal(S.phase, 'clue');
+  assert.equal(S.practice, true);
+  assert.deepEqual(S.clue.locked, [b]);
+  assert.equal(S.players[1].score, -100);
+  assert.equal(g.view(HOST).clue.q, PRACTICE.q);
+  assert.ok(run(HOST, 'open'));
+  t.mock.timers.tick(3000);
+  assert.ok(g.act(P(a), { type: 'buzz' }));
+  assert.ok(run(HOST, 'judge', { ok: true }));
+  // Omstart när svaret visas, sedan till riktiga spelet.
+  g = again(g.state());
+  assert.equal(g.state().phase, 'reveal');
+  assert.ok(run(TV, 'next'));
+  assert.equal(g.state().phase, 'board');
+  assert.ok(g.state().players.every((p) => p.score === 0));
+  assert.deepEqual([g.state().used, g.state().won, g.state().doubles], [[], {}, ['0,2', '0,3']]);
+  // Övningen utan fråga sparad går tillbaka till övningstavlan.
+  g = again({ ...S, phase: 'buzzed', clue: null });
+  assert.equal(g.state().phase, 'practice');
+});
+
+test('ogiltiga åtgärder under genomgång och övning avvisas', (t) => {
+  const s = startIntro(t);
+  const [a] = s.ids;
+  assert.equal(s.run(HOST, 'start', { intro: true }), false, 'redan startat');
+  assert.equal(s.run(HOST, 'select', { practice: true }), false, 'inte övning än');
+  assert.equal(s.run(HOST, 'skippractice'), false, 'inte övning än');
+  assert.equal(s.run(HOST, 'open'), false);
+  assert.equal(s.run(HOST, 'reveal'), false);
+  assert.equal(s.run(HOST, 'judge', { ok: true }), false);
+  assert.equal(s.run(TV, 'newhost'), false, 'ingen QR att visa under genomgången');
+  assert.equal(s.g.act(P(a), { type: 'next', seq: s.S.seq }), false, 'spelare bläddrar inte');
+  assert.equal(s.g.act(HOST, { type: 'next', seq: s.S.seq - 1 }), false, 'gammalt seq');
+  for (let i = 0; i < 4; i++) s.run(HOST, 'next');
+  assert.equal(s.S.phase, 'practice');
+  assert.equal(s.run(HOST, 'next'), false, 'Nästa först efter svaret');
+  assert.equal(s.run(HOST, 'skipintro'), false, 'genomgången är slut');
+  assert.equal(s.run(HOST, 'select', { practice: 'ja' }), false);
+  assert.equal(s.run(HOST, 'select', { c: 0, r: 0, practice: false }), false);
+  assert.equal(s.g.act(P(a), { type: 'select', practice: true, seq: s.S.seq }), false, 'spelare väljer inte');
+  assert.equal(s.g.act(P(a), { type: 'skippractice', seq: s.S.seq }), false);
+  assert.ok(s.run(HOST, 'select', { practice: true }));
+  assert.equal(s.run(HOST, 'select', { practice: true }), false, 'redan vald');
+  assert.equal(s.run(HOST, 'adjust', { id: a, delta: 100 }), false);
+  assert.equal(s.run(TV, 'newhost'), false);
+  // start med fel typ på flaggan avvisas.
+  const s2 = setup();
+  s2.S.host = 'hostsid';
+  assert.equal(s2.run(HOST, 'start', { intro: 'ja' }), false);
+  assert.equal(s2.run(HOST, 'start', { intro: 1 }), false);
+  assert.equal(s2.S.phase, 'lobby');
+});
+
+test('Börja om helt och nytt spel rensar genomgång och övning', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = startIntro(t);
+  s.run(HOST, 'next');
+  assert.ok(s.run(HOST, 'wipe'));
+  assert.deepEqual([s.S.phase, s.S.intro, s.S.practice, s.S.fresh], ['lobby', null, false, false]);
+  const s2 = startIntro(t);
+  for (let i = 0; i < 4; i++) s2.run(HOST, 'next');
+  s2.run(HOST, 'select', { practice: true });
+  s2.run(HOST, 'open');
+  assert.ok(s2.run(HOST, 'wipe'));
+  assert.deepEqual([s2.S.phase, s2.S.clue, s2.S.intro, s2.S.practice], ['lobby', null, null, false]);
+  t.mock.timers.tick(10000);
+  assert.equal(s2.S.phase, 'lobby', 'ingen gammal timer slår till');
+  // newgame efter slutet, med spelet startat utan att "på riktigt"-raden försvunnit.
+  const s3 = startIntro(t);
+  s3.run(HOST, 'skipintro');
+  s3.run(HOST, 'finish');
+  s3.run(HOST, 'fq', { force: true }); s3.run(HOST, 'fstop'); s3.run(HOST, 'freveal');
+  for (let i = 0; i < 5; i++) s3.run(TV, 'fnext');
+  assert.equal(s3.S.phase, 'end');
+  s3.S.intro = { step: 1 }; s3.S.practice = true; s3.S.fresh = true; // som om något hängt kvar
+  assert.ok(s3.run(TV, 'newgame'));
+  assert.deepEqual([s3.S.phase, s3.S.intro, s3.S.practice, s3.S.fresh], ['lobby', null, false, false]);
 });
