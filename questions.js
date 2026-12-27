@@ -10,7 +10,7 @@ module.exports = [
         { q: 'Vilken flod rinner genom Kairo?', a: 'Nilen', fact: 'Strax norr om Kairo breder Nilen ut sig i ett stort delta mot Medelhavet.' }, // källa: https://en.wikipedia.org/wiki/Nile
         { q: 'Vilken stad är Turkiets huvudstad?', a: 'Ankara', fact: 'Ankara blev huvudstad 1923, samma år som republiken utropades. Innan dess styrdes riket från Istanbul.' }, // källa: https://en.wikipedia.org/wiki/Ankara
         { q: 'Vilken stad är Australiens huvudstad?', a: 'Canberra', fact: 'Parlamentet satt i Melbourne ända tills det flyttade till Canberra 1927.' }, // källa: https://nca.gov.au/education/canberras-history/canberra-seat-government
-        { q: 'Vilken stad byggdes från grunden och blev Brasiliens huvudstad 1960?', a: 'Brasília', accept: 'Brasilia', fact: 'Arkitekten Oscar Niemeyer ritade de flesta av stadens offentliga byggnader.' }, // källa: https://en.wikipedia.org/wiki/Construction_of_Bras%C3%ADlia
+        { q: 'Vilken sydamerikansk huvudstad byggdes från grunden och invigdes 1960?', a: 'Brasília', accept: 'Brasilia', fact: 'Arkitekten Oscar Niemeyer ritade de flesta av stadens offentliga byggnader.' }, // källa: https://en.wikipedia.org/wiki/Construction_of_Bras%C3%ADlia
       ] },
       { name: 'Sverige', clues: [
         { q: 'Vilken är Sveriges största sjö?', a: 'Vänern', fact: 'Vänern är Europas tredje största sjö, efter Ladoga och Onega i Ryssland.' }, // källa: https://www.smhi.se/kunskapsbanken/hydrologi/de-stora-sjoarna/fakta-om-vanern
@@ -29,7 +29,7 @@ module.exports = [
       { name: 'Musik', clues: [
         { q: 'Med vilken låt vann ABBA Eurovision 1974?', a: 'Waterloo', fact: 'Segern kom i Brighton i England, med 24 poäng.' }, // källa: https://sv.wikipedia.org/wiki/Waterloo_(s%C3%A5ng)
         { q: 'Med vilken låt vann bröderna Herrey Eurovision 1984?', a: 'Diggi-loo diggi-ley', accept: 'Diggi loo diggi ley', fact: 'Låten handlar om en man som blir lycklig av ett par gyllene skor.' }, // källa: https://sv.wikipedia.org/wiki/Diggi-loo_diggi-ley
-        { q: 'Vem skrev "Calle Schewens vals"?', a: 'Evert Taube', accept: 'Taube', fact: 'Visan skrevs 1931 som inträdesprov till ett ordenssällskap i Roslagen.' }, // källa: https://sv.wikipedia.org/wiki/Calle_Schewens_vals
+        { q: 'Vem skrev "Calle Schewens vals"?', a: 'Evert Taube', accept: 'Taube', fact: 'Visan skrevs 1931 som inträdesprov till Pelarorden, vid ett möte på Håtö i Roslagen.' }, // källa: https://sv.wikipedia.org/wiki/Calle_Schewens_vals
         { q: 'Vilken vissångare, född i Nederländerna, sjöng om Fredrik Åkare och Cecilia Lind?', a: 'Cornelis Vreeswijk', accept: 'Cornelis', fact: 'Som ung lärde han sig svenska bland annat genom att läsa serietidningen Fantomen.' }, // källa: https://sv.wikipedia.org/wiki/Cornelis_Vreeswijk
         { q: 'Vem skrev "Nothing Compares 2 U", som blev en världshit med Sinéad O\'Connor?', a: 'Prince', fact: 'Han skrev den 1985 för sitt sidoprojekt The Family. O\'Connors version kom 1990.' }, // källa: https://sv.wikipedia.org/wiki/Nothing_Compares_2_U
       ] },
@@ -43,7 +43,7 @@ module.exports = [
       { name: 'Historia och natur', clues: [
         { q: 'Vilken planet ligger närmast solen?', a: 'Merkurius', fact: 'Ett år på Merkurius varar bara 88 jorddygn.' }, // källa: https://sv.wikipedia.org/wiki/Merkurius
         { q: 'Vilket grundämne har den kemiska beteckningen Fe?', a: 'Järn', fact: 'Latinets namn är ferrum. Jordens kärna består till stor del av järn och nickel.' }, // källa: https://sv.wikipedia.org/wiki/J%C3%A4rn
-        { q: 'Vilken svensk drottning abdikerade 1654 och flyttade till Rom?', a: 'Drottning Kristina', accept: 'Kristina', fact: 'Hon ligger begravd i Peterskyrkan i Vatikanen, bland påvar.' }, // källa: https://sv.wikipedia.org/wiki/Drottning_Kristina
+        { q: 'Vilken svensk drottning abdikerade 1654?', a: 'Drottning Kristina', accept: 'Kristina', fact: 'Hon ligger begravd i Peterskyrkan i Vatikanen, bland påvar.' }, // källa: https://sv.wikipedia.org/wiki/Drottning_Kristina
         { q: 'Vid freden i vilken stad fick Sverige Skåne, Halland, Blekinge och Bohuslän 1658?', a: 'Roskilde', fact: 'Innan freden hade Karl X Gustav lett sin armé över de frusna Bälten.' }, // källa: https://sv.wikipedia.org/wiki/Freden_i_Roskilde
         { q: 'Hur många hjärtan har en åttaarmad bläckfisk?', a: 'Tre', accept: '3', fact: 'Blodet är dessutom blått, eftersom syret bärs av ett kopparämne.' }, // källa: https://www.smithsonianmag.com/science-nature/ten-wild-facts-about-octopuses-they-have-three-hearts-big-brains-and-blue-blood-7625828/
       ] },
@@ -55,8 +55,8 @@ module.exports = [
       { name: 'Svensk TV och nöje', clues: [
         { q: 'I vilket SVT-program gissar man resmål medan man ser film från ett tåg?', a: 'På spåret', fact: 'Premiären var 1987. Idén kom från ett gammalt BBC-klipp om en tågresa London–Brighton.' }, // källa: https://sv.wikipedia.org/wiki/P%C3%A5_sp%C3%A5ret
         { q: 'Vilket sommarprogram sänds från Sollidenscenen i Stockholm?', a: 'Allsång på Skansen', accept: 'Allsången', fact: 'Allsången startade redan 1935, men sändes i TV först 1979.' }, // källa: https://sv.wikipedia.org/wiki/Alls%C3%A5ng_p%C3%A5_Skansen
-        { q: 'Vem regisserade "Sällskapsresan" och spelade själv Stig-Helmer?', a: 'Lasse Åberg', accept: 'Åberg', fact: 'Resan gick till den påhittade orten Nueva Estocolmo på Gran Canaria.' }, // källa: https://sv.wikipedia.org/wiki/S%C3%A4llskapsresan
-        { q: 'Vilken Ingmar Bergman-film från 1982 handlar om familjen Ekdahl i Uppsala?', a: 'Fanny och Alexander', fact: 'Filmen vann fyra Oscar, bland annat för bästa utländska film.' }, // källa: https://sv.wikipedia.org/wiki/Fanny_och_Alexander
+        { q: 'Vem regisserade "Sällskapsresan" från 1980 och spelade själv huvudrollen?', a: 'Lasse Åberg', accept: 'Åberg', fact: 'Resan gick till den påhittade orten Nueva Estocolmo på Gran Canaria.' }, // källa: https://sv.wikipedia.org/wiki/S%C3%A4llskapsresan
+        { q: 'Vilken film från 1982 handlar om teaterfamiljen Ekdahl i Uppsala?', a: 'Fanny och Alexander', fact: 'Ingmar Bergmans film vann fyra Oscar, bland annat för bästa utländska film.' }, // källa: https://sv.wikipedia.org/wiki/Fanny_och_Alexander
         { q: 'Vem ledde SVT:s "Här är ditt liv" på 1980-talet?', a: 'Lasse Holmqvist', accept: 'Holmqvist', fact: 'I ett avsnitt 1982 bytte de roller: Jan Guillou ledde och Holmqvist var hedersgäst.' }, // källa: https://sv.wikipedia.org/wiki/H%C3%A4r_%C3%A4r_ditt_liv
       ] },
       { name: 'Sport', clues: [
@@ -75,15 +75,15 @@ module.exports = [
       ] },
       { name: 'Ord och uttryck', clues: [
         { q: 'Fortsätt ordspråket: "Borta bra, men hemma …"', a: 'bäst', fact: 'På engelska säger man i stället "There\'s no place like home".' }, // källa: https://en.wikiquote.org/wiki/Swedish_proverbs
-        { q: 'Fortsätt ordspråket: "Man ska inte sälja skinnet förrän björnen är …"', a: 'skjuten', fact: 'Norrmännen säger nästan exakt samma sak: "før bjørnen er skutt".' }, // källa: https://folklore.usc.edu/?p=31388
-        { q: 'Vad går katten kring, när någon undviker att komma till saken?', a: 'Het gröt', accept: 'Gröt, varm gröt', fact: 'Danskarna säger nästan likadant: "gå som katten omkring varm grød".' }, // källa: https://www.omniglot.com/bloggle/?p=18236 och https://wiki.neonvagabond.xyz/content/wiktionary_en_all_nopic_2024-05/A/g%C3%A5_som_katten_omkring_varm_gr%C3%B8d
+        { q: 'Fortsätt ordspråket: "Man ska inte sälja skinnet förrän björnen är …"', a: 'skjuten', fact: 'Norrmännen säger nästan exakt samma sak: "selge skinnet før bjørnen er skutt".' }, // källa: https://en.wiktionary.org/wiki/don%27t_count_your_chickens_before_they%27re_hatched
+        { q: 'Vad går katten kring, när någon undviker att komma till saken?', a: 'Het gröt', accept: 'Gröt, varm gröt', fact: 'Danskarna säger nästan likadant: "gå som katten om den varme grød".' }, // källa: https://www.omniglot.com/bloggle/?p=18236
         { q: 'Vad kallas ett ord som "kajak", som blir likadant baklänges?', a: 'Palindrom', fact: 'Ett av de längsta är finskans saippuakivikauppias, som betyder täljstenshandlare.' }, // källa: https://sv.wikipedia.org/wiki/Palindrom
-        { q: 'Vilken stad ska man se "och sedan dö", enligt ett gammalt talesätt?', a: 'Neapel', accept: 'Napoli', fact: 'På italienska heter det "Vedi Napoli e poi muori".' }, // källa: https://siviaggia.it/varie/vedi-napoli-poi-muori-significato/260035/
+        { q: 'Vilken stad ska man se "och sedan dö", enligt ett gammalt talesätt?', a: 'Neapel', accept: 'Napoli', fact: 'På italienska heter det "Vedi Napoli e poi muori". Goethe gjorde uttrycket känt i ett brev från Neapel 1787.' }, // källa: https://en.wiktionary.org/wiki/see_Naples_and_die
       ] },
       { name: 'Konst och litteratur', clues: [
         { q: 'Vem skrev böckerna om Pippi Långstrump?', a: 'Astrid Lindgren', accept: 'Lindgren', fact: 'Hästen fick namnet Lilla Gubben när Inger Nilsson klappade den under TV-inspelningen.' }, // källa: https://sv.wikipedia.org/wiki/Pippi_L%C3%A5ngstrump
         { q: 'Vem målade Mona Lisa?', a: 'Leonardo da Vinci', accept: 'Leonardo, da Vinci', fact: 'Tavlan stals från Louvren 1911 och var borta i över två år.' }, // källa: https://sv.wikipedia.org/wiki/Mona_Lisa
-        { q: 'Vilken norsk konstnär målade "Skriet"?', a: 'Edvard Munch', accept: 'Munch', fact: 'I ett hörn står det: "Kan kun være malet af en gal Mand". Troligen skrivet av en kritiker.' }, // källa: https://sv.wikipedia.org/wiki/Skriet
+        { q: 'Vilken norsk konstnär målade "Skriet"?', a: 'Edvard Munch', accept: 'Munch', fact: 'I ett hörn står det: "Kan kun være malet af en gal Mand". Länge trodde man att en besökare skrev det, men 2021 slog Nasjonalmuseet fast att det var Munch själv.' }, // källa: https://nasjonalmuseet.no/en/stories/explore-the-collection/munch-malet-av-gal-mann-engelsk
         { q: 'Vem skrev romanen "Utvandrarna" om Karl Oskar och Kristina?', a: 'Vilhelm Moberg', accept: 'Moberg', fact: 'Emigranterna kommer från Ljuder socken i Småland och bosätter sig i Minnesota.' }, // källa: https://sv.wikipedia.org/wiki/Utvandrarserien
         { q: 'Vilken svensk konstnär målade "Midvinterblot", som Nationalmuseum först refuserade?', a: 'Carl Larsson', accept: 'Larsson', fact: 'Tavlan såldes utomlands, men museet köpte tillbaka den 1997 för 14,6 miljoner kronor.' }, // källa: https://sv.wikipedia.org/wiki/Midvinterblot_(m%C3%A5lning)
       ] },
