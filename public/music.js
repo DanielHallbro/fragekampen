@@ -22,7 +22,9 @@ const TRACKS = {
     melody: [
       [[0, 71, 4], [6, 67, 2], [8, 66, 6]], [[2, 72, 4], [8, 71, 6]], [[0, 69, 4], [6, 72, 2], [8, 76, 6]], [[4, 75, 4], [10, 71, 6]] ] },
   // C-moll, 132 slag, sextondelar. Stråkostinato, pukor, klocka, sedan stråkmatta och mässing.
-  final: { step: 60 / 132 / 4, bar: 16, level: 0.55, chords: [
+  // speed ger tempot som faktor efter så många sekunder: från 28,5 s ökar det mjukt till 160 slag vid 30 s.
+  final: { step: 60 / 132 / 4, bar: 16, level: 0.55,
+    speed: (el) => 1 + (160 / 132 - 1) * Math.min(1, Math.max(0, (el - 28.5) / 1.5)), chords: [
     [36, [48, 51, 55, 60]], [44, [48, 51, 56, 60]], [41, [48, 53, 56, 60]], [43, [47, 50, 55, 59]] ],
     melody: [
       [[0, 67, 8], [8, 70, 4], [12, 72, 4]], [[0, 75, 12], [12, 72, 4]], [[0, 77, 6], [6, 75, 2], [8, 72, 8]], [[0, 74, 8], [8, 71, 8]] ] },
@@ -98,8 +100,9 @@ function hit(ac, out, t, vol, freq, q, len, type = 'bandpass') {
 // Klockans tick: en liten träkloss av brus och en kort ton.
 const tick = (ac, out, t, freq, vol) => { hit(ac, out, t, vol * 3, freq, 5, 0.04); voice(ac, out, t, freq, 0.01, vol, 'wood'); };
 
-function playStep(ac, out, name, i, t) {
-  const T = TRACKS[name], s = T.step, k = i % T.bar, bar = Math.floor(i / T.bar) % T.chords.length;
+// s är stegets längd just nu och el är sekunder sedan låten började (för slutfrågan: sedan klockan startade).
+function playStep(ac, out, name, i, t, s, el) {
+  const T = TRACKS[name], k = i % T.bar, bar = Math.floor(i / T.bar) % T.chords.length;
   const round = Math.floor(i / T.bar / T.chords.length);
   const [root, chord] = T.chords[bar];
   const tune = (vol, kind) => { for (const [at, n, len] of T.melody[bar]) if (at === k) voice(ac, out, t, hz(n), s * len, vol, kind); };
@@ -122,14 +125,22 @@ function playStep(ac, out, name, i, t) {
     if (round % 2 === 1) tune(0.07, 'bell');
   }
   if (name === 'final') {
+    // Musiken växer med tiden: stråkmatta efter 7 s, mässing efter 14 s,
+    // högre tempo och pukor på varje taktslag vid 30 s kvar, snabb klocka vid 15 s kvar.
+    const fast = el >= 30, clock = el >= 45, first = (at) => el >= at && el - s < at;
     const pat = [0, 2, 1, 2, 0, 2, 1, 3, 0, 2, 1, 2, 3, 2, 1, 2];
     voice(ac, out, t, hz(chord[pat[k]] + 12), s * 0.9, k % 4 ? 0.025 : 0.04, 'saw');
-    if (k === 0 || k === 8 || (bar === 3 && (k === 12 || k === 14))) voice(ac, out, t, hz(root), s * 3, k ? 0.3 : 0.4, 'drum');
+    if (k === 0 || k === 8 || (fast && k % 4 === 0) || (bar === 3 && (k === 12 || k === 14))) voice(ac, out, t, hz(root), s * 3, k ? 0.3 : 0.4, 'drum');
     if (k === 0 || k === 8) voice(ac, out, t, hz(root), s * 7, 0.16, 'bass');
-    // Musiken växer med tiden: klockan går dubbelt så fort efter halva minuten.
-    if (k % 4 === 0 || (round >= 4 && k % 2 === 0)) tick(ac, out, t, k % 8 ? 1600 : 2200, k % 4 ? 0.025 : 0.045);
-    if (round >= 1 && k === 0) chord.forEach((n) => voice(ac, out, t, hz(n), s * 15, 0.025, 'str'));
-    if (round >= 2) tune(0.05, 'horn');
+    // Ett extra pukslag och en djup bas markerar att tempot har gått upp.
+    if (first(30)) { voice(ac, out, t, hz(root - 12), s * 8, 0.3, 'bass'); voice(ac, out, t, hz(root), s * 4, 0.45, 'drum'); }
+    // Klockan går i fjärdedelar och sedan, de sista 15 sekunderna, tick-tack i sextondelar och starkare.
+    if (clock) tick(ac, out, t, k % 2 ? 1800 : 2500, k % 4 ? 0.04 : 0.07);
+    else if (k % 4 === 0) tick(ac, out, t, k % 8 ? 1600 : 2200, 0.045);
+    // De sista fem sekunderna slår en klocka varje hel sekund, en ton högre för varje gång.
+    for (let n = 55; n < 60; n++) if (el <= n && n < el + s) voice(ac, out, t + (n - el), hz(84 + (n - 55) * 2), 0.3, 0.09, 'bell');
+    if (el >= 7 && k === 0) chord.forEach((n) => voice(ac, out, t, hz(n), s * 15, 0.025, 'str'));
+    if (el >= 14) tune(0.05, 'horn');
   }
   if (name === 'vanta') {
     if (k === 0) { chord.forEach((n) => voice(ac, out, t, hz(n), s * 7.6, 0.045, 'pad')); voice(ac, out, t, hz(root), s * 8, 0.13, 'bass'); }
@@ -140,11 +151,17 @@ function playStep(ac, out, name, i, t) {
 }
 
 function createMusic(ac) {
-  let name = null, out = null, level = 0, i = 0, next = 0;
+  // start är ljudtiden då låten började räknas. Låtar med speed byter steglängd efter hur långt de har kommit.
+  let name = null, out = null, level = 0, i = 0, next = 0, start = 0;
   const fill = () => {
     if (!name || ac.state !== 'running') return;
     if (next < ac.currentTime) next = ac.currentTime + 0.1;
-    while (next < ac.currentTime + 1.2) { playStep(ac, out, name, i++, next); next += TRACKS[name].step; }
+    const T = TRACKS[name];
+    while (next < ac.currentTime + 1.2) {
+      const el = next - start, s = T.speed ? T.step / T.speed(el) : T.step;
+      playStep(ac, out, name, i++, next, s, el);
+      next += s;
+    }
   };
   // Glid mjukt till en ny volym, från där volymen är just nu.
   const glide = (g, to, tau) => {
@@ -155,7 +172,9 @@ function createMusic(ac) {
   };
   setInterval(fill, 200);
   // quiet sänker musiken, till exempel medan värden läser frågan.
-  return (want, quiet = false) => {
+  // elapsed är hur många millisekunder av läget som redan har gått när låten startar, så att
+  // slutfrågans tempo och klocka hamnar rätt mot den riktiga tiden. Utan den räknas tiden från låtens start.
+  return (want, quiet = false, elapsed = 0) => {
     const wantLevel = want ? TRACKS[want].level * (quiet ? 0.55 : 1) : 0;
     if (want === name) {
       if (out && wantLevel !== level) { level = wantLevel; glide(out, level, 0.5); }
@@ -175,6 +194,8 @@ function createMusic(ac) {
     out.gain.setTargetAtTime(level, ac.currentTime, 0.35);
     out.connect(ac.destination);
     i = 0; next = ac.currentTime + 0.15;
+    const late = Number.isFinite(elapsed) && elapsed > 0 ? Math.min(elapsed, 600000) / 1000 : 0;
+    start = late ? ac.currentTime - late : next;
     fill();
   };
 }
