@@ -1,7 +1,7 @@
 'use strict';
-// Omgång 3, för expats och svenskar tillsammans. Slås ihop med questions.js.
+// Omgång 4, för expats och svenskar tillsammans. Slås ihop med questions.js.
 module.exports = {
-  name: 'Omgång 3: Nya i Sverige', name_en: 'Round 3: New in Sweden',
+  name: 'Omgång 4: Nya i Sverige', name_en: 'Round 4: New in Sweden',
   categories: [
     { name: 'Fika och mat', name_en: 'Fika & food', clues: [
       { q: 'Vilket vetebröd, ofta knutet och strött med pärlsocker, har en egen dag den 4 oktober?', q_en: 'Which sweet bun, often knotted and topped with pearl sugar, has its own day on 4 October?', a: 'Kanelbulle', a_en: 'Cinnamon bun', accept: 'Kanelbullar, Kanelbullen', accept_en: 'Kanelbulle, Cinnamon roll, Cinnamon buns', fact: 'Kanelbullens dag hittades på 1999 av Hembakningsrådet.', fact_en: 'Cinnamon Bun Day was invented in 1999 by the Swedish Home Baking Council.' }, // källa: https://sv.wikipedia.org/wiki/Kanelbullens_dag
