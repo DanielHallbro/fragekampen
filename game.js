@@ -56,7 +56,7 @@ function ranking(players) {
 // same = false betyder att frågefilen har ändrats sedan spelet sparades.
 function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = true, countdownMs = 3000, finalMs = FINAL_MS }) {
   const firstFree = (played) => Math.max(0, boards.findIndex((b) => !played.includes(b.name)));
-  let S = { seq: 1, phase: 'lobby', host: null, players: [], played: [], board: 0, used: [], doubles: [], turn: null, clue: null, fin: null };
+  let S = { seq: 1, phase: 'lobby', host: null, players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null };
   if (saved && same) S = { ...S, ...saved };
   else if (saved) {
     // Behåll spelare och värd, men börja om i lobbyn med de nya frågorna.
@@ -97,7 +97,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
 
   function reset() {
     S.players.forEach((p) => { p.score = 0; });
-    Object.assign(S, { used: [], clue: null, turn: null, doubles: [], fin: null });
+    Object.assign(S, { used: [], won: {}, clue: null, turn: null, doubles: [], fin: null });
     const pool = [];
     B().categories.forEach((_, c) => { for (let r = 2; r < 5; r++) pool.push(`${c},${r}`); });
     for (let i = 0; i < 2; i++) S.doubles.push(pool.splice(randInt(pool.length), 1)[0]);
@@ -130,7 +130,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     };
     if (role === 'player') v.me = me.id;
     else {
-      v.cats = b.categories.map((c) => c.name); v.used = S.used; v.left = total() - S.used.length;
+      v.cats = b.categories.map((c) => c.name); v.used = S.used; v.won = S.won || {}; v.left = total() - S.used.length;
       if (p === 'lobby') { v.pick = S.board; v.boards = boards.map((x) => ({ name: x.name, played: S.played.includes(x.name) })); }
     }
     if (p === 'countdown' || p === 'open' || p === 'final-answer') {
@@ -251,7 +251,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         if (S.phase !== 'buzzed' || typeof m.ok !== 'boolean') return false;
         const p = player(k.buzz);
         p.score += m.ok ? value(k) : -value(k);
-        if (m.ok) { S.turn = p.id; k.result = 'correct'; setPhase('reveal'); return true; }
+        if (m.ok) { S.won[`${k.c},${k.r}`] = p.id; S.turn = p.id; k.result = 'correct'; setPhase('reveal'); return true; }
         k.locked.push(p.id);
         k.buzz = null;
         if (S.players.every((x) => k.locked.includes(x.id))) { k.result = 'nobody'; setPhase('reveal'); } else setPhase('countdown');
@@ -316,7 +316,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         return true;
       case 'wipe':
         // Börja om helt: inga spelare, inga poäng, inga spelade omgångar. Värden blir kvar.
-        Object.assign(S, { players: [], played: [], board: 0, used: [], doubles: [], turn: null, clue: null, fin: null });
+        Object.assign(S, { players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null });
         early.clear();
         setPhase('lobby');
         return true;

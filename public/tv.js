@@ -119,9 +119,10 @@ function lobby() {
 function board() {
   return h('div', { class: 'board' }, st.cats.map((name, c) => h('div', { class: 'col' }, h('h2', null, name),
     [0, 1, 2, 3, 4].map((r) => {
-      const used = st.used.includes(`${c},${r}`);
-      return h('button', { class: 'door' + (used ? ' used' : ''), disabled: used, 'aria-label': `${name} ${(r + 1) * 100}`,
-        onclick: () => act('select', { c, r }) }, used ? '' : h('span', null, (r + 1) * 100));
+      const used = st.used.includes(`${c},${r}`), w = used && byId(st.won[`${c},${r}`]);
+      // Besvarade rutor får vinnarens färg och namn.
+      return h('button', { class: 'door' + (used ? ' used' : '') + (w ? ` won c${w.color}` : ''), disabled: used, 'aria-label': `${name} ${(r + 1) * 100}${w ? `, ${w.name}` : ''}`,
+        onclick: () => act('select', { c, r }) }, w ? h('em', null, w.name) : used ? '' : h('span', null, (r + 1) * 100));
     }))));
 }
 function clue() {

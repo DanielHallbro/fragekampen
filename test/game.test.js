@@ -421,3 +421,19 @@ test('Börja om helt nollar allt men behåller värden', () => {
   assert.equal(s.g.view(P(s.ids[0])).role, 'guest', 'gamla spelare måste gå med igen');
   assert.ok(s.g.join('Anna').isNew);
 });
+
+test('besvarade rutor minns vem som tog poängen', () => {
+  const s = start();
+  s.run(HOST, 'select', { c: 0, r: 1 });
+  s.run(HOST, 'open'); s.S.phase = 'open';
+  assert.ok(s.g.act(P(s.ids[1]), { type: 'buzz' }));
+  assert.ok(s.run(HOST, 'judge', { ok: true }));
+  assert.deepEqual(s.g.view(TV).won, { '0,1': s.ids[1] });
+  assert.equal(s.g.view(P(s.ids[0])).won, undefined, 'spelare behöver inte tavlan');
+  s.run(HOST, 'next');
+  s.run(HOST, 'select', { c: 0, r: 2 });
+  s.run(HOST, 'reveal');
+  assert.deepEqual(Object.keys(s.g.view(HOST).won), ['0,1'], 'överhoppad fråga har ingen vinnare');
+  assert.ok(s.run(HOST, 'wipe'));
+  assert.deepEqual(s.S.won, {});
+});

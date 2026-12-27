@@ -135,3 +135,6 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .saved { font-size: 20px; text-align: center; color: var(--mist); } .saved.done { background: var(--c); color: var(--ink); border-radius: 10px; padding: 12px; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .wide.bad { color: #ff8580; border-color: #ff8580; } details.wipe { margin-top: 24px; }
+.door.won { display: grid; place-items: center; background: var(--c); box-shadow: none; }
+.door.won em { font-style: normal; font-weight: 800; font-size: 2.6vh; color: var(--ink); padding: 0 .6vh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.row button.won:disabled { background: var(--c); opacity: .85; }

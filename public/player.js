@@ -137,7 +137,7 @@ function hostView() {
     const chooser = st.players.find((x) => x.turn);
     kids.push(h('p', { class: `who c${chooser ? chooser.color : 0}` }, `${chooser ? chooser.name : 'Någon'} väljer`),
       h('div', { class: 'mini' }, st.cats.map((name, c) => h('div', { class: 'row' }, h('span', null, name),
-        [0, 1, 2, 3, 4].map((r) => h('button', { disabled: st.used.includes(`${c},${r}`), 'aria-label': `${name} ${(r + 1) * 100}`, onclick: () => act('select', { c, r }) }, (r + 1) * 100))))),
+        [0, 1, 2, 3, 4].map((r) => h('button', { disabled: st.used.includes(`${c},${r}`), class: byId(st.won[`${c},${r}`]) ? `won c${byId(st.won[`${c},${r}`]).color}` : null, 'aria-label': `${name} ${(r + 1) * 100}`, onclick: () => act('select', { c, r }) }, (r + 1) * 100))))),
       h('details', null, h('summary', null, 'Rätta poäng'),
         st.players.map((t) => h('div', { class: 'adj' }, h('span', null, `${t.name}: ${score(t.score)}`),
           h('button', { 'aria-label': `Minus 100 för ${t.name}`, onclick: () => act('adjust', { id: t.id, delta: -100 }) }, '−100'),
