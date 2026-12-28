@@ -2,12 +2,12 @@
 
 Read this first when picking the project up in a new chat. README.md is the player/host guide (Swedish). This file is for whoever develops the game next.
 
-Last updated: 2026-12-28 (question bank phase (a) done).
+Last updated: 2026-12-28 (question bank phase (b) done: category picker and editor).
 
 ## What it is
 A Swedish family quiz game. The TV (the computer's browser, `http://localhost:3000/tv`) shows a category board. A host phone reads the questions and judges, and 2–8 player phones are buzzers. Everyone joins via QR codes. Zero npm dependencies, Node 22.
 
-Start it: `NO_OPEN=1 caffeinate -d node server.js` (see README for env vars). Game state persists in `state.json`, question history in `history.json` (both gitignored, mode 0600).
+Start it: `NO_OPEN=1 caffeinate -d node server.js` (see README for env vars). Game state persists in `state.json`, question history in `history.json`, own questions in `bank/egna.json` (all gitignored, mode 0600).
 
 ## Who plays (this drives every question decision)
 - 5 players, usually as 2 teams: 3 are about 35 years old and 2 are 65+. They are allmänbildade (they watch På spåret), not quiz nerds, and not technical.
@@ -77,24 +77,27 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
     - Late presses are recorded for display only.
   - **Answer timer** (15 s) is display only; the host judges.
 - **`bank.js`:** pure functions for the question bank: `loadBank`/`loadAll` (the only ones that touch files), `checkBank`, `resolveBoards`, `effLevel`, `makeBoard`, `boardIds`.
+- **`egna.js`:** own questions (`bank/egna.json`). Pure: `normalizeOwn`, `upsertOwn`, `deleteOwn`, `sameAnswer`; file: `loadOwn`, `saveOwn` (atomic tmp+rename, 0600). Caps: `MAX_OWN` 2000 questions, text lengths in `MAX`, 12 accepts, 5 sources, 5 categories.
 - **`history.js`:** `createHistory({ data, save })` is the interface game.js gets (`data()`, `start(ids)`, `record(id, ok)`, `clear()`); `loadHistory`/`saveHistory` do the file (atomic tmp+rename, 0600). Tests use it in memory.
 - **`createGame` extras:** `bank`, `history` and `rand` (0 ≤ x < 1) are injected. Lobby action `random` (TV or host, with `seq`) calls `makeBoard`, stores the board in id form as `S.rnd` (so state.json resumes it) and selects it. It is shown last in the lobby list with `random: true`. If the bank can't fill even one category, `S.notice` (sv+en) is shown to TV and host only.
-- **`server.js`:** HTTP and SSE, QR tokens, sessions (HttpOnly cookie, hashed), Host/Origin checks, strict CSP, rate limits. It listens only on localhost and the LAN IP, and `/tv` is localhost only.
+- **`server.js`:** HTTP and SSE, QR tokens, sessions (HttpOnly cookie, hashed), Host/Origin checks, strict CSP, rate limits. It listens only on localhost and the LAN IP. `/tv`, `/tv/kategorier`, `/tv/egna` and the picker/editor API are localhost only (remote 127.0.0.1 and `Host: localhost:PORT`, same rule as the TV).
 - **`public/`:**
   - `tv.js` (TV), `player.js` (host and player phones);
+  - `kategorier.html`/`kategorier.js` (category picker) and `egna.html`/`egna.js` (editor), body class `desk`;
   - `common.js`: the `T` string table (sv/en), clock sync, helpers;
   - `music.js`: synthesized Web Audio tracks `hiss`, `fraga`, `vanta`, `final`. The final has a tempo rise at 30 s left, 1 tick/s for the last 15 s and bells for 5…1.
   - `style.css`.
 - **Language** is per device (localStorage `sprak`). The TV in English shows English big and Swedish small. The host phone always shows both.
 
 ## Tests
-- `node --test test/*.test.js`: unit tests for game.js, bank.js and history.js (63 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. `test/fixture-bank.js` is a small bank for generator tests.
-- `node test/tools/dom-smoke.js`: renders every phase of tv.js and player.js against a fake DOM, in sv and en, and flags Swedish text left in English mode.
+- `node --test test/*.test.js`: unit tests for game.js, bank.js, egna.js and history.js (70 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. `test/fixture-bank.js` is a small bank for generator tests.
+- `node test/tools/dom-smoke.js`: renders every phase of tv.js and player.js, plus the picker and the editor (search, pick, "Slumpa resten", an unfillable build, a real build, save with the duplicate-answer warning, language switch keeping the draft, delete), against a fake DOM, in sv and en, and flags Swedish text left in English mode.
 - `node test/tools/music-sim-final.js`: simulates the final track's timing.
 - `node test/tools/e2e.js`: a full game against a real server on port 3999, using a temp copy of the project. It checks:
   - every SSE payload for leaks (also bank answers and bank metadata);
   - buzz fairness, the tiebreak, doubles and restarts;
-  - history.json stamps, a random round (roll, start, play a clue, statistics) and a restart on it.
+  - history.json stamps, a random round (roll, start, play a clue, statistics) and a restart on it;
+  - phase (b): phones and the LAN Host refused on the pages and the API, Origin/content-type/size/rate checks, create/edit/duplicate warning/delete through the API (temp `EGNA_FILE`, 0600), picker counts without question text, an unfillable build message, a board built from an own-questions category, playing an own clue, deleting an own question the running board uses, and a restart that resumes it.
 
   **It needs the sandbox off**, because the sandbox blocks binding ports.
 - Not testable here: the real phones and the TV layout (there's no headless browser on the machine). The user tests in Brave and on phones.
@@ -105,7 +108,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Friction** goes in `/Users/daniel1337/kod/CLAUDE_SESSION_LOG.md` (in Swedish).
 
 ## Backlog / next steps
-1. **Question bank, random boards, category picker and editor.** Spec decided, see below. Build in phases: (a) bank format + migration + generator + history (**done 2026-12-28**, see "Phase (a): as built"); (b) picker + editor pages; (c) fill the bank.
+1. **Question bank, random boards, category picker and editor.** Spec decided, see below. Build in phases: (a) bank format + migration + generator + history (**done 2026-12-28**, see "Phase (a): as built"); (b) picker + editor pages (**done 2026-12-28**, see "Phase (b): as built"); (c) fill the bank.
 2. **Custom boards.** Let people make their own board, possibly as a separate file the packaged app can read.
 3. **Packaging**, decided but done LAST:
    - a Node 22 single executable, one double-click file each for Mac and Windows, built from the Mac;
@@ -194,5 +197,22 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **History (`history.json`):** `{ v, round, used: { id: lastRound }, stats: { id: { asked, correct } } }`. `start` (any board, curated or random) bumps `round` and stamps every bank id on the board (clues, final, tiebreaks). A board clue is recorded when it reaches reveal: correct = judged right; nobody, timeout or a skip after the buttons opened = asked but not correct; a skip before opening is not counted. Practice and tiebreak questions are not counted. `wipe` and `unplay` clear `round`/`used` but keep `stats`.
 - **Effective level** (`effLevel`): after `STAT_MIN_ASKED` = 3 plays, correct rate ≤ `HARD_RATE` 0.25 moves up a level, ≥ `EASY_RATE` 0.85 moves down (clamped 1–5). The generator uses it.
 - **Generator** `makeBoard({ bank, cats, tagFilter, rand, history, size = 6 })` returns `{ board, missing }` or `{ error, error_en }`. `cats` are wanted categories placed first (phase (b) picker), `tagFilter` is a tag list (any match) or a predicate, `missing` lists wanted categories that couldn't be filled. It excludes questions used in the last `RECENT_ROUNDS` = 2 rounds, uses a multi-category question once per board, tries `ATTEMPTS` = 40 category orders and keeps the fullest (minimum 1 category), balances `ung`/`äldre` softly (picks the least represented, never fails because of it), and picks a final and 3 tiebreaks, preferring unused ones. Doubles are placed by `reset()` as on curated boards.
-- **Not yet:** the picker and editor pages (phase (b)); `bank/egna.json`; filling the bank (phase (c)). With today's bank every category has at least one clue per level except `historia` (no level 2 as a main or extra category); many cells have only 1, so a second random round right after a first one is thin. See the gap table in the phase (a) report.
+- **Not yet (at the end of phase (a)):** the picker and editor pages (phase (b), now done); filling the bank (phase (c)). With today's bank every category has at least one clue per level except `historia` (no level 2 as a main or extra category); many cells have only 1, so a second random round right after a first one is thin. See the gap table in the phase (a) report.
+
+### Phase (b): as built (2026-12-28)
+- **Files:** `egna.js` (new), `bank.js` (filters, availability, `catCounts`, `repairBoard`, `gaps`, `loadAll(dir, { egnaFile })`), `game.js` (action `build`, `bankChanged()`, repair of the saved board), `server.js` (routes below), `public/kategorier.html`, `public/kategorier.js`, `public/egna.html`, `public/egna.js`, `public/common.js` (strings, `getJson`), `public/tv.js` (lobby links), `public/style.css` (`.desk` pages), `.gitignore` (`bank/egna.json`), tests.
+- **Pages** (localhost only, linked from the lobby and from each other): `/tv/kategorier` (picker), `/tv/egna` (editor). Plain scripts, no inline code, same CSP. Mouse and keyboard (Tab, Enter in the search picks the first match). The picker fits one 1080p screen, its list scrolls.
+- **API** (all localhost only, JSON, same Host check; POSTs also need the right Origin and `Content-Type: application/json`):
+  - `GET /api/kategorier` → `{ seq, phase, own, cats: [{ id, sv, en, n: { 'aud|own': [5 counts] } }] }`. Counts only, no question text. `aud` is `''`, `alla`, `ung` or `äldre`, `own` is 0 or 1. Recent questions (last 2 rounds) are not counted.
+  - `GET /api/egna` → `{ cats, own, bank, max, curated }` (with answers; localhost only). `bank` is the read-only bank/*.js list, `curated` lists own ids used in questions.js.
+  - `POST /api/egna` (create, or update with `id`) → `{ ok, question, same }`; `same` lists ids with the same answer (case-insensitive). Errors: 400 `{ error, error_en }`.
+  - `POST /api/egna/delete` `{ id }` → `{ ok }`. An own id referenced by questions.js is refused.
+  - Body limit 16 KB, rate limit 10/s per address (plus the global 60/s). GETs with `Sec-Fetch-Site` other than `same-origin` are refused.
+- **Game action `build`** (TV or host, with `seq`, lobby only): `{ cats: [ids, ≤6, unique], aud?, own?, rest? }`. Calls `makeBoard` with `pickFilter({ aud, own })`, `size = rest ? 6 : cats.length`, name "Vald omgång" / "Custom round" (`PICKED_NAME`). It replaces `S.rnd` like `random` does, so state.json and the history work the same. If any chosen category can't be filled, no board is made and `S.notice` names the categories and the missing levels (sv+en); `/api/action` returns `{ ok, notice }` to the TV for `build` so the picker can show it. "Slumpa resten" in the page fills the slots client-side with categories that have every level under the filter; `rest: true` does the same on the server.
+- **Filters:** `aud ''` = all, `alla` = only `alla`, `ung`/`äldre` = that audience plus `alla`. `own` = only `egen`. Finals and tiebreaks fall back to the whole pool when the filter has none (as in phase (a)).
+- **`bank/egna.json`:** `{ v: 1, questions: [...] }` in bank format, every question tagged `egen`, ids `egen-<10 hex>`. Written atomically (tmp, chmod 0600, rename). Loaded at startup only if present (`EGNA_FILE` overrides the path); an invalid file stops the server with a Swedish message, like the bank. Never executed. Validation: `normalizeOwn` cleans text (NFC, no control characters), splits `accept` on commas and `src` on spaces, checks lengths and kinds, then runs `checkBank` on the whole bank so the server can always start with the file.
+- **Live reload:** after each save the server swaps `BANK.questions` in memory (the game holds the same object) and calls `game.bankChanged()`, which re-resolves the saved board. New `bank/*.js` files are still read at startup only.
+- **Board hash:** own questions are not in `boardHash`, so editing them doesn't reset a saved game. Instead `repairBoard` fixes a saved random/custom board whose ids are missing: the square gets another clue of the same effective level, preferably in the same category and not recently used; a category that can't be fixed is dropped; a missing final is replaced, missing tiebreaks dropped. If that drops a category of the board being played, the game goes back to the lobby (players kept, scores 0) because the board no longer matches. A missing id from bank/*.js is repaired the same way now (before phase (b) the board was dropped).
+- **Duplicate answers:** warned live in the editor (bank + own, a/a_en against a, a_en and accept) and in the save response. Saving is still allowed.
+- **Known:** the migration test now counts only `bank/omgang*.js` (phase (c) adds `bank/ny-*.js`). The e2e leak audit blanks public category headings and the final question text before looking for answers, since new bank answers ("Sverige", "Harry Potter") also appear in public headings or final questions.
 

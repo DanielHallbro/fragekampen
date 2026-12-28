@@ -135,7 +135,10 @@ function lobby() {
     joinCards(true),
     h('div', { class: 'pick' }, st.boards.map((b, i) => h('button', { class: i === st.pick ? 'on' : '', 'aria-pressed': String(i === st.pick),
       onclick: () => act('pick', { b: i }) }, named(b)[0], named(b)[1] && h('small', { class: 'other' }, named(b)[1]), b.played && h('small', null, t('played')))),
-      h('button', { class: 'dice', onclick: () => act('random') }, t(st.boards.some((b) => b.random) ? 'randomAgain' : 'randomRound'))),
+      h('button', { class: 'dice', onclick: () => act('random') }, t(st.boards.some((b) => b.random) ? 'randomAgain' : 'randomRound')),
+      // Kategoriväljaren och redigeraren är egna sidor på datorn.
+      h('a', { class: 'dice', href: '/tv/kategorier' }, t('pickTitle')),
+      h('a', { class: 'dice', href: '/tv/egna' }, t('ownTitle'))),
     st.notice && h('p', { class: 'notice' }, loc(st.notice.error, st.notice.error_en)),
     h('div', { class: 'starts' },
       h('button', { class: 'go', disabled: !ready, onclick: () => act('start', { intro: true }) }, ready ? t('startWith', loc(chosen.name, chosen.name_en)) : st.hasHost ? t('needTwo') : t('needHost')),

@@ -8,16 +8,21 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { createGame, checkBoards } = require('./game.js');
-const { loadAll } = require('./bank.js');
+const { loadAll, catCounts, boardIds } = require('./bank.js');
+const { upsertOwn, deleteOwn, saveOwn, MAX_OWN } = require('./egna.js');
 const { createHistory, loadHistory, saveHistory } = require('./history.js');
 
-// Frågebanken (bank/*.js) och omgångarna (questions.js). Id i omgångarna slås upp i banken.
-const loaded = loadAll(__dirname);
+// De egna frågorna från redigeraren. JSON som servern skriver, och som aldrig körs.
+const EGNA_FILE = process.env.EGNA_FILE || path.join(__dirname, 'bank', 'egna.json');
+// Frågebanken (bank/*.js och egna frågor) och omgångarna (questions.js). Id i omgångarna slås upp i banken.
+// Nya filer i bank/ läses när servern startar.
+const loaded = loadAll(__dirname, { egnaFile: EGNA_FILE });
 if (loaded.error) {
   console.error(`${loaded.error}\nRätta filen och starta igen. Se README.md och HANDOFF.md för hur den ska se ut.`);
   process.exit(1);
 }
-const { bank: BANK, boards: QUESTIONS } = loaded;
+const { bank: BANK, boards: QUESTIONS, base: BASE } = loaded;
+let OWN = loaded.own;
 const problem = checkBoards(QUESTIONS);
 if (problem) {
   console.error(`Fel i questions.js: ${problem}\nRätta filen och starta igen. Se README.md för hur den ska se ut.`);
@@ -53,8 +58,9 @@ const ALLOWED_HOSTS = new Set([LOCAL_HOST, LAN_HOST]);
 
 const rnd = (n = 16) => crypto.randomBytes(n).toString('base64url');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-// Banken räknas med, så att en sparad slumpad omgång bara fortsätter med samma frågor.
-const boardHash = sha('v4' + JSON.stringify({ boards: QUESTIONS, bank: BANK.questions, cats: BANK.cats }));
+// Banken räknas med, så att en sparad slumpad omgång bara fortsätter med samma frågor. De egna frågorna räknas inte:
+// de ändras medan spelet kör, och en sparad omgång som saknar en egen fråga lagas i game.js.
+const boardHash = sha('v4' + JSON.stringify({ boards: QUESTIONS, bank: BASE, cats: BANK.cats }));
 
 // Sparat läge: spelet, sessioner (hashade) och koderna i QR-länkarna.
 // Har frågorna ändrats behålls spelarna och värden, men spelet börjar om i lobbyn.
@@ -74,10 +80,11 @@ function load() {
 }
 const D = load();
 const clients = new Set();
+const HISTORY = createHistory({ data: loadHistory(HISTORY_FILE), save: (H) => saveHistory(HISTORY_FILE, H) });
 const game = createGame({
   boards: QUESTIONS, randInt: (n) => crypto.randomInt(n), newId: () => rnd(9), saved: D.game, same, countdownMs: COUNTDOWN * 1000,
   bank: BANK, rand: () => crypto.randomInt(2 ** 32) / 2 ** 32,
-  history: createHistory({ data: loadHistory(HISTORY_FILE), save: (H) => saveHistory(HISTORY_FILE, H) }),
+  history: HISTORY,
   isOnline: (id) => [...clients].some((c) => (id === 'host' ? isHost(c.sid) : c.pid === id)),
   onChange: commit,
 });
@@ -110,11 +117,15 @@ function commit() { broadcast(); save(); }
 // HTTP
 const STATIC = {
   '/': ['player.html', 'text/html'], '/tv': ['tv.html', 'text/html'],
+  '/tv/kategorier': ['kategorier.html', 'text/html'], '/tv/egna': ['egna.html', 'text/html'],
+  '/kategorier.js': ['kategorier.js', 'text/javascript'], '/egna.js': ['egna.js', 'text/javascript'],
   '/player.js': ['player.js', 'text/javascript'], '/music.js': ['music.js', 'text/javascript'], '/tv.js': ['tv.js', 'text/javascript'],
   '/common.js': ['common.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'],
   '/nosleep.js': ['nosleep.js', 'text/javascript'], '/awake.js': ['awake.js', 'text/javascript'],
   '/qrcode.js': ['qrcode.js', 'text/javascript'], '/font.woff2': ['font.woff2', 'font/woff2'],
 };
+// Sidor som bara öppnas på datorn som kör spelet.
+const TV_ONLY = new Set(['/tv', '/tv/kategorier', '/tv/egna']);
 const FILES = Object.fromEntries(Object.entries(STATIC).map(([url, [f, type]]) =>
   [url, { type, body: fs.readFileSync(path.join(__dirname, 'public', f)) }]));
 const HEADERS = {
@@ -140,11 +151,11 @@ function limited(ip, max, bucket) {
 }
 setInterval(() => hits.clear(), 1000).unref();
 
-function readJson(req) {
+function readJson(req, max = 1024) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const parts = [];
-    req.on('data', (d) => { size += d.length; if (size > 1024) { reject(new Error('stor')); req.destroy(); } else parts.push(d); });
+    req.on('data', (d) => { size += d.length; if (size > max) { reject(new Error('stor')); req.destroy(); } else parts.push(d); });
     req.on('end', () => {
       try {
         const o = JSON.parse(Buffer.concat(parts).toString('utf8'));
@@ -187,6 +198,35 @@ function joinPlayer(ctx, m, res) {
   return json(res, 200, { ok: true }, cookie);
 }
 
+// Egna frågor: sparas i filen, och banken i minnet byts så att väljaren och slumpade omgångar ser ändringen direkt.
+function storeOwn(next) {
+  saveOwn(EGNA_FILE, next);
+  OWN = next;
+  BANK.questions = [...BASE, ...OWN];
+  BANK.files = [...BASE.map(() => 'bank/*.js'), ...OWN.map(() => 'bank/egna.json')];
+  if (game.bankChanged()) commit();
+}
+// Id som omgångarna i questions.js pekar på. En egen fråga som används där får inte tas bort, för då startar inte servern.
+const CURATED_IDS = new Set(QUESTIONS.flatMap(boardIds));
+async function ownApi(url, req, res) {
+  if (limited(req.socket.remoteAddress, 10, 'egna')) return fail(res, 'Vänta en sekund och försök igen.', 'Wait a second and try again.', 429);
+  const m = await readJson(req, 16384);
+  let r;
+  const was = CURATED_IDS.has(m.id) && OWN.find((q) => q.id === m.id);
+  if (url === '/api/egna' && was && (m.kind === undefined ? 'clue' : m.kind) !== was.kind) {
+    return fail(res, 'Frågan används i questions.js, så typen kan inte ändras.', 'The question is used in questions.js, so its type cannot change.');
+  }
+  if (url === '/api/egna') r = upsertOwn(OWN, m, { cats: BANK.cats, base: BASE, newId: () => `egen-${crypto.randomBytes(5).toString('hex')}` });
+  else if (CURATED_IDS.has(m.id)) return fail(res, 'Frågan används i questions.js och kan inte tas bort här.', 'The question is used in questions.js and cannot be deleted here.');
+  else r = deleteOwn(OWN, m.id);
+  if (r.error) return json(res, 400, r);
+  try { storeOwn(r.own); } catch (e) {
+    console.error('Kunde inte spara de egna frågorna:', e.message);
+    return fail(res, 'Kunde inte spara filen.', 'Could not save the file.', 500);
+  }
+  return json(res, 200, r.question ? { ok: true, question: r.question, same: r.same } : { ok: true });
+}
+
 async function handle(req, res) {
   const ip = req.socket.remoteAddress;
   if (!ALLOWED_HOSTS.has(req.headers.host)) return send(res, 403, 'Fel adress');
@@ -195,7 +235,8 @@ async function handle(req, res) {
   const ctx = context(req);
 
   if (req.method === 'GET') {
-    if (url === '/tv' && !ctx.tv) return send(res, 403, 'TV-vyn öppnas bara på datorn som kör spelet.\nThe TV view only opens on the computer running the game.');
+    if (TV_ONLY.has(url) && !ctx.tv) return send(res, 403, 'TV-vyn öppnas bara på datorn som kör spelet.\nThe TV view only opens on the computer running the game.');
+    if (url === '/api/kategorier' || url === '/api/egna') return getApi(url, req, res, ctx);
     if (/^\/[jv]\/[\w-]{22}$/.test(url)) return send(res, 200, FILES['/'].body, 'text/html');
     if (Object.hasOwn(FILES, url)) return send(res, 200, FILES[url].body, FILES[url].type);
     if (url === '/events') return events(req, res, { ...ctx, tv: ctx.tv && /[?&]tv=1/.test(req.url) });
@@ -220,11 +261,31 @@ async function handle(req, res) {
   if (url === '/api/action') {
     if (limited(ip, 25, 'act')) return json(res, 429, { ok: false });
     const m = await readJson(req);
-    const ok = game.act(who(ctx), m);
+    const w = who(ctx), ok = game.act(w, m);
     if (ok) commit();
-    return json(res, 200, { ok });
+    // Kategoriväljaren behöver veta varför omgången inte gick att skapa.
+    const N = game.state().notice;
+    return json(res, 200, ok && m.type === 'build' && w.tv && N ? { ok, notice: N } : { ok });
+  }
+  // Redigeraren, bara från datorn som kör spelet.
+  if (url === '/api/egna' || url === '/api/egna/delete') {
+    if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
+    return ownApi(url, req, res);
   }
   return send(res, 404, '');
+}
+// GET /api/kategorier: kategorierna och hur många frågor som finns att ta per nivå och filter (inga frågetexter).
+// GET /api/egna: de egna frågorna och banken, med svar, till redigeraren. Båda bara från datorn som kör spelet.
+function getApi(url, req, res, ctx) {
+  if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin') return send(res, 403, 'Fel ursprung');
+  const G = game.state();
+  if (url === '/api/kategorier') {
+    return json(res, 200, { seq: G.seq, phase: G.phase, cats: catCounts({ bank: BANK, history: HISTORY.data() }), own: OWN.length });
+  }
+  if (url === '/api/egna') return json(res, 200, { cats: BANK.cats, own: OWN, bank: BASE, max: MAX_OWN, curated: OWN.filter((q) => CURATED_IDS.has(q.id)).map((q) => q.id) });
+  return send(res, 404, 'Finns inte');
 }
 function events(req, res, ctx) {
   const same = [...clients].filter((c) => (ctx.tv ? c.tv : c.sid && c.sid === ctx.sid));

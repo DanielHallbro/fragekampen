@@ -8,9 +8,11 @@ const SOURCE = path.resolve(__dirname, '..', '..');
 const SCRATCH = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mdk-e2e-'));
 // Frozen copy, so edits to the question files during the run (another agent edits them) can't change the boards between restarts.
 const PROJECT = path.join(SCRATCH, `snap-${Date.now()}`);
-fs.cpSync(SOURCE, PROJECT, { recursive: true, filter: (f) => !/(^|\/)(state\.json|history\.json|\.git)$/.test(f) });
+fs.cpSync(SOURCE, PROJECT, { recursive: true, filter: (f) => !/(^|\/)(state\.json|history\.json|\.git|egna\.json(\.tmp)?)$/.test(f) });
 const STATE = path.join(SCRATCH, `state-${Date.now()}.json`);
 const HISTORY = path.join(SCRATCH, `history-${Date.now()}.json`);
+// De egna frågorna i en egen fil, så att användarens bank/egna.json aldrig rörs.
+const EGNA = path.join(SCRATCH, `egna-${Date.now()}.json`);
 const PORT = 3999;
 // The boards as the server sees them: ids in questions.js looked up in the bank.
 const LOADED = require(path.join(PROJECT, 'bank.js')).loadAll(PROJECT);
@@ -28,7 +30,7 @@ function check(cond, msg) { if (cond) { passed++; } else { failures.push(msg); c
 let srv = null, LAN = null;
 function startServer() {
   return new Promise((resolve, reject) => {
-    srv = spawn(process.execPath, ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, HISTORY_FILE: HISTORY, COUNTDOWN: '1' } });
+    srv = spawn(process.execPath, ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, HISTORY_FILE: HISTORY, EGNA_FILE: EGNA, COUNTDOWN: '1' } });
     let out = '';
     const t = setTimeout(() => reject(new Error('server did not start: ' + out)), 8000);
     srv.stdout.on('data', (d) => {
@@ -105,10 +107,11 @@ class Client {
       req.end(data);
     });
   }
-  get(url, host = this.host) {
+  get(url, host = this.host, extra = {}) {
     return new Promise((resolve, reject) => {
-      http.get({ host: this.addr, port: PORT, path: url, headers: { ...this.headers(), Host: host } }, (res) => {
-        let b = ''; res.on('data', (d) => { b += d; }); res.on('end', () => resolve({ status: res.statusCode, text: b }));
+      http.get({ host: this.addr, port: PORT, path: url, headers: { ...this.headers(), Host: host, ...extra } }, (res) => {
+        let b = ''; res.on('data', (d) => { b += d; });
+        res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { /* text */ } resolve({ status: res.statusCode, text: b, body: j, headers: res.headers }); });
       }).on('error', reject);
     });
   }
@@ -141,10 +144,11 @@ const board = (name) => Q.find((b) => b.name === name);
 const PLAYER_FIN_KEYS = new Set(['cat', 'cat_en', 'q', 'q_en', 'max', 'myBet', 'myAnswer', 'mine']);
 const TV_FIN_KEYS_PRE = new Set(['cat', 'cat_en', 'q', 'q_en', 'betIds', 'ready', 'answered']);
 const SECRET_ANSWERS = {}; // pid -> unique answer text
+const OWN_SEEN = new Map(); // id -> own question made through the API, for the leak checks
 function audit(clients, players, tv, hostC) {
   // Every question the game can show: the boards, the whole bank (random rounds) and the built-in tiebreakers.
-  const allClues = Q.flatMap((b) => [...b.categories.flatMap((c) => c.clues), ...(b.tiebreak || [])])
-    .concat(BANK.questions.filter((q) => q.kind !== 'final'), require(path.join(PROJECT, 'game.js')).TIEBREAK);
+  const allClues = [...OWN_SEEN.values()].concat(Q.flatMap((b) => [...b.categories.flatMap((c) => c.clues), ...(b.tiebreak || [])])
+    .concat(BANK.questions.filter((q) => q.kind !== 'final'), require(path.join(PROJECT, 'game.js')).TIEBREAK));
   const CLUE_KEYS = new Set(['cat', 'cat_en', 'value', 'double', 'locked', 'buzz', 'result', 'at', 'opening', 'openAt', 'openMs', 'earlyMs', 'race', 'practice', 'tb', 'early', 'myRt']);
   for (const c of [...players, tv, hostC]) for (const { v, raw } of c.msgs) {
     check(!raw.includes('"doubles"') && !raw.includes('"cands"') && !raw.includes('"sids"') && !raw.includes('Token'), `${c.name} got internal state (${v.phase})`);
@@ -183,7 +187,9 @@ function audit(clients, players, tv, hostC) {
   for (const pc of players) {
     for (const { v, raw } of pc.msgs) {
       if (v.clue) check(!('q' in v.clue) && !('a' in v.clue) && !('fact' in v.clue) && !('accept' in v.clue), `${pc.name} got clue q/a in phase ${v.phase}`);
-      const body = JSON.stringify({ ...v, round: '', round_en: '' });
+      // Headings and the final question are public to players. A bank answer can appear in them
+      // (the answer "Sverige" and the category Sverige, a clue answer named in a final question). The key checks guard the rest.
+      const body = JSON.stringify({ ...v, round: '', round_en: '', ...(v.clue ? { clue: { ...v.clue, cat: '', cat_en: '' } } : {}), ...(v.fin ? { fin: { ...v.fin, cat: '', cat_en: '', q: '', q_en: '' } } : {}) });
       for (const k of allClues) if (body.includes(JSON.stringify(k.a).slice(1, -1)) && k.a.length > 6) check(false, `${pc.name} raw payload contains a clue answer "${k.a}" (${v.phase})`);
       if (v.fin) {
         for (const key of Object.keys(v.fin)) check(PLAYER_FIN_KEYS.has(key), `${pc.name} got fin.${key} in ${v.phase}`);
@@ -764,10 +770,177 @@ async function main() {
   check((await hostC.act('next')).ok, 'random next');
   await tv.waitFor((s) => s.phase === 'board' && s.used.length === 1, 'random board after restart');
 
+  await ownQuestions(tv, hostC, P, pid);
+
   audit(null, P, tv, hostC);
   const counts = [tv, hostC, ...P].map((c) => `${c.name}:${c.msgs.length}`).join(' ');
   console.log('messages audited', counts);
   for (const c of [tv, hostC, ...P]) c.close();
+}
+
+// From a board to the lobby: final with no bets or answers, a shared win if tied, then a new game.
+async function toLobby(tv, hostC) {
+  check((await hostC.act('finish')).ok, 'finish');
+  await hostC.waitFor((s) => s.phase === 'final-bet', 'final');
+  check((await hostC.act('fq', { force: true })).ok, 'fq');
+  await hostC.waitFor((s) => s.phase === 'final-answer', 'fa');
+  check((await hostC.act('fstop')).ok, 'fstop');
+  await hostC.waitFor((s) => s.phase === 'final-judge', 'fj');
+  check((await hostC.act('freveal')).ok, 'freveal');
+  await tv.waitFor((s) => s.phase === 'final-reveal', 'fr');
+  for (let i = 0; i < 8 && tv.st.phase === 'final-reveal'; i++) { const sq = tv.st.seq; check((await tv.act('fnext')).ok, 'fnext'); await tv.waitFor((s) => s.seq > sq, 'fnext'); }
+  if (tv.st.phase === 'tiebreak') check((await tv.act('tieshare')).ok, 'shared win');
+  await tv.waitFor((s) => s.phase === 'end', 'end');
+  check((await tv.act('newgame')).ok, 'newgame');
+  await Promise.all([tv, hostC].map((c) => c.waitFor((s) => s.phase === 'lobby', 'lobby')));
+}
+
+// ---------- phase (b): the category picker and the editor for own questions ----------
+async function ownQuestions(tv, hostC, P, pid) {
+  const lanTv = new Client('lan-tv', 'tv'); lanTv.host = LAN; // 127.0.0.1 but the LAN Host header
+  // Pages and API are for the computer only.
+  for (const u of ['/tv/kategorier', '/tv/egna', '/api/egna', '/api/kategorier']) {
+    check((await hostC.get(u)).status === 403, `phone GET ${u} refused`);
+    check((await P[0].get(u)).status === 403, `player GET ${u} refused`);
+    check((await lanTv.get(u)).status === 403, `GET ${u} with the LAN Host refused`);
+  }
+  for (const u of ['/tv/kategorier', '/tv/egna']) {
+    const r = await tv.get(u);
+    check(r.status === 200 && /<script src="\/(kategorier|egna)\.js"><\/script>/.test(r.text) && !/<script>|style=/.test(r.text), `TV GET ${u}: page without inline code`);
+    check(/script-src 'self'/.test(r.headers['content-security-policy']), `${u} has the strict CSP`);
+  }
+  check((await tv.get('/api/egna', undefined, { 'Sec-Fetch-Site': 'cross-site' })).status === 403, 'cross-site GET /api/egna refused');
+  const good = (level, extra = {}) => ({ cats: ['godis'], level, tag: 'alla', q: `Egen godisfråga nummer ${level}?`, a: `EgetGodissvar${level}`, ...extra });
+  check((await hostC.post('/api/egna', good(1))).status === 403, 'phone POST /api/egna refused');
+  check((await hostC.post('/api/egna/delete', { id: 'egen-x' })).status === 403, 'phone POST /api/egna/delete refused');
+  check((await lanTv.post('/api/egna', good(1))).status === 403, 'POST /api/egna with the LAN Host refused');
+  check((await tv.post('/api/egna', good(1), { origin: 'http://evil.example' })).status === 403, 'POST /api/egna bad Origin refused');
+  check((await tv.post('/api/egna', good(1), { origin: null })).status === 403, 'POST /api/egna missing Origin refused');
+  check((await tv.post('/api/egna', good(1), { ctype: 'text/plain' })).status === 415, 'POST /api/egna wrong content-type refused');
+  // The server stops reading at 16 KB: an error, or the connection is cut before the body is read.
+  const big = await tv.post('/api/egna', { ...good(1), fact: 'x'.repeat(17000) }).catch(() => ({ status: 'cut' }));
+  check([400, 'cut'].includes(big.status), `POST /api/egna over 16 KB refused (${big.status})`);
+  check(!fs.existsSync(EGNA), 'nothing written by refused requests');
+  await sleep(1100);
+  // Bad input: 400 with the error in both languages.
+  let r = await tv.post('/api/egna', { ...good(1), a: '' });
+  check(r.status === 400 && /svaret/.test(r.body.error) && /answer/.test(r.body.error_en), `missing answer refused: ${r.text}`);
+  r = await tv.post('/api/egna', { ...good(1), cats: ['finns-inte'] });
+  check(r.status === 400 && r.body.error_en, 'unknown category refused');
+  r = await tv.post('/api/egna', [good(1)]);
+  check(r.status === 400, 'array body refused');
+  // Create five, one per level.
+  const made = [];
+  for (let level = 1; level <= 5; level++) {
+    await sleep(150);
+    r = await tv.post('/api/egna', good(level, level === 1 ? { accept: 'godis ett, godis 1', q_en: 'Own sweets question?', a_en: 'OwnSweetsAnswer1' } : {}));
+    check(r.status === 200 && r.body.ok && /^egen-[0-9a-f]{10}$/.test(r.body.question.id) && r.body.question.tags.join() === 'alla,egen' && r.body.question.level === level, `create own ${level}: ${r.text}`);
+    made.push(r.body.question);
+    OWN_SEEN.set(r.body.question.id, r.body.question);
+  }
+  check(made[0].accept.join('|') === 'godis ett|godis 1' && !('src' in made[0]), 'accept split on commas, src optional');
+  check((fs.statSync(EGNA).mode & 0o777) === 0o600, 'egna.json is 0600');
+  let file = JSON.parse(fs.readFileSync(EGNA, 'utf8'));
+  check(file.v === 1 && file.questions.length === 5 && file.questions[2].id === made[2].id, 'egna.json has the five questions');
+  check(!fs.existsSync(`${EGNA}.tmp`), 'no tmp file left');
+  // Edit one.
+  await sleep(150);
+  r = await tv.post('/api/egna', { ...good(3), id: made[2].id, q: 'Ändrad godisfråga?', fact: 'Ny fakta.' });
+  check(r.status === 200 && r.body.question.id === made[2].id && r.body.question.q === 'Ändrad godisfråga?', `edit own: ${r.text}`);
+  made[2] = r.body.question; OWN_SEEN.set(made[2].id, made[2]);
+  file = JSON.parse(fs.readFileSync(EGNA, 'utf8'));
+  check(file.questions.length === 5 && file.questions.find((q) => q.id === made[2].id).fact === 'Ny fakta.', 'edit saved to the file');
+  r = await tv.post('/api/egna', { ...good(3), id: BANK.questions[0].id });
+  check(r.status === 400, 'a bank/*.js question cannot be edited');
+  // The same answer as a bank question: saved, with a warning.
+  await sleep(150);
+  const twin = BANK.questions.find((q) => q.kind === 'clue');
+  r = await tv.post('/api/egna', { cats: ['musik'], level: 2, tag: 'ung', q: 'Dubblettfråga?', a: twin.a.toUpperCase() });
+  check(r.status === 200 && r.body.same.includes(twin.id), `duplicate answer warning: ${r.text}`);
+  const dup = r.body.question;
+  // GET /api/egna: own questions and the read-only bank.
+  r = await tv.get('/api/egna');
+  check(r.status === 200 && r.body.own.length === 6 && r.body.bank.length === BANK.questions.length && r.body.max === 2000 && r.body.cats.godis, 'GET /api/egna');
+  // Delete.
+  await sleep(150);
+  r = await tv.post('/api/egna/delete', { id: dup.id });
+  check(r.status === 200 && r.body.ok, 'delete own');
+  r = await tv.post('/api/egna/delete', { id: dup.id });
+  check(r.status === 400 && r.body.error_en, 'delete twice refused');
+  check(JSON.parse(fs.readFileSync(EGNA, 'utf8')).questions.length === 5, 'file has five after delete');
+  // Rate limit on the editor API.
+  await sleep(1100);
+  const many = await Promise.all(Array.from({ length: 14 }, () => tv.post('/api/egna/delete', { id: 'egen-0' })));
+  check(many.filter((x) => x.status === 429).length >= 3, `editor API is rate limited (${many.map((x) => x.status).join(',')})`);
+  await sleep(1100);
+
+  // The picker sees the own questions at once, without a restart. Counts only, no question text.
+  await toLobby(tv, hostC);
+  r = await tv.get('/api/kategorier');
+  const picker = r;
+  check(r.status === 200 && r.body.phase === 'lobby' && r.body.own === 5 && Number.isInteger(r.body.seq), 'GET /api/kategorier');
+  const godis = r.body.cats.find((c) => c.id === 'godis');
+  check(godis && godis.n['|1'].join() === '1,1,1,1,1' && godis.n['alla|1'].join() === '1,1,1,1,1' && godis.n['ung|1'].join() === '1,1,1,1,1', `own counts for godis: ${JSON.stringify(godis && godis.n)}`);
+  check(r.body.cats.find((c) => c.id === 'musik').n['|1'].join() === '0,0,0,0,0', 'musik has no own questions');
+  check(!made.some((q) => r.text.includes(q.a) || r.text.includes(q.q)) && !/"(q|a)":/.test(r.text), 'picker data has no question text');
+  // Unfillable with "only my own": a clear message, no board.
+  const nBoards = tv.st.boards.length;
+  r = await tv.act('build', { cats: ['godis', 'musik'], own: true });
+  check(r.ok && r.notice && /Musik \(saknar 100, 200, 300, 400, 500\)/.test(r.notice.error) && /Music \(missing/.test(r.notice.error_en), `unfillable category message: ${JSON.stringify(r)}`);
+  await tv.waitFor((s) => s.notice, 'notice on the TV');
+  check(tv.st.boards.length === nBoards, 'no board made');
+  check((await hostC.act('build', { cats: ['godis'] })).ok === true, 'host may build too');
+  check((await P[0].act('build', { cats: ['godis'] })).ok === false, 'player cannot build');
+  // Own questions in godis plus two bank categories: the board is selected in the lobby.
+  // Two bank categories that have questions at every level right now (the last two rounds are excluded).
+  const full = picker.body.cats.filter((c) => c.id !== 'godis' && c.n['|0'].every((x) => x > 0)).slice(0, 2).map((c) => c.id);
+  check(full.length === 2, `two full categories: ${full}`);
+  r = await tv.act('build', { cats: ['godis', ...full], own: false });
+  check(r.ok && !r.notice, `build: ${JSON.stringify(r)}`);
+  r = await tv.act('build', { cats: ['godis'], own: true });
+  check(r.ok && !r.notice, `build own: ${JSON.stringify(r)}`);
+  await tv.waitFor((s) => s.boards.at(-1).name === 'Vald omgång' && s.pick === s.boards.length - 1, 'custom board selected');
+  check(!('notice' in tv.st), 'notice cleared');
+  check((await tv.act('start')).ok, 'start custom board');
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'board' && s.round === 'Vald omgång', 'custom board')));
+  check(tv.st.cats.join() === BANK.cats.godis.sv, `custom board categories ${tv.st.cats}`);
+  const H = readHistory();
+  check(made.every((q) => H.used[q.id] === H.round), 'own questions stamped in the history');
+  // Play an own clue: Bertil right.
+  check((await hostC.act('select', { c: 0, r: 0 })).ok, 'select own clue');
+  await hostC.waitFor((s) => s.phase === 'clue' && s.clue.q === made[0].q && s.clue.a === made[0].a && s.clue.accept.join() === made[0].accept.join(), 'host sees own q, a and accept');
+  await tv.waitFor((s) => s.phase === 'clue' && s.clue.q === made[0].q && !('a' in s.clue), 'tv sees own q, not a');
+  check((await hostC.act('open')).ok, 'open own clue');
+  const oa = await lightUp(P[1]);
+  check((await buzzRt(P[1], oa, 180)).ok, 'Bertil buzzes own clue');
+  await hostC.waitFor((s) => s.phase === 'buzzed' && s.clue.buzz === pid.Bertil, 'own buzzed');
+  check((await hostC.act('judge', { ok: true })).ok, 'own clue right');
+  await tv.waitFor((s) => s.phase === 'reveal' && s.clue.a === made[0].a, 'tv reveals own answer');
+  check(readHistory().stats[made[0].id].correct === 1, 'own clue counted in statistics');
+  check((await hostC.act('next')).ok, 'next after own clue');
+  await hostC.waitFor((s) => s.phase === 'board', 'board after own clue');
+  // Delete an own question that the running board uses: no crash, the square gets another 500 question in Godis.
+  await sleep(150);
+  r = await tv.post('/api/egna/delete', { id: made[4].id });
+  check(r.status === 200, 'delete own question used on the board');
+  OWN_SEEN.set(made[4].id, made[4]);
+  await sleep(200);
+  check(tv.st.phase === 'board' && tv.st.cats.length === 1 && tv.st.used.join() === '0,0', 'board still running after the delete');
+  const live = JSON.parse(fs.readFileSync(STATE, 'utf8')).game.rnd.categories[0].clues;
+  check(live[4] !== made[4].id && BANK.questions.some((q) => q.id === live[4] && q.level === 5 && q.cats.includes('godis')), `square replaced with a bank 500 in godis: ${live[4]}`);
+  // Restart: the board resumes (own questions are not in the board hash).
+  console.log('restarting server on a custom board');
+  await stopServer(); await sleep(300); await startServer();
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'board' && s.role !== 'guest' && s.round === 'Vald omgång', 'resume custom', 6000)));
+  check(tv.st.used.join() === '0,0' && tv.st.players.find((x) => x.id === pid.Bertil).score > 0, 'custom board resumed with scores');
+  r = await tv.get('/api/egna');
+  check(r.body.own.length === 4 && !r.body.own.some((q) => q.id === made[4].id), 'own questions loaded from the file after restart');
+  check((await hostC.act('select', { c: 0, r: 4 })).ok, 'select the replaced square');
+  await hostC.waitFor((s) => s.phase === 'clue' && s.clue.q === BANK.questions.find((q) => q.id === live[4]).q, 'replaced square shows the bank question');
+  check((await hostC.act('reveal')).ok, 'reveal replaced');
+  await hostC.waitFor((s) => s.phase === 'reveal', 'reveal replaced');
+  check((await hostC.act('next')).ok, 'next replaced');
+  await hostC.waitFor((s) => s.phase === 'board', 'board again');
 }
 
 main().catch((e) => { failures.push('EXCEPTION ' + e.stack); console.log(e.stack); })

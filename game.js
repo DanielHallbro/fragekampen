@@ -1,6 +1,6 @@
 'use strict';
 // Spelets regler, utan nätverk. Används av servern och av testerna.
-const { checkText, makeBoard, resolveBoards, boardIds } = require('./bank.js');
+const { checkText, makeBoard, resolveBoards, boardIds, repairBoard, pickFilter, gaps, AUD_FILTERS, BOARD_CATS } = require('./bank.js');
 const { createHistory } = require('./history.js');
 const OPEN_MS = 15000;      // tid att buzza
 const ANSWER_MS = 15000;    // tid att säga svaret efter buzzen. Sedan avgör värden, inget händer av sig självt.
@@ -27,6 +27,8 @@ const TIEBREAK = [
   { q: 'Vilket djur brukar kallas djungelns konung?', a: 'Lejonet', accept: 'Lejon', fact: 'Lejon lever egentligen mest på savannen, inte i djungeln.',
     q_en: 'Which animal is called the king of the jungle?', a_en: 'The lion', accept_en: 'Lion', fact_en: 'Lions actually live mostly on the savanna, not in the jungle.' },
 ];
+// Namnet på en omgång som byggts i kategoriväljaren.
+const PICKED_NAME = { name: 'Vald omgång', name_en: 'Custom round' };
 // Kategorin som visas för en skiljefråga.
 const TIE_CAT = { name: 'Skiljefråga', name_en: 'Tiebreaker' };
 // Övningsfrågan som används när omgången inte har någon egen.
@@ -179,16 +181,33 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     S.board = firstFree(S.played);
     S.rnd = saved.rnd || null;
   }
-  // Den slumpade omgången sparas med id och slås upp i banken. Finns inte frågorna kvar försvinner den.
+  // Den slumpade omgången sparas med id och slås upp i banken. Har en fråga försvunnit (en egen fråga som tagits bort)
+  // byts den mot en annan på samma nivå. Går omgången inte att laga försvinner den.
   let rndBoard = null;
   function setRnd(r) {
     S.rnd = null;
     rndBoard = null;
-    const x = r && typeof r === 'object' ? resolveBoards([r], bank) : { error: true };
-    if (!x.error && x.boards[0] && x.boards[0].categories.length) { S.rnd = r; rndBoard = x.boards[0]; }
+    const fixed = repairBoard(r, { bank, rand, history: history.data() });
+    const x = fixed ? resolveBoards([fixed], bank) : { error: true };
+    if (!x.error && x.boards[0] && x.boards[0].categories.length) { S.rnd = fixed; rndBoard = x.boards[0]; }
   }
-  setRnd(S.rnd);
   const all = () => (rndBoard ? [...boards, rndBoard] : boards);
+  // Lagar den slumpade omgången. Tappade den kategorier mitt i spelet stämmer inte tavlan längre, och då börjar spelet om i lobbyn.
+  // Returnerar true om något ändrades.
+  function refreshRnd() {
+    const before = S.rnd, active = S.board === boards.length && !!before;
+    const cats = before && Array.isArray(before.categories) ? before.categories.length : 0;
+    setRnd(before);
+    if (S.rnd === before) return false;
+    if (active && S.phase !== 'lobby' && (!S.rnd || S.rnd.categories.length !== cats)) {
+      S.players.forEach((p) => { p.score = 0; });
+      Object.assign(S, { used: [], won: {}, clue: null, turn: null, doubles: [], fin: null, intro: null, practice: false, fresh: false, tie: null, phase: 'lobby' });
+      S.seq++;
+    }
+    if ((active && !S.rnd) || !all()[S.board]) S.board = firstFree(S.played);
+    return true;
+  }
+  refreshRnd();
   if (!Number.isInteger(S.board) || !all()[S.board]) S.board = 0;
   const SLIDES = slides(countdownMs, finalMs);
   const tieList = () => [...(all()[S.board].tiebreak || []), ...TIEBREAK];
@@ -379,7 +398,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       if (p === 'lobby') {
         v.pick = S.board;
         v.boards = all().map((x) => ({ name: x.name, name_en: en(x, 'name'), played: S.played.includes(x.name), ...(x.random ? { random: true } : {}) }));
-        if (S.notice) v.notice = S.notice;
+        if (S.notice) v.notice = { error: S.notice.error, error_en: S.notice.error_en };
       }
     }
     if (S.practice) v.practice = true;
@@ -464,6 +483,39 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     return { id: p.id, isNew: true };
   }
 
+  // Kategoriväljaren: en omgång med de valda kategorierna, i ordning. rest = slumpa kategorier till de tomma platserna.
+  // aud och own är filtret (se pickFilter i bank.js). Går en vald kategori inte att fylla skapas ingen omgång,
+  // och S.notice säger vilken och vilka nivåer som saknas.
+  function build(m) {
+    if (S.phase !== 'lobby' || !Array.isArray(m.cats) || m.cats.length > BOARD_CATS) return false;
+    if (!m.cats.every((c) => typeof c === 'string' && has(bank.cats, c)) || new Set(m.cats).size !== m.cats.length) return false;
+    if ((m.rest !== undefined && typeof m.rest !== 'boolean') || (m.own !== undefined && typeof m.own !== 'boolean')) return false;
+    const aud = m.aud === undefined ? '' : m.aud;
+    if (!AUD_FILTERS.includes(aud) || (!m.cats.length && !m.rest)) return false;
+    const tagFilter = pickFilter({ aud, own: !!m.own }), H = history.data();
+    const r = makeBoard({ bank, cats: m.cats, tagFilter, rand, history: H, size: m.rest ? BOARD_CATS : m.cats.length, name: PICKED_NAME });
+    if (!r.error && r.missing.length) {
+      const g = gaps({ bank, cats: r.missing, tagFilter, history: H });
+      const part = (lang) => g.map((x) => {
+        const name = bank.cats[x.cat][lang === 'sv' ? 'sv' : 'en'];
+        if (!x.levels.length) return lang === 'sv' ? `${name} (frågorna räcker inte till alla valda)` : `${name} (not enough questions for all your picks)`;
+        const pts = x.levels.map((l) => l * 100).join(', ');
+        return lang === 'sv' ? `${name} (saknar ${pts})` : `${name} (missing ${pts})`;
+      });
+      const join = (xs, and) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} ${and} ${xs[xs.length - 1]}` : xs[0]);
+      S.notice = { error: `Det gick inte att fylla ${join(part('sv'), 'och')}. Välj en annan kategori eller ändra filtret.`,
+        error_en: `Could not fill ${join(part('en'), 'and')}. Choose another category or change the filter.`, missing: g };
+      return true;
+    }
+    if (r.error) { S.notice = { error: r.error, error_en: r.error_en }; return true; }
+    S.notice = null;
+    setRnd(r.board);
+    if (!rndBoard) return false;
+    S.played = S.played.filter((n) => n !== rndBoard.name);
+    S.board = boards.length;
+    return true;
+  }
+
   // Returnerar true om något ändrades.
   function act(who, m) {
     const k = S.clue, F = S.fin;
@@ -502,6 +554,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         S.board = boards.length;
         return true;
       }
+      case 'build': return build(m);
       case 'start':
         if (S.phase !== 'lobby' || !S.host || S.players.length < 2) return false;
         if (m.intro !== undefined && typeof m.intro !== 'boolean') return false;
@@ -672,6 +725,9 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       default: return false;
     }
   }
-  return { state: () => S, view, join, act };
+  // Frågebanken har ändrats medan servern kör (egna frågor). Den slumpade omgången slås upp igen och lagas vid behov.
+  // Returnerar true om något ändrades.
+  function bankChanged() { const had = !!S.rnd; return refreshRnd() || had; }
+  return { state: () => S, view, join, act, bankChanged };
 }
-if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, PRACTICE, TIEBREAK, slides };
+if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, PRACTICE, TIEBREAK, PICKED_NAME, slides };

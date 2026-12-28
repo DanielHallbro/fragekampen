@@ -32,12 +32,13 @@ function page(file, cls, lang = 'sv', pathname = '/', route) {
     document: { createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), addEventListener() {}, hidden: false, querySelector: (s) => (s.endsWith('.app') ? appEl : s.endsWith('.bar') ? bar : s.endsWith('.offline') ? off : body.querySelector(s)), documentElement: {} },
     location: { pathname }, history: { replaceState() {} }, navigator: {}, localStorage: { getItem: (k) => (k === 'sprak' && lang === 'en' ? 'en' : null), setItem() {} },
     EventSource: class { constructor() { es = this; this.listeners = {}; } addEventListener(t, f) { this.listeners[t] = f; } close() {} },
-    fetch: async (u, o) => { const b = JSON.parse(o.body); posts.push({ url: u, ...b }); const r = route ? route(u, b) : { ok: true }; return { json: async () => r }; },
+    fetch: async (u, o = {}) => { const b = o.body ? JSON.parse(o.body) : null; if (b) posts.push({ url: u, ...b }); const r = route ? route(u, b) : { ok: true }; return { ok: true, json: async () => r }; },
     setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, Date, Math, JSON, String, Number, Object, Array, Set, Map, console, Promise,
     matchMedia: () => ({ matches: false }), performance: { now: () => 0 }, requestAnimationFrame() {}, AudioContext: class {},
     qrcode: () => ({ addData() {}, make() {}, getModuleCount: () => 21, isDark: () => false }), createMusic: () => () => {},
   };
   vm.createContext(ctx);
+  if (cls === 'desk') body.kids = [appEl];
   for (const f of ['common.js', ...(cls === 'tv' ? ['music.js'] : []), file]) vm.runInContext(fs.readFileSync(path.join(ROOT, 'public', f), 'utf8'), ctx, { filename: f });
   const labels = () => [...appEl.all(), ...bar.all()].map((e) => e.attrs['aria-label']).filter(Boolean).join(' | ');
   // Ett tryck på den stora knappen, som med ett finger.
@@ -79,7 +80,8 @@ function leftovers(pg, who, where) {
   if (m) bad.push(...m);
   const w = txt.match(new RegExp(SV_WORDS.source, 'giu'));
   if (w) bad.push(...w);
-  for (const x of svT) if (txt.includes(x) && x !== T.lang.en) bad.push(x);
+  // T.lang.sv är ordet English, som också står i engelska texter som "English (optional)".
+  for (const x of svT) if (txt.includes(x) && x !== T.lang.en && x !== T.lang.sv) bad.push(x);
   if (bad.length) { console.log(`!! SVENSKA i engelskt läge, ${who} ${where}: ${[...new Set(bad)].join(', ')}`); process.exitCode = 1; }
   return bad.length;
 }
@@ -287,7 +289,120 @@ function randomLobby(lang) {
     }
   }
 }
+// Kategoriväljaren och redigeraren mot riktiga data från testbanken, med egna frågor.
+const { catCounts } = require(path.join(ROOT, 'bank.js'));
+const { upsertOwn } = require(path.join(ROOT, 'egna.js'));
+const FIX = require(path.join(ROOT, 'test/fixture-bank.js'));
+for (const c of Object.values(FIX.cats)) CONTENT.add(c.sv);
+for (const q of FIX.questions) for (const x of [q.q, q.a]) CONTENT.add(x);
+const OWN_TEXT = ['Egen geofråga', 'Eget svar', 'Kopia av svaret', 'MUS SVAR 11', 'Halvfärdig'];
+OWN_TEXT.forEach((x) => CONTENT.add(x));
+function ownSetup() {
+  let own = [], n = 0;
+  const opts = { cats: FIX.cats, base: FIX.questions, newId: () => `egen-s${++n}` };
+  for (let level = 1; level <= 5; level++) own = upsertOwn(own, { cats: ['geo'], level, tag: 'alla', q: `${OWN_TEXT[0]} ${level}`, a: `${OWN_TEXT[1]} ${level}` }, opts).own;
+  const bank = { cats: FIX.cats, questions: [...FIX.questions, ...own] };
+  const g = createGame({ boards: BOARDS, bank, rand: () => 0.3, randInt: () => 0, newId: () => 'p', isOnline: () => true, onChange: () => {} });
+  const S = g.state(); ['Anna', 'Bert'].forEach((x) => g.join(x)); S.host = 'h';
+  // Som servern: GET-svaren och åtgärderna.
+  const route = (u, b) => {
+    if (!b && u === '/api/kategorier') return { seq: S.seq, phase: S.phase, cats: catCounts({ bank, history: { round: 0, used: {}, stats: {} } }), own: own.length };
+    if (!b && u === '/api/egna') return { cats: FIX.cats, own, bank: FIX.questions, max: 2000, curated: [] };
+    if (u === '/api/action') { const ok = g.act({ tv: true }, b); return ok && b.type === 'build' && S.notice ? { ok, notice: S.notice } : { ok }; }
+    if (u === '/api/egna/delete') { own = own.filter((q) => q.id !== b.id); bank.questions = [...FIX.questions, ...own]; return { ok: true }; }
+    if (u === '/api/egna') { const r = upsertOwn(own, b, opts); if (r.error) return r; own = r.own; bank.questions = [...FIX.questions, ...own]; return { ok: true, question: r.question, same: r.same }; }
+    return { ok: false };
+  };
+  return { g, S, route, own: () => own };
+}
+const find = (pg, pred) => pg.app.all().find(pred);
+const btn = (pg, label) => find(pg, (e) => e.tag === 'button' && e.textContent.replace(/\s+/g, ' ').replace(' )', ')').replace('( ', '(').trim() === label);
+async function pickerPage(lang) {
+  const en = lang === 'en', X = ownSetup();
+  const pg = page('kategorier.js', 'desk', lang, '/tv/kategorier', X.route);
+  await sleep(5);
+  console.log(`\nVÄLJARE ${lang}: ${pg.text()}`.slice(0, 600));
+  expect(pg, 'VÄLJARE', 'start', en ? /Choose categories/ : /Välj kategorier/, en ? /Geography/ : /Geografi/, en ? /Every level covered/ : /Alla nivåer finns/,
+    en ? /Empty category.*Missing 100, 200, 300, 400, 500/ : /Tom kategori.*Saknar 100, 200, 300, 400, 500/, en ? /Empty slot/ : /Tom plats/, en ? /Only my own questions \(5\)/ : /Bara egna frågor \(5\)/);
+  if (en) { checked++; leftovers(pg, 'VÄLJARE', 'start'); }
+  // Sök och välj med Enter, klicka en kategori i listan, slumpa resten.
+  const search = find(pg, (e) => e.tag === 'input');
+  search.listeners.input[0]({ target: { value: 'mus' } });
+  if (pg.app.querySelectorAll('.cat').filter((e) => e.tag === 'button').length !== 1) { console.log('!! sökningen filtrerar inte'); process.exitCode = 1; }
+  search.listeners.keydown[0]({ key: 'Enter' });
+  const geo = find(pg, (e) => e.tag === 'button' && e.className.startsWith('cat') && /Geogra/.test(e.textContent));
+  geo.click();
+  expect(pg, 'VÄLJARE', 'två valda', en ? /Remove|Music.*Geography/ : /Musik.*Geografi/, en ? /2 of 6 categories/ : /2 av 6 kategorier/);
+  btn(pg, en ? 'Random for the rest' : 'Slumpa resten').click();
+  const slots = pg.app.querySelectorAll('.take');
+  if (slots.length !== 6) { console.log(`!! Slumpa resten gav ${slots.length} platser`); process.exitCode = 1; }
+  if (en) { checked++; leftovers(pg, 'VÄLJARE', 'sex valda'); }
+  // Ta bort en, flytta upp en.
+  slots[5].click();
+  find(pg, (e) => e.className === 'up').click();
+  if (pg.app.querySelectorAll('.take').length !== 5) { console.log('!! en plats gick inte att ta bort'); process.exitCode = 1; }
+  // Bara egna frågor och en kategori som saknar egna frågor: meddelandet från spelet syns, sidan står kvar.
+  btn(pg, en ? 'Clear' : 'Töm').click();
+  btn(pg, en ? 'Only my own questions (5)' : 'Bara egna frågor (5)').click();
+  find(pg, (e) => e.tag === 'button' && e.className.startsWith('cat') && /Musik|Music/.test(e.textContent)).click();
+  btn(pg, en ? 'Create round' : 'Skapa omgång').click();
+  await sleep(5);
+  expect(pg, 'VÄLJARE', 'fel', en ? /Could not fill Music \(missing 100, 200, 300, 400, 500\)/ : /Det gick inte att fylla Musik \(saknar 100, 200, 300, 400, 500\)/);
+  if (pg.ctx.location.href) { console.log('!! väljaren gick till lobbyn trots felet'); process.exitCode = 1; }
+  if (en) { checked++; leftovers(pg, 'VÄLJARE', 'fel'); }
+  // Geo med egna frågor går: omgången skapas och sidan går till lobbyn.
+  btn(pg, en ? 'Clear' : 'Töm').click();
+  find(pg, (e) => e.tag === 'button' && e.className.startsWith('cat') && /Geogra/.test(e.textContent)).click();
+  btn(pg, en ? 'Create round' : 'Skapa omgång').click();
+  await sleep(5);
+  if (pg.ctx.location.href !== '/tv' || !X.S.rnd || !X.S.rnd.categories[0].clues.every((id) => /^egen-/.test(id))) { console.log(`!! omgången skapades inte (${pg.ctx.location.href}, ${pg.text().slice(-200)})`); process.exitCode = 1; }
+  // Lobbyn på TV:n har länkarna till sidorna.
+  const tv = page('tv.js', 'tv', lang);
+  tv.feed(X.g.view({ tv: true }));
+  expect(tv, 'TV', 'lobby med vald omgång', en ? /Custom round.*Choose categories.*My questions/ : /Vald omgång.*Välj kategorier.*Egna frågor/);
+  if (!tv.app.all().some((e) => e.tag === 'a' && e.attrs.href === '/tv/kategorier') || !tv.app.all().some((e) => e.tag === 'a' && e.attrs.href === '/tv/egna')) { console.log('!! lobbyn saknar länkarna'); process.exitCode = 1; }
+  if (en) { CONTENT.add('Vald omgång'); checked++; leftovers(tv, 'TV', 'lobby med vald omgång'); }
+}
+async function editorPage(lang) {
+  const en = lang === 'en', X = ownSetup();
+  const pg = page('egna.js', 'desk', lang, '/tv/egna', X.route);
+  await sleep(5);
+  console.log(`\nREDIGERARE ${lang}: ${pg.text()}`.slice(0, 600));
+  expect(pg, 'REDIGERARE', 'start', en ? /My questions/ : /Egna frågor/, en ? /Your questions \(5 of at most 2000\)/ : /Dina frågor \(5 av högst 2000\)/, /Egen geofråga 1/,
+    en ? /Questions in the bank \(read only\)/ : /Frågor i banken \(kan inte ändras här\)/, en ? /Showing 60 of 77/ : /Visar 60 av 77/,
+    en ? /New question.*Categories \(one or more\)/ : /Ny fråga.*Kategorier \(en eller flera\)/, en ? /English \(optional\)/ : /Engelska \(valfritt\)/);
+  if (en) { checked++; leftovers(pg, 'REDIGERARE', 'start'); }
+  // Fyll i en ny fråga med ett svar som redan finns: varningen syns direkt.
+  const field = (label) => { const l = find(pg, (e) => e.tag === 'label' && e.kids[0] && e.kids[0].textContent === label); return l.kids[1]; };
+  const type = (el, v) => { el.value = v; (el.listeners.input || []).forEach((f) => f({ target: el })); };
+  find(pg, (e) => e.tag === 'input' && e.attrs.type === 'checkbox' && e.attrs.value === 'mus').checked = true;
+  type(field(en ? 'Question' : 'Fråga'), 'Kopia av svaret?');
+  type(field(en ? 'Answer' : 'Svar'), 'MUS SVAR 11');
+  expect(pg, 'REDIGERARE', 'samma svar', en ? /The answer already exists in the bank: "mus fråga 11" \(mus-11\)/ : /Svaret finns redan i banken: "mus fråga 11" \(mus-11\)/);
+  btn(pg, en ? 'Save' : 'Spara').click();
+  await sleep(5);
+  expect(pg, 'REDIGERARE', 'sparad', en ? /Saved\. The answer already exists in the bank: mus-11/ : /Sparat\. Svaret finns redan i banken: mus-11/, en ? /Edit question egen-s6/ : /Ändra fråga egen-s6/,
+    en ? /Your questions \(6 of/ : /Dina frågor \(6 av/);
+  const saved = X.own().find((q) => q.id === 'egen-s6');
+  if (!saved || saved.cats.join() !== 'mus' || saved.level !== 1 || saved.tags.join() !== 'alla,egen') { console.log(`!! sparad fråga ${JSON.stringify(saved)}`); process.exitCode = 1; }
+  if (en) { checked++; leftovers(pg, 'REDIGERARE', 'sparad'); }
+  // Byt språk mitt i: det ifyllda står kvar.
+  type(field(en ? 'Fact shown afterwards' : 'Fakta som visas efteråt'), 'Halvfärdig');
+  find(pg, (e) => e.className === 'lang').click();
+  const kept = find(pg, (e) => e.tag === 'textarea' && e.value === 'Halvfärdig');
+  if (!kept) { console.log('!! språkbytet tappade det ifyllda'); process.exitCode = 1; }
+  find(pg, (e) => e.className === 'lang').click();
+  // Ta bort, i två steg.
+  const del = btn(pg, en ? 'Delete the question' : 'Ta bort frågan');
+  del.listeners.click[0]({ target: del });
+  del.listeners.click[0]({ target: del });
+  await sleep(5);
+  expect(pg, 'REDIGERARE', 'borttagen', en ? /Deleted\./ : /Borttagen\./, en ? /Your questions \(5 of/ : /Dina frågor \(5 av/);
+  if (X.own().some((q) => q.id === 'egen-s6')) { console.log('!! frågan togs inte bort'); process.exitCode = 1; }
+  if (en) { checked++; leftovers(pg, 'REDIGERARE', 'borttagen'); }
+}
 (async () => {
+  for (const lang of ['sv', 'en']) { await pickerPage(lang); await editorPage(lang); }
   randomLobby('sv');
   randomLobby('en');
   await flow('sv', 1);

@@ -267,6 +267,73 @@ const T = {
   subTie: { sv: (r) => `${r}, skiljefråga`, en: (r) => `${r}, tiebreaker` },
   subLeft: { sv: (r, n) => `${r}, ${n} frågor kvar`, en: (r, n) => `${r}, ${n} questions left` },
   youHost: { sv: 'Du är värd', en: "You're the host" },
+  // Kategoriväljaren och redigeraren, på datorn
+  pickTitle: { sv: 'Välj kategorier', en: 'Choose categories' },
+  ownTitle: { sv: 'Egna frågor', en: 'My questions' },
+  toLobby: { sv: 'Tillbaka till lobbyn', en: 'Back to the lobby' },
+  loading: { sv: 'Laddar...', en: 'Loading...' },
+  noMatch: { sv: 'Inget matchar.', en: 'Nothing matches.' },
+  searchCats: { sv: 'Sök kategori', en: 'Search categories' },
+  audLabel: { sv: 'Publik', en: 'Audience' },
+  audAny: { sv: 'Alla frågor', en: 'All questions' },
+  audAlla: { sv: 'Passar alla', en: 'Suits everyone' },
+  audUng: { sv: 'Yngre och alla', en: 'Younger and everyone' },
+  audOld: { sv: 'Äldre och alla', en: 'Older and everyone' },
+  onlyOwn: { sv: 'Bara egna frågor', en: 'Only my own questions' },
+  levelsHead: { sv: 'Frågor per nivå som inte varit med de två senaste omgångarna', en: 'Questions per level not used in the last two rounds' },
+  catReady: { sv: 'Alla nivåer finns', en: 'Every level covered' },
+  catMissing: { sv: (pts) => `Saknar ${pts}`, en: (pts) => `Missing ${pts}` },
+  nQuestions: { sv: (n) => `${n} frågor`, en: (n) => `${n} questions` },
+  pickHint: { sv: 'Klicka på en kategori för att lägga till den. Enter väljer den första träffen.', en: 'Click a category to add it. Enter picks the first match.' },
+  yourRound: { sv: 'Din omgång', en: 'Your round' },
+  emptySlot: { sv: 'Tom plats', en: 'Empty slot' },
+  moveUp: { sv: (n) => `Flytta upp ${n}`, en: (n) => `Move ${n} up` },
+  randomRest: { sv: 'Slumpa resten', en: 'Random for the rest' },
+  clearSlots: { sv: 'Töm', en: 'Clear' },
+  createRound: { sv: 'Skapa omgång', en: 'Create round' },
+  noMoreCats: { sv: 'Inga fler kategorier har frågor på alla nivåer med det här filtret.', en: 'No more categories have questions at every level with this filter.' },
+  pickOne: { sv: 'Välj minst en kategori.', en: 'Choose at least one category.' },
+  fewerCats: { sv: (n) => `${n} av 6 kategorier. Tomma platser blir inte med på tavlan.`, en: (n) => `${n} of 6 categories. Empty slots are left off the board.` },
+  slotsFull: { sv: 'Alla sex platser är fyllda. Klicka på en plats för att ta bort den.', en: 'All six slots are full. Click a slot to remove it.' },
+  notLobby: { sv: 'Spelet är inte i lobbyn. Avsluta omgången först.', en: 'The game is not in the lobby. Finish the round first.' },
+  creating: { sv: 'Skapar omgången...', en: 'Creating the round...' },
+  newQ: { sv: 'Ny fråga', en: 'New question' },
+  editQ: { sv: 'Ändra fråga', en: 'Edit question' },
+  yourQs: { sv: (n, m) => `Dina frågor (${n} av högst ${m})`, en: (n, m) => `Your questions (${n} of at most ${m})` },
+  noOwn: { sv: 'Inga egna frågor än.', en: 'No questions of your own yet.' },
+  searchQs: { sv: 'Sök fråga eller svar', en: 'Search question or answer' },
+  bankTitle: { sv: 'Frågor i banken (kan inte ändras här)', en: 'Questions in the bank (read only)' },
+  shownOf: { sv: (a, b) => `Visar ${a} av ${b}`, en: (a, b) => `Showing ${a} of ${b}` },
+  fCats: { sv: 'Kategorier (en eller flera)', en: 'Categories (one or more)' },
+  fKind: { sv: 'Typ', en: 'Type' },
+  kindClue: { sv: 'Vanlig fråga', en: 'Normal question' },
+  kindFinal: { sv: 'Slutfråga', en: 'Final question' },
+  kindTie: { sv: 'Skiljefråga', en: 'Tiebreaker' },
+  fLevel: { sv: 'Nivå', en: 'Level' },
+  levelN: { sv: (n) => `${n} (${n * 100} poäng)`, en: (n) => `${n} (${n * 100} points)` },
+  tagAlla: { sv: 'Alla', en: 'Everyone' },
+  tagUng: { sv: 'Yngre', en: 'Younger' },
+  tagOld: { sv: 'Äldre', en: 'Older' },
+  fQ: { sv: 'Fråga', en: 'Question' },
+  fA: { sv: 'Svar', en: 'Answer' },
+  fAccept: { sv: 'Godta också (komma emellan)', en: 'Also accept (separated by commas)' },
+  fFact: { sv: 'Fakta som visas efteråt', en: 'Fact shown afterwards' },
+  fSrc: { sv: 'Källa (valfri, en adress)', en: 'Source (optional, an address)' },
+  fHead: { sv: 'Rubrik på TV:n (valfri)', en: 'Heading on the TV (optional)' },
+  fEnglish: { sv: 'Engelska (valfritt)', en: 'English (optional)' },
+  fQen: { sv: 'Fråga på engelska', en: 'Question in English' },
+  fAen: { sv: 'Svar på engelska', en: 'Answer in English' },
+  fAcceptEn: { sv: 'Godta också på engelska', en: 'Also accept in English' },
+  fFactEn: { sv: 'Fakta på engelska', en: 'Fact in English' },
+  fHeadEn: { sv: 'Rubrik på engelska', en: 'Heading in English' },
+  save: { sv: 'Spara', en: 'Save' },
+  saveNew: { sv: 'Spara som ny', en: 'Save as new' },
+  delQ: { sv: 'Ta bort frågan', en: 'Delete the question' },
+  delSure: { sv: 'Säker? Den försvinner', en: 'Sure? It will be gone' },
+  saved: { sv: 'Sparat.', en: 'Saved.' },
+  deleted: { sv: 'Borttagen.', en: 'Deleted.' },
+  sameWarn: { sv: (xs) => `Svaret finns redan i banken: ${xs}`, en: (xs) => `The answer already exists in the bank: ${xs}` },
+  inCurated: { sv: 'Används i questions.js och kan inte tas bort här.', en: 'Used in questions.js, so it cannot be deleted here.' },
 };
 // Text på enhetens språk. Saknas en engelsk text används den svenska.
 function t(key, ...args) {
@@ -295,6 +362,14 @@ function langBtn(after) {
 async function post(url, body) {
   try {
     const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch { return { error: T.noContact.sv, error_en: T.noContact.en }; }
+}
+// GET mot servern. Returnerar svaret, eller ett fel på båda språken.
+async function getJson(url) {
+  try {
+    const r = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    if (!r.ok) return { error: T.noContact.sv, error_en: T.noContact.en };
     return await r.json();
   } catch { return { error: T.noContact.sv, error_en: T.noContact.en }; }
 }

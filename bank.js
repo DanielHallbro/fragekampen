@@ -142,23 +142,49 @@ const shuffle = (list, rand) => {
 };
 const pickOne = (list, rand) => list[Math.floor(rand() * list.length)];
 
-// Slumpar en tavla ur banken.
-// cats: kategorier som ska vara med först, i ordning (resten slumpas). tagFilter: lista med taggar, där frågan
-// måste ha minst en, eller en funktion (fråga) => true/false. rand: slumpkälla som ger 0 <= x < 1.
-// history: { round, used, stats } från history.js.
-// Returnerar { board, missing } i samma form som omgångarna i questions.js (med id), eller { error, error_en }.
-// missing är de önskade kategorierna som inte gick att fylla.
-function makeBoard({ bank, cats = [], tagFilter, rand = Math.random, history, size = BOARD_CATS } = {}) {
-  const used = recent(history), stats = (history && history.stats) || {};
-  const pass = Array.isArray(tagFilter) ? (q) => q.tags.some((t) => tagFilter.includes(t)) : typeof tagFilter === 'function' ? tagFilter : () => true;
-  const all = bank.questions.filter(pass);
-  // Kategori -> nivå -> frågor som får användas.
+// Filtret i kategoriväljaren. aud: '' = alla frågor, 'alla' = bara frågor som passar alla,
+// 'ung' eller 'äldre' = den publiken plus frågor som passar alla. own = bara egna frågor (taggen egen).
+const AUD_FILTERS = ['', 'alla', 'ung', 'äldre'];
+function pickFilter({ aud = '', own = false } = {}) {
+  return (q) => (!own || q.tags.includes(OWN)) && (!aud || q.tags.includes(aud) || (aud !== 'alla' && q.tags.includes('alla')));
+}
+const toPass = (tagFilter) => (Array.isArray(tagFilter) ? (q) => q.tags.some((t) => tagFilter.includes(t)) : typeof tagFilter === 'function' ? tagFilter : () => true);
+
+// Vanliga frågor som får användas nu, per kategori och effektiv nivå: kategori -> { 1: [frågor], ..., 5: [frågor] }.
+// Frågor från de senaste RECENT_ROUNDS omgångarna räknas inte.
+function available({ bank, tagFilter, history }) {
+  const used = recent(history), stats = (history && history.stats) || {}, pass = toPass(tagFilter);
   const index = {};
-  for (const q of all) {
-    if (q.kind !== 'clue' || used(q.id)) continue;
+  for (const q of bank.questions) {
+    if (q.kind !== 'clue' || used(q.id) || !pass(q)) continue;
     const lvl = effLevel(q, stats[q.id]);
     for (const c of q.cats) ((index[c] = index[c] || { 1: [], 2: [], 3: [], 4: [], 5: [] })[lvl]).push(q);
   }
+  return index;
+}
+
+// Hur många frågor som finns att ta per kategori och nivå, för varje filter i väljaren.
+// Returnerar [{ id, sv, en, n: { 'aud|own': [nivå 1, ..., nivå 5] } }], där own är 0 eller 1. Inga frågetexter.
+function catCounts({ bank, history }) {
+  const out = Object.entries(bank.cats).map(([id, c]) => ({ id, sv: c.sv, en: c.en, n: {} }));
+  for (const aud of AUD_FILTERS) {
+    for (const own of [0, 1]) {
+      const index = available({ bank, history, tagFilter: pickFilter({ aud, own: !!own }) });
+      for (const c of out) c.n[`${aud}|${own}`] = [1, 2, 3, 4, 5].map((l) => (index[c.id] ? index[c.id][l].length : 0));
+    }
+  }
+  return out;
+}
+
+// Slumpar en tavla ur banken.
+// cats: kategorier som ska vara med först, i ordning (resten slumpas). tagFilter: lista med taggar, där frågan
+// måste ha minst en, eller en funktion (fråga) => true/false. rand: slumpkälla som ger 0 <= x < 1.
+// history: { round, used, stats } från history.js. name: omgångens namn, { name, name_en }.
+// Returnerar { board, missing } i samma form som omgångarna i questions.js (med id), eller { error, error_en }.
+// missing är de önskade kategorierna som inte gick att fylla.
+function makeBoard({ bank, cats = [], tagFilter, rand = Math.random, history, size = BOARD_CATS, name = RANDOM_NAME } = {}) {
+  const used = recent(history), pass = toPass(tagFilter);
+  const index = available({ bank, tagFilter, history });
   const wanted = cats.filter((c, i) => Object.hasOwn(bank.cats, c) && cats.indexOf(c) === i).slice(0, size);
   const others = Object.keys(bank.cats).filter((c) => !wanted.includes(c) && index[c]);
   // Mjuk balans: välj helst den publik som det finns minst av hittills. 'alla' passar alltid.
@@ -204,7 +230,7 @@ function makeBoard({ bank, cats = [], tagFilter, rand = Math.random, history, si
     return { error: 'Frågebanken räcker inte till en slumpad omgång. Det behövs minst en kategori med en fråga på varje nivå och en slutfråga.',
       error_en: 'The question bank is too small for a random round. It needs at least one category with a question at every level, and a final question.' };
   }
-  const board = { ...RANDOM_NAME, random: true,
+  const board = { name: name.name, name_en: name.name_en, random: true,
     categories: best.map((x) => ({ name: bank.cats[x.cat].sv, name_en: bank.cats[x.cat].en, cat: x.cat, clues: x.clues })),
     final: finals[0].id, tiebreak: pool('tiebreak').slice(0, TIEBREAKS).map((q) => q.id) };
   return { board, missing: wanted.filter((c) => !best.some((x) => x.cat === c)) };
@@ -216,20 +242,75 @@ function boardIds(b) {
   return ids.filter((x) => typeof x === 'string');
 }
 
-module.exports = { loadBank, checkBank, checkText, resolveBoards, effLevel, makeBoard, boardIds, recent, KINDS, AUDIENCE, OWN, TEXT,
-  RECENT_ROUNDS, STAT_MIN_ASKED, HARD_RATE, EASY_RATE, BOARD_CATS, TIEBREAKS, RANDOM_NAME };
+// En sparad slumpad omgång (med id) där frågor har försvunnit ur banken, t.ex. en egen fråga som tagits bort.
+// En saknad ruta byts mot en annan fråga på samma nivå, helst i samma kategori och helst en som inte använts nyss.
+// En kategori som inte går att laga tas bort. En saknad slutfråga byts, saknade skiljefrågor tas bort.
+// Returnerar omgången (samma objekt om inget saknades), eller null om den inte går att laga.
+function repairBoard(raw, { bank, rand = Math.random, history } = {}) {
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.categories)) return null;
+  const byId = new Map(bank.questions.map((q) => [q.id, q]));
+  const ok = (x, kind) => (typeof x === 'string' ? byId.has(x) && byId.get(x).kind === kind : !!x && typeof x === 'object');
+  const cluesOk = (c) => c && Array.isArray(c.clues) && c.clues.length === 5 && c.clues.every((x) => ok(x, 'clue'));
+  if (raw.categories.every(cluesOk) && ok(raw.final, 'final') && (raw.tiebreak || []).every((x) => ok(x, 'tiebreak'))) return raw;
+  const used = recent(history), stats = (history && history.stats) || {};
+  const taken = new Set(boardIds({ ...raw, categories: raw.categories.filter((c) => c && Array.isArray(c.clues)) }).filter((id) => byId.has(id)));
+  const choose = (list) => {
+    const fresh = list.filter((q) => !used(q.id)), pool = fresh.length ? fresh : list;
+    return pool.length ? pickOne(pool, rand) : null;
+  };
+  const categories = [];
+  for (const c of raw.categories) {
+    if (!c || !Array.isArray(c.clues) || c.clues.length !== 5) continue;
+    const clues = [];
+    for (const [r, x] of c.clues.entries()) {
+      if (ok(x, 'clue')) { clues.push(x); continue; }
+      const free = bank.questions.filter((q) => q.kind === 'clue' && !taken.has(q.id) && effLevel(q, stats[q.id]) === r + 1);
+      const q = choose(free.filter((y) => y.cats.includes(c.cat))) || choose(free);
+      if (!q) break;
+      taken.add(q.id);
+      clues.push(q.id);
+    }
+    if (clues.length === 5) categories.push({ ...c, clues });
+  }
+  let final = raw.final;
+  if (!ok(final, 'final')) {
+    const q = choose(bank.questions.filter((y) => y.kind === 'final' && !taken.has(y.id)));
+    if (!q) return null;
+    final = q.id;
+  }
+  if (!categories.length) return null;
+  return { ...raw, categories, final, tiebreak: (raw.tiebreak || []).filter((x) => ok(x, 'tiebreak')) };
+}
 
-// Läser banken och questions.js från projektmappen och slår upp id. Returnerar { bank, boards } eller { error }.
-// checkBoards i game.js kontrollerar sedan omgångarna.
-function loadAll(dir) {
+// Kategorierna som inte gick att fylla, med vilka nivåer som saknar frågor. Till felmeddelandet i väljaren.
+// Returnerar [{ cat, levels: [nivåer utan frågor] }]. En tom lista betyder att frågorna fanns men inte räckte till alla.
+function gaps({ bank, cats, tagFilter, history }) {
+  const index = available({ bank, tagFilter, history });
+  return cats.map((c) => ({ cat: c, levels: [1, 2, 3, 4, 5].filter((l) => !index[c] || !index[c][l].length) }));
+}
+
+module.exports = { loadBank, checkBank, checkText, resolveBoards, effLevel, makeBoard, boardIds, recent, available, catCounts, pickFilter, repairBoard, gaps,
+  KINDS, AUDIENCE, AUD_FILTERS, OWN, TEXT, FIELDS, RECENT_ROUNDS, STAT_MIN_ASKED, HARD_RATE, EASY_RATE, BOARD_CATS, TIEBREAKS, RANDOM_NAME };
+
+// Läser banken och questions.js från projektmappen och slår upp id. Returnerar { bank, boards, base, own } eller { error }.
+// egnaFile: de egna frågorna (bank/egna.json). De läses bara om filen anges och finns. base är frågorna från bank/*.js
+// och own de egna. checkBoards i game.js kontrollerar sedan omgångarna.
+function loadAll(dir, { egnaFile } = {}) {
   const path = require('node:path'), root = path.resolve(dir);
-  let bank, raw;
+  let bank, raw, own = [];
   try { bank = loadBank(path.join(root, 'bank')); } catch (e) { return { error: `Kunde inte läsa frågebanken: ${e.message}` }; }
   const bad = checkBank(bank);
   if (bad) return { error: `Fel i frågebanken: ${bad}` };
+  const base = bank.questions;
+  if (egnaFile) {
+    const r = require('./egna.js').loadOwn(egnaFile, { cats: bank.cats, base });
+    if (r.error) return { error: r.error };
+    own = r.own;
+    bank = { cats: bank.cats, questions: [...base, ...own], files: [...bank.files, ...own.map(() => 'bank/egna.json')] };
+  }
   try { raw = require(path.join(root, 'questions.js')); } catch (e) { return { error: `Kunde inte läsa questions.js: ${e.message}` }; }
   const r = resolveBoards(raw, bank);
   if (r.error) return { error: `Fel i questions.js: ${r.error}` };
-  return { bank, boards: r.boards };
+  return { bank, boards: r.boards, base, own };
 }
 module.exports.loadAll = loadAll;

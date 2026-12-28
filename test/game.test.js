@@ -1646,7 +1646,8 @@ test('flytten till banken: varje omgång är exakt som före flytten', () => {
     for (const x of b.tiebreak) assert.equal(bank.get(x.id).kind, 'tiebreak');
   }
   assert.deepEqual(boardIds(r.boards[5]), []);
-  assert.equal(r.bank.questions.length, 5 * 34);
+  // Fler filer i bank/ får komma till. Omgång 1–5 har 34 frågor var.
+  assert.equal(r.bank.questions.filter((q, i) => /^bank\/omgang\d\.js$/.test(r.bank.files[i])).length, 5 * 34);
   assert.ok(r.bank.questions.every((q) => q.src), 'varje fråga har en källa');
 });
 
@@ -1925,13 +1926,26 @@ test('Slumpad omgång: tunn bank ger färre kategorier, slut på frågor ger ett
   const s = bankGame({ bank: { cats: BANK.cats, questions: BANK.questions.filter((q) => q.kind !== 'clue' || ['geo', 'mus'].includes(q.cats[0])) } });
   assert.ok(s.run(TV, 'random'));
   assert.equal(s.S.rnd.categories.length, 2);
-  // En sparad slumpad omgång med ett id som inte finns i banken längre tas bort, och den kurerade väljs.
+  // En sparad slumpad omgång med ett id som inte finns i banken längre lagas: rutan byts mot en annan på samma nivå i samma kategori.
   const saved = clone(s.S);
+  const lost = saved.rnd.categories[0].clues[0];
   saved.rnd.categories[0].clues[0] = 'borta-1';
   const r = bankGame({ saved });
-  assert.equal(r.S.rnd, null);
-  assert.equal(r.S.board, 0);
-  assert.equal(r.g.view(TV).boards.length, 1);
+  const fixed = r.S.rnd.categories[0].clues[0];
+  assert.notEqual(fixed, 'borta-1');
+  assert.equal(byId.get(fixed).level, 1);
+  assert.ok(byId.get(fixed).cats.includes(saved.rnd.categories[0].cat), `${fixed} i samma kategori`);
+  assert.ok(!boardIds(r.S.rnd).filter((x) => x !== fixed).includes(fixed), 'ingen dubblett');
+  assert.ok(byId.has(lost));
+  assert.equal(r.g.view(TV).boards.length, 2);
+  // Går den inte att laga försvinner den, och den kurerade väljs.
+  const none = clone(s.S);
+  none.rnd.categories.forEach((c) => { c.clues[4] = 'borta-5'; });
+  const noTop = { cats: BANK.cats, questions: BANK.questions.filter((q) => q.kind !== 'clue' || q.level < 5) };
+  const gone = createGame({ boards: BOARDS, bank: noTop, saved: none, randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {} });
+  assert.equal(gone.state().rnd, null);
+  assert.ok(gone.state().board < BOARDS.length);
+  assert.equal(gone.view(TV).boards.length, BOARDS.length);
   // Banken har bara den kurerade omgångens frågor. Efter den är allt använt nyss.
   const only = { cats: BANK.cats, questions: BANK.questions.filter((q) => /^(geo|mus)-\d1$|^fin-1$|^tie-1$/.test(q.id)) };
   const t = bankGame({ bank: only });
@@ -1947,4 +1961,253 @@ test('Slumpad omgång: tunn bank ger färre kategorier, slut på frågor ger ett
   // Slumpning och start går bara i lobbyn.
   t.run(TV, 'start');
   assert.equal(t.run(TV, 'random'), false);
+});
+
+// ---------- Fas (b): egna frågor och kategoriväljaren ----------
+const { normalizeOwn, upsertOwn, deleteOwn, sameAnswer, loadOwn, saveOwn, MAX_OWN } = require('../egna.js');
+const { catCounts, pickFilter } = require('../bank.js');
+const { PICKED_NAME } = require('../game.js');
+// Id som räknas upp, så att testerna vet vilket id en ny fråga får.
+const ider = () => { let n = 0; return () => `egen-t${++n}`; };
+const OWN_OPTS = () => ({ cats: BANK.cats, base: BANK.questions, newId: ider() });
+const GOOD = { cats: ['geo'], level: 2, tag: 'ung', q: '  Vilken  färg har\u0007 himlen? ', a: 'Blå', accept: 'blått, ljusblå ,, ', fact: 'Ljuset sprids.', q_en: 'What colour is the sky?', a_en: 'Blue' };
+
+test('egna frågor: en bra fråga får taggen egen, ett id och tvättad text', () => {
+  const r = normalizeOwn(GOOD, { ...OWN_OPTS(), own: [] });
+  assert.equal(r.error, undefined, r.error);
+  assert.deepEqual(r.question, { id: 'egen-t1', kind: 'clue', cats: ['geo'], tags: ['ung', 'egen'], level: 2, q: 'Vilken färg har himlen?', a: 'Blå',
+    fact: 'Ljuset sprids.', q_en: 'What colour is the sky?', a_en: 'Blue', accept: ['blått', 'ljusblå'] });
+  assert.equal(r.question.src, undefined, 'src behövs inte för egna frågor');
+  assert.equal(checkBank({ cats: BANK.cats, questions: [...BANK.questions, r.question] }), null);
+  // Slutfråga: ingen nivå, men en egen rubrik. Rubriken på en vanlig fråga tas inte med.
+  const f = normalizeOwn({ kind: 'final', cats: ['his', 'geo'], q: 'Q', a: 'A', level: 3, cat: 'Rubrik', cat_en: 'Heading', src: 'https://example.org/a https://example.org/b' }, { ...OWN_OPTS(), own: [] }).question;
+  assert.equal(f.level, undefined);
+  assert.deepEqual([f.cat, f.cat_en, f.tags, f.src], ['Rubrik', 'Heading', ['alla', 'egen'], ['https://example.org/a', 'https://example.org/b']]);
+  assert.equal(normalizeOwn({ cats: ['geo'], level: '4', q: 'Q', a: 'A', cat: 'X' }, { ...OWN_OPTS(), own: [] }).question.cat, undefined);
+  assert.equal(normalizeOwn({ cats: ['geo'], level: '4', q: 'Q', a: 'A' }, { ...OWN_OPTS(), own: [] }).question.level, 4);
+});
+
+test('egna frågor: dåliga fält avvisas med fel på båda språken', () => {
+  const opts = { ...OWN_OPTS(), own: [] };
+  const no = (fix, re) => {
+    const r = normalizeOwn(typeof fix === 'function' ? fix({ ...GOOD }) : fix, opts);
+    assert.ok(r.error && r.error_en, JSON.stringify(r));
+    assert.match(r.error, re);
+  };
+  no(null, /objekt/);
+  no([GOOD], /objekt/);
+  no((x) => ({ ...x, q: '   ' }), /både frågan och svaret/);
+  no((x) => ({ ...x, a: undefined }), /både frågan och svaret/);
+  no((x) => ({ ...x, q: 5 }), /Frågan ska vara text/);
+  no((x) => ({ ...x, cats: [] }), /kategorier/);
+  no((x) => ({ ...x, cats: ['finns-inte'] }), /kategorier/);
+  no((x) => ({ ...x, cats: ['geo', 'geo'] }), /kategorier/);
+  no((x) => ({ ...x, cats: ['geo', 'mus', 'his', 'film', 'mat', 'sport'] }), /1 till 5/);
+  no((x) => ({ ...x, level: 0 }), /nivå 1 till 5/);
+  no((x) => ({ ...x, level: 6 }), /nivå 1 till 5/);
+  no((x) => ({ ...x, level: 2.5 }), /nivå 1 till 5/);
+  no((x) => ({ ...x, kind: 'bonus' }), /vanlig fråga/);
+  no((x) => ({ ...x, tag: 'barn' }), /Publiken/);
+  no((x) => ({ ...x, tags: ['alla'] }), /Okänt fält: tags/);
+  no((x) => ({ ...x, src: 'javascript:alert(1)' }), /Källan/);
+  no((x) => ({ ...x, src: ['https://a.se', 3] }), /Källan/);
+  no((x) => ({ ...x, q: 'x'.repeat(301) }), /högst 300 tecken/);
+  no((x) => ({ ...x, a_en: 'x'.repeat(121) }), /engelska svaret får vara högst 120/);
+  no((x) => ({ ...x, accept: Array.from({ length: 13 }, (_, i) => `svar ${i}`) }), /Högst 12 godtagna/);
+  no((x) => ({ ...x, accept: { a: 1 } }), /Godtagna svar/);
+  no((x) => ({ ...x, kind: 'final', cat_en: 'Only English' }), /svenska rubriken/);
+  no((x) => ({ ...x, id: 'egen-finns-inte' }), /finns inte längre/);
+  no((x) => ({ ...x, id: 'geo-11' }), /finns inte längre/, 'en fråga ur bank/*.js går inte att ändra');
+});
+
+test('egna frågor: unika id, ändra, ta bort, tak och varning för samma svar', () => {
+  // newId som först ger ett id som redan finns.
+  const ids = ['geo-11', 'egen-a', 'egen-a', 'egen-b'];
+  const opts = { cats: BANK.cats, base: BANK.questions, newId: () => ids.shift() };
+  let r = upsertOwn([], GOOD, opts);
+  assert.equal(r.question.id, 'egen-a');
+  let own = r.own;
+  r = upsertOwn(own, { ...GOOD, a: 'Röd' }, opts);
+  assert.equal(r.question.id, 'egen-b', 'ett id som redan används ges aldrig igen');
+  own = r.own;
+  assert.equal(own.length, 2);
+  // Ändra: samma id, nya fält, inga nya frågor.
+  r = upsertOwn(own, { id: 'egen-a', cats: ['mus'], level: 5, tag: 'äldre', q: 'Ny fråga', a: 'geo SVAR 11' }, opts);
+  assert.equal(r.own.length, 2);
+  assert.deepEqual(r.own[0], { id: 'egen-a', kind: 'clue', cats: ['mus'], tags: ['äldre', 'egen'], level: 5, q: 'Ny fråga', a: 'geo SVAR 11' });
+  assert.deepEqual(r.same, ['geo-11'], 'samma svar som i banken, oavsett stora och små bokstäver');
+  own = r.own;
+  assert.deepEqual(sameAnswer({ id: 'x', a: 'röd' }, own), ['egen-b']);
+  assert.deepEqual(sameAnswer({ id: 'egen-b', a: 'Röd' }, own), [], 'frågan själv räknas inte');
+  // Ta bort.
+  assert.match(deleteOwn(own, 'egen-zzz').error, /finns inte/);
+  assert.deepEqual(deleteOwn(own, 'egen-a').own.map((q) => q.id), ['egen-b']);
+  // Taket: inga fler nya, men det går att ändra.
+  const full = Array.from({ length: MAX_OWN }, (_, i) => ({ id: `egen-f${i}`, kind: 'clue', cats: ['geo'], tags: ['alla', 'egen'], level: 1, q: 'q', a: `a${i}` }));
+  assert.match(upsertOwn(full, GOOD, OWN_OPTS()).error, new RegExp(`högst ${MAX_OWN}`));
+  assert.equal(upsertOwn(full, { ...GOOD, id: 'egen-f7' }, OWN_OPTS()).question.id, 'egen-f7');
+});
+
+test('egna frågor: filen är JSON med läsrätt bara för ägaren, och läses in med banken', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-egna-')), file = path.join(dir, 'egna.json');
+  const opts = { cats: BANK.cats, base: BANK.questions };
+  assert.deepEqual(loadOwn(file, opts), { own: [] }, 'ingen fil, inga egna frågor');
+  const own = upsertOwn([], GOOD, OWN_OPTS()).own;
+  saveOwn(file, own);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.ok(!fs.existsSync(`${file}.tmp`));
+  assert.deepEqual(loadOwn(file, opts), { own });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { v: 1, questions: own });
+  fs.writeFileSync(file, '{ trasig');
+  assert.match(loadOwn(file, opts).error, /inte giltig JSON/);
+  fs.writeFileSync(file, JSON.stringify({ questions: [{ ...own[0], tags: ['alla'] }] }));
+  assert.match(loadOwn(file, opts).error, /taggen egen/);
+  fs.writeFileSync(file, JSON.stringify({ questions: [{ ...own[0], id: 'geo-11' }] }));
+  assert.match(loadOwn(file, opts).error, /id finns redan/);
+  fs.writeFileSync(file, 'module.exports = []');
+  assert.match(loadOwn(file, opts).error, /JSON/, 'filen körs aldrig som kod');
+  // loadAll läser egna frågor bara när filen anges.
+  saveOwn(file, [{ ...own[0], cats: ['geografi'] }]);
+  const r = loadAll(ROOT, { egnaFile: file });
+  assert.equal(r.error, undefined);
+  assert.equal(r.own.length, 1);
+  assert.equal(r.bank.questions.length, r.base.length + 1);
+  assert.equal(r.bank.questions.at(-1).id, own[0].id);
+  assert.equal(loadAll(ROOT).bank.questions.length, r.base.length);
+});
+
+// Testbanken plus egna frågor: geo på alla nivåer och mus på nivå 1 till 4.
+function ownBank() {
+  let own = [];
+  const opts = OWN_OPTS();
+  for (const [c, levels] of [['geo', [1, 2, 3, 4, 5]], ['mus', [1, 2, 3, 4]]]) {
+    for (const level of levels) {
+      const r = upsertOwn(own, { cats: [c], level, tag: 'alla', q: `egen ${c} ${level}`, a: `eget svar ${c} ${level}` }, opts);
+      assert.equal(r.error, undefined, r.error);
+      own = r.own;
+    }
+  }
+  return { cats: BANK.cats, questions: [...BANK.questions, ...own], own };
+}
+const cluesOf = (rnd) => rnd.categories.flatMap((c) => c.clues);
+
+test('kategoriväljaren: valda kategorier i ordning, Slumpa resten och filter', () => {
+  const bank = ownBank(), s = bankGame({ bank });
+  // Bara de valda kategorierna, i den ordning de valdes. Omgången blir vald i lobbyn.
+  assert.ok(s.run(TV, 'build', { cats: ['sport', 'mus', 'his'] }));
+  assert.deepEqual(s.S.rnd.categories.map((c) => c.cat), ['sport', 'mus', 'his']);
+  assert.equal(s.S.rnd.name, PICKED_NAME.name);
+  let v = s.g.view(TV);
+  assert.equal(v.pick, 1);
+  assert.deepEqual(v.boards[1], { name: 'Vald omgång', name_en: 'Custom round', played: false, random: true });
+  assert.deepEqual(v.cats, ['Sport', 'Musik', 'Historia']);
+  for (const [i, c] of s.S.rnd.categories.entries()) c.clues.forEach((id, r) => {
+    const q = bank.questions.find((x) => x.id === id);
+    assert.ok(q.cats.includes(c.cat) && q.level === r + 1, `${id} i ${c.cat} nivå ${r + 1} (kategori ${i})`);
+  });
+  // Slumpa resten: de valda först, sedan slumpade upp till sex.
+  assert.ok(s.run(HOST, 'build', { cats: ['film'], rest: true }));
+  assert.equal(s.S.rnd.categories.length, 6);
+  assert.equal(s.S.rnd.categories[0].cat, 'film');
+  assert.equal(new Set(s.S.rnd.categories.map((c) => c.cat)).size, 6);
+  assert.ok(s.run(TV, 'build', { cats: [], rest: true }));
+  assert.equal(s.S.rnd.categories.length, 6);
+  // Bara egna frågor: alla rutor är egna. Slutfrågan kommer från banken när det inte finns någon egen.
+  assert.ok(s.run(TV, 'build', { cats: ['geo'], own: true }));
+  assert.ok(cluesOf(s.S.rnd).every((id) => /^egen-/.test(id)), cluesOf(s.S.rnd).join());
+  assert.ok(bank.questions.some((q) => q.id === s.S.rnd.final && q.kind === 'final'));
+  // Med filtret och Slumpa resten finns bara geo, eftersom mus saknar en egen 500-fråga.
+  assert.ok(s.run(TV, 'build', { cats: [], own: true, rest: true }));
+  assert.deepEqual(s.S.rnd.categories.map((c) => c.cat), ['geo']);
+  // Publikfiltret: yngre plus alla, aldrig äldre.
+  assert.ok(s.run(TV, 'build', { cats: ['geo', 'his', 'film'], aud: 'ung' }));
+  assert.ok(cluesOf(s.S.rnd).every((id) => !bank.questions.find((q) => q.id === id).tags.includes('äldre')));
+  assert.ok(s.run(TV, 'build', { cats: ['geo'], aud: 'alla' }));
+  assert.ok(cluesOf(s.S.rnd).every((id) => bank.questions.find((q) => q.id === id).tags.includes('alla')));
+  // Antalen till väljaren: per filter och nivå.
+  const n = Object.fromEntries(catCounts({ bank, history: s.history.data() }).map((c) => [c.id, c.n]));
+  assert.deepEqual(n.geo['|1'], [1, 1, 1, 1, 1]);
+  assert.deepEqual(n.mus['|1'], [1, 1, 1, 1, 0]);
+  assert.deepEqual(n.tom['|0'], [0, 0, 0, 0, 0]);
+  assert.deepEqual(n.geo['|0'], [3, 3, 3, 3, 3]);
+  assert.ok(pickFilter({ aud: 'äldre' })({ tags: ['alla'] }) && !pickFilter({ aud: 'äldre' })({ tags: ['ung'] }) && !pickFilter({ own: true })({ tags: ['alla'] }));
+  // Den valda omgången startar som vilken omgång som helst och stämplas i historiken.
+  assert.ok(s.run(TV, 'start'));
+  assert.equal(s.g.view(TV).round, 'Vald omgång');
+  assert.deepEqual(Object.keys(s.history.data().used).sort(), boardIds(s.S.rnd).sort());
+});
+
+test('kategoriväljaren: en kategori som inte går att fylla ger ett tydligt meddelande och ingen omgång', () => {
+  const bank = ownBank(), s = bankGame({ bank });
+  assert.ok(s.run(TV, 'build', { cats: ['geo', 'tom'] }));
+  assert.equal(s.S.rnd, null);
+  let v = s.g.view(TV);
+  assert.equal(v.notice.error, 'Det gick inte att fylla Tom kategori (saknar 100, 200, 300, 400, 500). Välj en annan kategori eller ändra filtret.');
+  assert.match(v.notice.error_en, /^Could not fill Empty category \(missing 100, 200, 300, 400, 500\)/);
+  assert.equal(v.notice.missing, undefined, 'bara texten till TV:n och värden');
+  assert.equal(s.g.view(P(s.S.players[0].id)).notice, undefined);
+  // Med filtret Bara egna frågor saknar mus en 500.
+  assert.ok(s.run(TV, 'build', { cats: ['mus', 'geo'], own: true }));
+  assert.match(s.g.view(HOST).notice.error, /Musik \(saknar 500\)/);
+  assert.deepEqual(s.S.notice.missing, [{ cat: 'mus', levels: [5] }]);
+  assert.equal(s.S.rnd, null);
+  // Med Slumpa resten skapas ingen omgång heller, när en vald inte går att fylla.
+  assert.ok(s.run(TV, 'build', { cats: ['tom'], rest: true }));
+  assert.equal(s.S.rnd, null);
+  // En lyckad omgång tar bort meddelandet.
+  assert.ok(s.run(TV, 'build', { cats: ['mus'] }));
+  assert.equal(s.g.view(TV).notice, undefined);
+  // Ogiltigt: för många, okända, dubbletter, fel typer, ingen kategori utan Slumpa resten, spelare, fel läge.
+  for (const bad of [{ cats: ['geo', 'mus', 'his', 'film', 'mat', 'sport', 'djur'] }, { cats: ['nej'] }, { cats: ['geo', 'geo'] }, { cats: 'geo' },
+    { cats: [] }, { cats: ['geo'], rest: 'ja' }, { cats: ['geo'], own: 1 }, { cats: ['geo'], aud: 'barn' }, { cats: [7] }]) {
+    assert.equal(s.run(TV, 'build', bad), false, JSON.stringify(bad));
+  }
+  assert.equal(s.run(P(s.S.players[0].id), 'build', { cats: ['geo'] }), false);
+  assert.ok(s.run(TV, 'start'));
+  assert.equal(s.run(TV, 'build', { cats: ['geo'] }), false, 'bara i lobbyn');
+});
+
+test('en borttagen egen fråga i en sparad omgång byts ut, och spelet kraschar inte', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const bank = ownBank(), s = bankGame({ bank });
+  // Två egna 300-frågor i geo, så att den ena kan ersätta den andra.
+  const extra = upsertOwn(bank.own, { cats: ['geo'], level: 3, tag: 'alla', q: 'egen geo 3b', a: 'eget svar 3b' }, OWN_OPTS()).question;
+  bank.questions.push(extra);
+  assert.ok(s.run(TV, 'build', { cats: ['geo'], own: true }));
+  const gone = s.S.rnd.categories[0].clues[2], other = [bank.own.find((q) => q.cats[0] === 'geo' && q.level === 3).id, extra.id].find((id) => id !== gone);
+  // Bort ur banken medan servern kör, i lobbyn.
+  bank.questions.splice(bank.questions.findIndex((q) => q.id === gone), 1);
+  assert.ok(s.g.bankChanged());
+  assert.equal(s.S.rnd.categories[0].clues[2], other, 'ersatt med den andra egna 300-frågan i geo');
+  assert.equal(s.S.board, 1, 'omgången är fortfarande vald');
+  // Starta, spela rutan, ta bort ännu en fråga mitt i spelet: rutan byts mot en annan 300-fråga, tavlan står kvar.
+  assert.ok(s.run(TV, 'start'));
+  assert.ok(s.run(HOST, 'select', { c: 0, r: 0 }));
+  bank.questions.splice(bank.questions.findIndex((q) => q.id === other), 1);
+  assert.ok(s.g.bankChanged());
+  assert.equal(s.S.phase, 'clue');
+  const now = s.S.rnd.categories[0].clues[2];
+  assert.ok(now !== other && bank.questions.find((q) => q.id === now).level === 3, `${now} är en 300-fråga`);
+  assert.equal(s.g.view(HOST).cats.length, 1);
+  // Omstart med en sparad omgång där en fråga saknas: ingen krasch, frågan är ersatt.
+  const saved = clone(s.S);
+  saved.rnd.categories[0].clues[4] = 'egen-borttagen';
+  const r = bankGame({ saved, bank, history: s.history });
+  assert.equal(r.S.phase, 'clue');
+  assert.notEqual(r.S.rnd.categories[0].clues[4], 'egen-borttagen');
+  assert.equal(r.g.view(HOST).clue.q, s.g.view(HOST).clue.q);
+  // Går kategorin inte att laga mitt i spelet börjar spelet om i lobbyn med spelarna kvar.
+  const lost = clone(s.S);
+  lost.rnd.categories[0].clues[4] = 'egen-borttagen';
+  lost.board = BOARDS.length;
+  const noTop = { cats: BANK.cats, questions: bank.questions.filter((q) => q.kind !== 'clue' || q.level < 5) };
+  const u = { g: createGame({ boards: BOARDS, bank: noTop, saved: lost, randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {} }) };
+  u.S = u.g.state();
+  assert.equal(u.S.phase, 'lobby');
+  assert.equal(u.S.rnd, null);
+  assert.equal(u.S.clue, null);
+  assert.equal(u.S.board, 0);
+  assert.equal(u.S.players.length, 2);
+  assert.ok(u.S.players.every((p) => p.score === 0));
+  assert.doesNotThrow(() => { u.g.view(TV); u.g.view(HOST); });
 });

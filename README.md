@@ -16,7 +16,7 @@ Kräver Node 20 eller senare. Inget behöver installeras.
 1. Skärmdela till TV:n och tryck på Helskärm.
 2. Värden skannar den gula värdkoden. Den fungerar bara en gång och försvinner sedan.
 3. Spelarna skannar spelarkoden och skriver sitt namn.
-4. Välj omgång på TV:n eller värdens mobil. Första omgången som inte är spelad är förvald. Spelade omgångar står som "spelad". "Slumpad omgång" gör en ny tavla ur frågebanken, med frågor som inte varit med de två senaste omgångarna. Den hamnar sist i listan och blir vald. Tryck igen för en ny.
+4. Välj omgång på TV:n eller värdens mobil. Första omgången som inte är spelad är förvald. Spelade omgångar står som "spelad". "Slumpad omgång" gör en ny tavla ur frågebanken, med frågor som inte varit med de två senaste omgångarna. Den hamnar sist i listan och blir vald. Tryck igen för en ny. "Välj kategorier" och "Egna frågor" öppnar egna sidor på datorn, se nedan.
 5. Tryck "Starta med genomgång". TV:n visar reglerna på fyra bilder, och värden kan läsa dem högt från mobilen. Sedan kommer en övningsfråga där poängen inte räknas. Efter den nollas poängen och spelet börjar på riktigt. Båda delarna går att hoppa över, och "Starta utan genomgång" går direkt till tavlan.
 6. Värden väljer ruta, läser frågan från sin mobil och öppnar sedan knapparna. Då räknar TV:n och mobilerna ner från 3, och knapparna tänds samtidigt överallt.
 7. Snabbast reaktion får svara, och har 15 sekunder på sig. Klockan syns på TV:n, hos den som svarar och hos värden. När tiden är ute avgör värden ändå. Rätt ger poäng, fel ger minus och de andra får chansen.
@@ -49,6 +49,21 @@ Mobilerna försöker hålla skärmen tänd så länge sidan är öppen. Lågt ba
 
 Musik och ljud spelas från datorn. Klicka en gång på TV-sidan för att slå på ljudet. Musiken stängs av med knappen nere till höger.
 
+## Välj kategorier
+
+Knappen "Välj kategorier" i lobbyn öppnar en sida på datorn (bara där, inte på mobilerna). Den visar alla kategorier och hur många frågor som finns på varje nivå, utan dem som varit med de två senaste omgångarna. En röd siffra betyder att nivån saknar frågor.
+
+- Sök, eller klicka i listan. Enter väljer den första träffen. Upp till sex kategorier, i den ordning du väljer dem. Klicka på en plats för att ta bort den, och ▲ flyttar den uppåt.
+- Filter: publik (alla frågor, passar alla, yngre och alla, äldre och alla) och "Bara egna frågor".
+- "Slumpa resten" fyller de tomma platserna med kategorier som har frågor på alla nivåer.
+- "Skapa omgång" gör tavlan och går tillbaka till lobbyn, där "Vald omgång" står sist och är vald. Går en kategori inte att fylla står det vilken och vilka nivåer som saknas. Färre än sex kategorier ger en mindre tavla.
+
+## Egna frågor i redigeraren
+
+"Egna frågor" i lobbyn öppnar redigeraren, också bara på datorn. Där skriver, ändrar och tar du bort egna frågor: kategorier, nivå (eller slutfråga och skiljefråga), publik, fråga, svar, fler godtagna svar med komma emellan, fakta och, om du vill, engelska. Finns svaret redan i banken visas en varning. Frågorna i `bank/*.js` syns i en egen lista som bara går att läsa, så att du ser vad som redan finns.
+
+De egna frågorna sparas i `bank/egna.json`, som servern skriver och som inte är med i git. De får taggen `egen`, och syns direkt i kategoriväljaren och i slumpade omgångar. Tas en fråga bort som en sparad omgång använder byts den mot en annan fråga på samma nivå. Säkerhetskopiera filen om du vill behålla frågorna. En annan plats: `EGNA_FILE=/sökväg/egna.json node server.js`
+
 ## Svenska och engelska
 
 TV:n och varje mobil har en egen språkknapp, "English" eller "Svenska". Den finns redan innan man har gått med, så den som inte pratar svenska kan byta direkt. Valet sparas i webbläsaren, och svenska gäller tills någon byter. Alla väljer själva, så en spelare kan ha engelska medan resten har svenska.
@@ -70,7 +85,7 @@ TV:n och varje mobil har en egen språkknapp, "English" eller "Svenska". Den fin
 
 ## Egna frågor
 
-Alla frågor i Omgång 1–5 ligger i frågebanken, `bank/*.js`, och `questions.js` pekar på dem med deras id. Banken och `questions.js` innehåller alla svar, så visa dem inte för spelarna. Allt kontrolleras när servern startar, och fel skrivs ut. Hur banken ser ut står i HANDOFF.md.
+Det enklaste är redigeraren ovan. Alla frågor i Omgång 1–5 ligger i frågebanken, `bank/*.js`, och `questions.js` pekar på dem med deras id. Banken och `questions.js` innehåller alla svar, så visa dem inte för spelarna. Allt kontrolleras när servern startar, och fel skrivs ut. Hur banken ser ut står i HANDOFF.md.
 
 En omgång kan också skrivas med hela frågorna direkt i `questions.js`, som Extra: Nya i Sverige (`questions-expat.js`). Det går att blanda: en ruta är antingen ett id ur banken, som `'o1-04'`, eller en hel fråga. Slutfrågan och skiljefrågorna likaså.
 
@@ -102,7 +117,7 @@ Testerna för spelreglerna körs med `node --test test/*.test.js`. Fler verktyg 
 ## Säkerhet
 
 - Lyssnar bara på localhost och datorns privata wifi-adress. Inget externt anropas.
-- TV-vyn och dess kontroller nås bara från datorn själv.
+- TV-vyn och dess kontroller, kategoriväljaren och redigeraren nås bara från datorn själv.
 - 128 bitars slumpade koder för spelare och värd. Värdkoden gäller en gång. Sessionen ligger i en HttpOnly-kaka och sparas bara hashad.
 - Svaret skickas bara till värden, och till TV:n när det ska visas.
 - Insatser och svar på slutfrågan ser bara spelaren själv, tills de visas på TV:n. Svaren ser värden när det är dags att rätta.
