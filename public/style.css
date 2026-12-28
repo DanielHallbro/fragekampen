@@ -247,7 +247,8 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .seg button.on, .toggle.on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
 .toggle small { font-weight: 500; }
 .cats { list-style: none; padding: 0 .4em 0 0; flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: .5vh; align-content: start; }
-.cat { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto 11em; gap: 1.2vw; align-items: center; text-align: left; padding: .55em .9em; border-radius: .6em; background: var(--deep); border: 2px solid transparent; }
+/* Namnkolumnen har fast bredd så att nivåkolumnerna börjar på samma ställe i rubriken och i listan, med eller utan rullist. */
+.cat { width: 100%; display: grid; grid-template-columns: 19em auto minmax(0, 1fr); gap: 1.2vw; align-items: center; text-align: left; padding: .55em .9em; border-radius: .6em; background: var(--deep); border: 2px solid transparent; }
 .cat:hover { border-color: var(--line); }
 .cat.on { background: var(--paper); color: var(--ink); }
 .cat .cname { font-weight: 700; font-size: 1.1em; } .cat .cname small { display: block; font-weight: 500; font-size: .75em; opacity: .75; }
