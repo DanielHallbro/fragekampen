@@ -65,6 +65,8 @@ const earlyKey = (k) => (st.phase === 'clue' ? `${k.at}.${k.opening + 1}` : open
 // I skiljefrågan får bara de som delar förstaplatsen buzza.
 const inTie = () => !st.tie || st.tie.ids.includes(st.me);
 const tiedList = () => st.tie.ids.map(nameOf);
+// Efter lika snabba tider får bara de lika snabba trycka i omtaget.
+const inRerace = () => !st.clue || !st.clue.rerace || st.clue.rerace.includes(st.me);
 // Spärrad för ett för tidigt tryck, enligt mobilen själv eller servern: tills knappen har lyst i earlyMs.
 function earlyLock(k, at = serverNow()) {
   if (!k.early && myEarly !== earlyKey(k)) return false;
@@ -73,7 +75,7 @@ function earlyLock(k, at = serverNow()) {
 // Trycket mäts i serverns tid och jämförs med när knappen tändes. Reaktionstiden skickas med.
 function buzz(e) {
   const k = st.clue, me = byId(st.me);
-  if (!k || !ASKS.includes(st.phase) || k.locked.includes(me.id) || !inTie() || myPress === openKey(k)) return;
+  if (!k || !ASKS.includes(st.phase) || k.locked.includes(me.id) || !inTie() || !inRerace() || myPress === openKey(k)) return;
   const at = eventTime(e);
   if (st.phase === 'clue' || k.openAt === null || at < k.openAt) {
     if (earlyLock(k, at)) return;
@@ -114,6 +116,11 @@ function playerView() {
     else if (lit(st)) { label = t('press'); cls = 'live'; note = t('fastest'); }
     else if (p === 'countdown') { label = countdown(st); note = t('getReady'); }
     else note = t('listenPress');
+    // Omtag: de lika snabba får veta det, de andra ser att de inte är med.
+    if (k.rerace && !k.locked.includes(me.id)) {
+      if (!inRerace()) { label = t('reraceOut'); cls = ''; note = t('reraceOthers', k.rerace.map(nameOf)); }
+      else if (!lit(st) && !earlyLock(k)) note = t('reraceYou');
+    }
   }
   if (p === 'buzzed') {
     const mine = hit === me, left = mine && answerTime();
@@ -281,6 +288,7 @@ function hostView() {
       h('p', { class: 'meta' }, k.tb ? t('tiebreakCat') : t('hostPoints', tx(k, 'cat'), k.value, k.double)), twin('p', 'q', k.q, k.q_en),
       secret(k, p === 'reveal'));
     const foot = [];
+    if (k.rerace && ASKS.includes(p)) foot.push(h('p', { class: 'note heat' }, t('reraceHost', k.rerace.map(nameOf))));
     if (p === 'clue') foot.push(h('p', { class: 'note' }, t('readThenOpen')), big(t('openButtons'), 'go', () => act('open')));
     if (p === 'countdown' && !lit(st)) foot.push(h('p', { class: 'note' }, t('opensIn'), countdown(st)));
     if (p === 'open' || (p === 'countdown' && lit(st))) foot.push(h('p', { class: 'note' }, t('waitFastest')));

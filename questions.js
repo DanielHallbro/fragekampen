@@ -17,7 +17,7 @@ module.exports = [
     tiebreak: ['o1-32', 'o1-33', 'o1-34'] },
   { name: 'Omgång 2', name_en: 'Round 2',
     categories: [
-      { name: 'Svensk TV och nöje', name_en: 'Swedish TV & entertainment', clues: ['o2-01', 'o2-02', 'o2-03', 'o2-04', 'o2-05'] },
+      { name: 'Svensk TV och nöje', name_en: 'Swedish TV & entertainment', clues: ['o2-01', 'o2-02', 'o2-03', 'o2-04', 'pf-12'] },
       { name: 'Sport', name_en: 'Sport', clues: ['o2-06', 'o2-07', 'o2-08', 'o2-09', 'o2-10'] },
       { name: 'Jul och traditioner', name_en: 'Christmas & traditions', clues: ['o2-11', 'o2-12', 'o2-13', 'o2-14', 'o2-15'] },
       { name: 'Ord och uttryck', name_en: 'Swedish sayings', clues: ['o2-16', 'o2-17', 'o2-18', 'o2-19', 'o2-20'] },
@@ -42,7 +42,7 @@ module.exports = [
       { name: 'Sverige runt', name_en: 'Around Sweden', clues: ['o4-01', 'o4-02', 'o4-03', 'o4-04', 'o4-05'] },
       { name: 'Musik genom tiderna', name_en: 'Music through the ages', clues: ['o4-06', 'o4-07', 'o4-08', 'o4-09', 'o4-10'] },
       { name: 'Barndomens hjältar', name_en: 'Childhood heroes', clues: ['o4-11', 'o4-12', 'o4-13', 'o4-14', 'o4-15'] },
-      { name: 'Länder och flaggor', name_en: 'Countries & flags', clues: ['o4-16', 'o4-17', 'o4-18', 'o4-19', 'o4-20'] },
+      { name: 'Länder och flaggor', name_en: 'Countries & flags', clues: ['o4-16', 'o4-17', 'o4-19', 'o4-18', 'o4-20'] },
       { name: 'Sport och spel', name_en: 'Sport & games', clues: ['o4-21', 'o4-22', 'o4-23', 'o4-24', 'o4-25'] },
       { name: 'Djurens värld', name_en: 'Animal kingdom', clues: ['o4-26', 'o4-27', 'o4-28', 'o4-29', 'o4-30'] },
     ],

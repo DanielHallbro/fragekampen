@@ -27,6 +27,10 @@ const ordEn = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', '
 // "Anna, Bert och Cilla"
 const listSv = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} och ${xs[xs.length - 1]}` : xs[0]);
 const listEn = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
+// Reaktionstiden i hundradelar. Samma avrundning som hundredths i game.js, som avgör när två är lika snabba.
+// Ändras den ena måste den andra ändras likadant (dom-smoke kontrollerar att de stämmer).
+const hundredths = (ms) => Math.round(ms / 10);
+const rtText = (ms) => (hundredths(ms) / 100).toFixed(2);
 
 // All text i gränssnittet, på svenska och engelska. Texter med tal eller namn är funktioner.
 const T = {
@@ -102,13 +106,20 @@ const T = {
   timeUpHost: { sv: 'Tiden är ute – värden avgör', en: "Time's up – host decides" },
   timeUpYou: { sv: 'Tiden är ute. Du avgör: rätt eller fel?', en: "Time's up. You decide: right or wrong?" },
   answerLeft: { sv: 'Tid att svara: ', en: 'Time to answer: ' },
-  react: { sv: (ms) => `${(ms / 1000).toFixed(2).replace('.', ',')} s`, en: (ms) => `${(ms / 1000).toFixed(2)} s` },
+  react: { sv: (ms) => `${rtText(ms).replace('.', ',')} s`, en: (ms) => `${rtText(ms)} s` },
   reactions: { sv: 'Reaktionstid', en: 'Reaction time' },
   fastestTag: { sv: 'Snabbast', en: 'Fastest' },
   tooEarlyTag: { sv: 'För tidigt', en: 'Too early' },
   earlyFirst: { sv: 'för tidigt först', en: 'too early first' },
   arrivedLate: { sv: 'kom fram för sent', en: 'arrived too late' },
   prevOpening: { sv: 'Förra', en: 'Previous' },
+  // Omtag när de snabbaste var lika snabba på hundradelen.
+  deadHeat: { sv: 'Lika snabba!', en: 'Dead heat!' },
+  reraceTv: { sv: (xs) => `${listSv(xs)} var exakt lika snabba. Bara de trycker en gång till.`, en: (xs) => `${listEn(xs)} were exactly as fast. Only they press again.` },
+  reraceHost: { sv: (xs) => `Lika snabba: ${listSv(xs)}. Bara de trycker igen.`, en: (xs) => `Dead heat: ${listEn(xs)}. Only they press again.` },
+  reraceYou: { sv: 'Lika snabba! Ni gör om det. Tryck när knappen lyser.', en: 'Dead heat! Go again. Press when the button lights up.' },
+  reraceOut: { sv: 'Inte med', en: 'Sitting out' },
+  reraceOthers: { sv: (xs) => `Lika snabba! Bara ${listSv(xs)} trycker nu.`, en: (xs) => `Dead heat! Only ${listEn(xs)} press now.` },
   youRt: { sv: (x) => `Du: ${x}`, en: (x) => `You: ${x}` },
   tiebreak: { sv: 'Skiljefråga!', en: 'Tiebreaker!' },
   tiebreakCat: { sv: 'Skiljefråga', en: 'Tiebreaker' },

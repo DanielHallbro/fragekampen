@@ -84,6 +84,8 @@ function sounds(a, b) {
   else if (b.phase === 'tiebreak') tone([392, 0, 392, 523, 0, 523, 659, 784], 0.12, 'square');
   else if (b.phase === 'buzzed') { buzzer(BUZZ_HZ[b.players.find((p) => p.id === b.clue.buzz).color]); }
   else if (a.phase === 'buzzed' && b.phase === 'countdown') tone([196, 147], 0.2, 'sawtooth');
+  // Lika snabba: samma lilla signal som skiljefrågan, sedan går nedräkningen som vanligt.
+  else if (b.phase === 'countdown' && b.clue.rerace) tone([392, 0, 392, 523, 0, 523, 659, 784], 0.12, 'square');
   else if (b.phase === 'final-answer') tone([880], 0.12);
   else if (b.phase === 'reveal') tone(b.clue.result === 'correct' ? RIGHT : WRONG, 0.13);
   else if (b.phase === 'final-bet') tone([392, 494, 587, 784], 0.18);
@@ -214,6 +216,13 @@ function presses(k) {
     before.length > 0 && h('p', { class: 'prev' }, `${t('prevOpening')}: `,
       before.map(([x]) => `${byId(x.id).name} ${x.rt !== undefined ? t('react', x.rt) : t('tooEarlyTag')}`).join(' · ')));
 }
+// Lika snabba: vilka som gör om det. Tiderna som var lika står under, som förra öppningen.
+function rerace(ids) {
+  const xs = ids.map(byId).filter(Boolean);
+  return h('div', { class: 'rerace' }, h('p', { class: 'heat' }, t('deadHeat')),
+    h('ul', { class: 'tied' }, xs.map((x) => h('li', { class: `c${x.color}` }, x.name))),
+    h('p', null, t('reraceTv', xs.map((x) => x.name))));
+}
 function answerClock(hit) {
   const done = timeLeft(st) <= 0, key = `${st.clue.at}.${st.clue.opening}`;
   // De sista fem sekunderna: en klocka som tickar (tick, tack) en gång per sekund, som i slutfrågan.
@@ -227,6 +236,7 @@ function clue() {
   const hit = k.buzz ? byId(k.buzz) : null;
   if (k.double && p === 'clue' && serverNow() < k.at + SPLASH_MS) return splash(k);
   const teamCls = hit && (p === 'buzzed' || p === 'reveal') ? ` hit c${hit.color}` : '';
+  const rr = k.rerace && ['clue', 'countdown', 'open'].includes(p) ? k.rerace : null;
   let status = '';
   if (p === 'clue') status = t('listen');
   if (p === 'countdown') status = t('getReadyAll');
@@ -244,10 +254,11 @@ function clue() {
     tw('p', 'q', k.q, k.q_en),
     p === 'reveal' && tw('p', 'a', k.a, k.a_en),
     p === 'reveal' && k.fact && tw('p', 'fact', k.fact, k.fact_en),
+    rr && rerace(rr),
     p === 'countdown' && countdown(st, tickSound),
     p === 'open' && h('div', { class: 'timer', 'data-to': k.openAt + k.openMs, 'data-total': k.openMs }, h('i')),
     p === 'buzzed' && answerClock(hit),
-    (p === 'buzzed' || p === 'reveal') && presses(k),
+    (p === 'buzzed' || p === 'reveal' || rr) && presses(k),
     status && h('p', { class: 'status' }, status));
 }
 // Skiljefrågan: vilka som delar förstaplatsen.
@@ -393,7 +404,9 @@ function render() {
   bar.hidden = p === 'lobby';
   if (p === 'lobby') return;
   // Under skiljefrågan är de som inte delar förstaplatsen nedtonade.
-  const out = (x) => (st.clue && st.clue.locked.includes(x.id) && p !== 'reveal') || (st.tie && p !== 'end' && !st.tie.ids.includes(x.id));
+  // Under ett omtag är de som inte var lika snabba också nedtonade.
+  const out = (x) => (st.clue && st.clue.locked.includes(x.id) && p !== 'reveal') || (st.tie && p !== 'end' && !st.tie.ids.includes(x.id))
+    || (st.clue && st.clue.rerace && !st.clue.rerace.includes(x.id));
   bar.replaceChildren(h('div', { class: 'scores' }, st.players.map((x) => h('div', {
     class: `score c${x.color}${p === 'board' && x.turn ? ' turn' : ''}${out(x) ? ' out' : ''}${x.online ? '' : ' off'}` },
     h('b', null, score(x.score)), h('span', null, p === 'board' && x.turn ? t('picks', x.name) : x.name)))), controls());

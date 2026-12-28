@@ -69,7 +69,7 @@ module.exports = [
     q_en: "In which Josef Fares comedy is a country police station about to be closed because no crimes ever happen?", a_en: "Kopps", accept_en: "Cops",
     fact_en: "Most of it was shot in Bäckefors in Dalsland, and Adam Sandler's company bought the rights to an American version.",
     src: 'https://sv.wikipedia.org/wiki/Kopps' },
-  { id: 'pf-12', kind: 'clue', cats: ['svensk-film-tv'], tags: ['äldre'], level: 4,
+  { id: 'pf-12', kind: 'clue', cats: ['svensk-film-tv'], tags: ['äldre'], level: 5,
     q: "Vilken Ingmar Bergman-serie följer paret Johan och Marianne, spelade av Erland Josephson och Liv Ullmann?", a: "Scener ur ett äktenskap",
     fact: "Efter serien sökte fler par familjerådgivning, och i Danmark ska skilsmässorna ha ökat. Bergman spelade in alla sex avsnitten på 42 dagar på Fårö.",
     q_en: "Which Ingmar Bergman series follows the couple Johan and Marianne, played by Erland Josephson and Liv Ullmann?", a_en: "Scenes from a Marriage", accept_en: "Scener ur ett äktenskap",

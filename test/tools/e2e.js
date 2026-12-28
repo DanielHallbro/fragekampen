@@ -155,7 +155,7 @@ function audit(clients, players, tv, hostC) {
   // Every question the game can show: the boards, the whole bank (random rounds) and the built-in tiebreakers.
   const allClues = [...OWN_SEEN.values()].concat(Q.flatMap((b) => [...b.categories.flatMap((c) => c.clues), ...(b.tiebreak || [])])
     .concat(BANK.questions.filter((q) => q.kind !== 'final'), require(path.join(PROJECT, 'game.js')).TIEBREAK));
-  const CLUE_KEYS = new Set(['cat', 'cat_en', 'value', 'double', 'locked', 'buzz', 'result', 'at', 'opening', 'openAt', 'openMs', 'earlyMs', 'race', 'practice', 'tb', 'early', 'myRt']);
+  const CLUE_KEYS = new Set(['cat', 'cat_en', 'value', 'double', 'locked', 'buzz', 'result', 'at', 'opening', 'openAt', 'openMs', 'earlyMs', 'race', 'practice', 'tb', 'early', 'myRt', 'rerace']);
   for (const c of [...players, tv, hostC]) for (const { v, raw } of c.msgs) {
     check(!raw.includes('"doubles"') && !raw.includes('"cands"') && !raw.includes('"sids"') && !raw.includes('Token'), `${c.name} got internal state (${v.phase})`);
     if (v.timer) check(Object.keys(v.timer).every((k) => ['from', 'to', 'total', 'left'].includes(k)), `${c.name} timer keys`);
@@ -166,6 +166,8 @@ function audit(clients, players, tv, hostC) {
       const after = v.phase === 'buzzed' || v.phase === 'reveal';
       const pids = new Set(v.players.map((x) => x.id));
       const entries = (o) => [...o.race, ...o.late];
+      // Omtag efter lika snabba tider: bara id, och bara medan buzzen inte är avgjord.
+      if ('rerace' in v.clue) check(!after && Array.isArray(v.clue.rerace) && v.clue.rerace.length > 1 && v.clue.rerace.every((id) => pids.has(id)), `${c.name} rerace ${JSON.stringify(v.clue.rerace)} in ${v.phase}`);
       if (v.role === 'player') {
         check(!('late' in v.clue) && !('earlyIds' in v.clue) && !('prev' in v.clue), `${c.name} got everyone's late/early times`);
         if ('myRt' in v.clue) check(after && Number.isInteger(v.clue.myRt) && v.clue.myRt >= 0, `${c.name} myRt ${v.clue.myRt} in ${v.phase}`);
@@ -180,7 +182,12 @@ function audit(clients, players, tv, hostC) {
           for (const id of pr.earlyIds) check(pids.has(id), `${c.name} prev earlyIds entry`);
         }
         for (const x of v.clue.late || []) check(!v.clue.race.some((y) => y.id === x.id), `${c.name} same player in race and late`);
-      } else check(!('late' in v.clue) && !('earlyIds' in v.clue) && !('prev' in v.clue), `${c.name} got press lists before the buzz was decided (${v.phase})`);
+      } else {
+        check(!('late' in v.clue) && !('earlyIds' in v.clue), `${c.name} got press lists before the buzz was decided (${v.phase})`);
+        // Under ett omtag får TV:n och värden de lika tiderna som förra öppningen, annars inget.
+        if (v.clue.rerace) check(v.clue.prev && Object.keys(v.clue.prev).join() === 'race,late,earlyIds' && entries(v.clue.prev).every((x) => Object.keys(x).join() === 'id,rt' && pids.has(x.id)), `${c.name} rerace prev ${JSON.stringify(v.clue.prev)}`);
+        else check(!('prev' in v.clue), `${c.name} got press lists before the buzz was decided (${v.phase})`);
+      }
       check(!('myRt' in v.clue) || v.role === 'player', `${c.name} got myRt`);
     }
     if (v.clue && c.kind === 'tv') check(!('early' in v.clue), 'tv got clue.early');
@@ -440,6 +447,17 @@ async function main() {
   check((await buzzRt(P[2], openAt, 290)).ok === false, 'early presser refused inside the lock');
   await sleep(300);
   check((await buzzRt(P[0], openAt, 590)).ok, 'Anna rt 590');
+  // Bertil is just as fast to the hundredth (0.59 s): nobody wins, only the two of them race again after 5 s.
+  check((await buzzRt(P[1], openAt, 594)).ok, 'Bertil rt 594');
+  await tv.waitFor((s) => s.phase === 'countdown' && s.clue.rerace, 'tv dead heat');
+  check(JSON.stringify(tv.st.clue.rerace) === JSON.stringify([pid.Anna, pid.Bertil]) && !tv.st.clue.buzz, `re-race between Anna and Bertil: ${JSON.stringify(tv.st.clue.rerace)}`);
+  check(tv.st.timer.total === 5000 && tv.st.clue.race.length === 0 && tv.st.clue.prev.race.map((x) => x.rt).join() === '590,594', 'tv: 5 s countdown, tied times shown as previous');
+  await P[2].waitFor((s) => s.clue && s.clue.rerace, 'Cecilia sees the re-race');
+  check((await raw(P[2], { type: 'buzz', early: true })).ok === false, 'Cecilia is not in the re-race');
+  openAt = await lightUp(P[0], tv.st.clue.opening);
+  await sleep(300);
+  check((await buzzRt(P[2], openAt, 250)).ok === false, 'Cecilia refused in the re-race');
+  check((await buzzRt(P[0], openAt, 250)).ok, 'Anna re-race rt 250');
   await tv.waitFor((s) => s.phase === 'buzzed', 'tv buzzed c4');
   check(tv.st.clue.buzz === pid.Anna, 'early presser lost');
   // --- TV judges when host is offline ---

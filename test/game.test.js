@@ -2,7 +2,7 @@
 // Kör med: node --test test/
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, PRACTICE, TIEBREAK, slides } = require('../game.js');
+const { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, RERACE_MS, PRACTICE, TIEBREAK, slides, hundredths } = require('../game.js');
 const BOARDS = require('./fixture-questions.js');
 
 const TV = { tv: true }, HOST = { host: true };
@@ -970,13 +970,18 @@ test('påstådda reaktionstider rimlighetskontrolleras', (t) => {
   c.wait(COLLECT_MS);
   assert.deepEqual(c.S.clue.race, [{ id: b, rt: 0 }, { id: cc, rt: 410 }, { id: a, rt: 400 + CLAIM_SLACK_MS }]);
   assert.equal(c.S.clue.buzz, b);
-  // Lika reaktionstid: den som kom fram först vinner.
+  // Lika reaktionstid: ingen vinner, de två gör om det. Den som vinner omtaget får svara.
   c.run(HOST, 'reveal'); c.run(HOST, 'next');
   openAt = opened(c, { c: 0, r: 1 });
   c.wait(500);
   assert.ok(c.buzz(cc, { pressedAt: openAt + 250 }));
   c.wait(50);
   assert.ok(c.buzz(a, { pressedAt: openAt + 250 }));
+  c.wait(COLLECT_MS);
+  assert.equal(c.S.clue.buzz, null);
+  assert.deepEqual(c.S.clue.rerace, [cc, a]);
+  c.wait(RERACE_MS);
+  assert.ok(c.buzz(cc, { pressedAt: c.S.clue.openAt + 100 }));
   c.wait(COLLECT_MS);
   assert.equal(c.S.clue.buzz, cc);
   // Ett tryck från en tidigare öppning avvisas.
@@ -986,6 +991,221 @@ test('påstådda reaktionstider rimlighetskontrolleras', (t) => {
   assert.notEqual(c.S.clue.openAt, old, 'ny öppning, ny tid');
   assert.equal(c.g.act(P(a), { type: 'buzz', openAt: old, pressedAt: old + 100 }), false);
   assert.ok(c.buzz(a, { pressedAt: c.S.clue.openAt + 100 }));
+});
+
+test('hundradelar avrundas som TV:n visar dem', () => {
+  // 0,205 s och 0,214 s blir båda 0,21 s. 0,216 s blir 0,22 s.
+  assert.equal(hundredths(205), 21);
+  assert.equal(hundredths(214), 21);
+  assert.equal(hundredths(204), 20);
+  assert.equal(hundredths(216), 22);
+  assert.equal(hundredths(0), 0);
+  assert.equal(hundredths(1005), 101);
+});
+
+test('lika snabba på hundradelen: omtag med ny nedräkning, bara för de lika snabba', (t) => {
+  const c = clocked(t);
+  const [a, b, cc] = c.ids;
+  const openAt = opened(c);
+  c.wait(300);
+  assert.ok(c.buzz(a, { pressedAt: openAt + 214 }));
+  assert.ok(c.buzz(b, { pressedAt: openAt + 205 }));
+  assert.ok(c.buzz(cc, { pressedAt: openAt + 260 }));
+  const seq0 = c.S.seq, opening0 = c.S.clue.opening;
+  c.wait(COLLECT_MS);
+  // 0,21 s mot 0,21 s: ingen vinner. Ny nedräkning på fem sekunder, bara för Bert och Anna.
+  assert.equal(c.S.phase, 'countdown');
+  assert.equal(c.S.clue.buzz, null);
+  assert.deepEqual(c.S.clue.rerace, [b, a]);
+  assert.equal(c.S.clue.opening, opening0 + 1);
+  assert.equal(c.S.clue.openAt, c.at() + RERACE_MS);
+  assert.equal(c.g.act(HOST, { type: 'reveal', seq: seq0 }), false, 'gammalt seq avvisas');
+  const tv = c.g.view(TV), pv = c.g.view(P(cc));
+  assert.equal(tv.timer.total, RERACE_MS);
+  assert.deepEqual(tv.clue.rerace, [b, a]);
+  assert.deepEqual(tv.clue.race, [], 'nya tider börjar tomma');
+  assert.deepEqual(tv.clue.prev.race, [{ id: b, rt: 205 }, { id: a, rt: 214 }, { id: cc, rt: 260 }], 'de lika tiderna visas som förra');
+  assert.deepEqual(pv.clue.rerace, [b, a], 'spelarna vet vilka som gör om det');
+  assert.equal(pv.clue.prev, undefined, 'spelare får inte allas tider');
+  assert.equal(c.g.view(HOST).clue.prev.race.length, 3);
+  // Cilla var långsammare och är inte med. Varken för tidigt eller efter öppningen.
+  assert.equal(c.buzz(cc, { early: true }), false);
+  assert.deepEqual(c.S.clue.early, []);
+  // För tidigt i omtaget: spärren gäller som vanligt.
+  assert.ok(c.buzz(a, { early: true }));
+  assert.deepEqual(c.S.clue.early, [a]);
+  c.wait(RERACE_MS);
+  assert.equal(c.S.phase, 'open');
+  const o2 = c.S.clue.openAt;
+  c.wait(400);
+  assert.equal(c.buzz(cc, { pressedAt: o2 + 150 }), false, 'den som inte var lika snabb får inte trycka');
+  assert.equal(c.buzz(a, { pressedAt: o2 + 300 }), false, 'spärrad efter för tidigt tryck');
+  assert.ok(c.buzz(b, { pressedAt: o2 + 380 }));
+  c.wait(COLLECT_MS);
+  assert.equal(c.S.phase, 'buzzed');
+  assert.equal(c.S.clue.buzz, b);
+  assert.equal(c.S.clue.rerace, null);
+  assert.deepEqual(c.S.clue.race, [{ id: b, rt: 380 }]);
+  assert.equal(c.g.view(TV).clue.prev.race.length, 3, 'förra öppningen är de lika tiderna');
+  assert.equal(c.g.view(TV).clue.rerace, undefined);
+  // Fel svar: alla som inte är utslagna får försöka igen, även Cilla. Nedräkningen är den vanliga.
+  assert.ok(c.run(HOST, 'judge', { ok: false }));
+  assert.equal(c.S.phase, 'countdown');
+  assert.equal(c.g.view(TV).timer.total, 3000);
+  c.wait(3000);
+  assert.ok(c.buzz(cc, { pressedAt: c.S.clue.openAt + 200 }));
+  assert.equal(c.buzz(b, { pressedAt: c.S.clue.openAt + 100 }), false, 'utslagen');
+  c.wait(COLLECT_MS);
+  assert.equal(c.S.clue.buzz, cc);
+});
+
+test('olika hundradelar är inte lika: 0,214 s slår 0,216 s', (t) => {
+  const c = clocked(t);
+  const [a, b] = c.ids;
+  const openAt = opened(c);
+  c.wait(300);
+  assert.ok(c.buzz(a, { pressedAt: openAt + 216 }));
+  assert.ok(c.buzz(b, { pressedAt: openAt + 214 }));
+  c.wait(COLLECT_MS);
+  assert.equal(c.S.phase, 'buzzed');
+  assert.equal(c.S.clue.buzz, b);
+  assert.equal(c.S.clue.rerace, null);
+});
+
+test('lika igen i omtaget: nytt omtag med bara de som var lika igen', (t) => {
+  const c = clocked(t, { players: ['Anna', 'Bert', 'Cilla', 'Dan'] });
+  const [a, b, cc, d] = c.ids;
+  let openAt = opened(c);
+  c.wait(300);
+  for (const [id, ms] of [[a, 200], [b, 201], [cc, 204], [d, 290]]) assert.ok(c.buzz(id, { pressedAt: openAt + ms }));
+  c.wait(COLLECT_MS);
+  assert.deepEqual(c.S.clue.rerace, [a, b, cc]);
+  c.wait(RERACE_MS);
+  openAt = c.S.clue.openAt;
+  c.wait(400);
+  assert.equal(c.buzz(d, { pressedAt: openAt + 100 }), false);
+  for (const [id, ms] of [[cc, 350], [a, 300], [b, 304]]) assert.ok(c.buzz(id, { pressedAt: openAt + ms }));
+  c.wait(COLLECT_MS);
+  // 0,30 mot 0,30 igen: nu bara Anna och Bert.
+  assert.equal(c.S.phase, 'countdown');
+  assert.deepEqual(c.S.clue.rerace, [a, b]);
+  assert.deepEqual(c.g.view(TV).clue.prev.race.map((x) => x.rt), [300, 304, 350], 'förra är det senaste omtaget');
+  c.wait(RERACE_MS);
+  openAt = c.S.clue.openAt;
+  c.wait(400);
+  assert.equal(c.buzz(cc, { pressedAt: openAt + 100 }), false, 'Cilla är inte med längre');
+  assert.ok(c.buzz(b, { pressedAt: openAt + 180 }));
+  assert.ok(c.buzz(a, { pressedAt: openAt + 150 }));
+  c.wait(COLLECT_MS);
+  assert.equal(c.S.phase, 'buzzed');
+  assert.equal(c.S.clue.buzz, a);
+  // Rätt svar: Anna får poängen och väljer nästa ruta.
+  assert.ok(c.run(HOST, 'judge', { ok: true }));
+  assert.equal(c.S.players.find((p) => p.id === a).score, 100);
+  assert.equal(c.S.turn, a);
+});
+
+test('ingen trycker i omtaget: tiden går ut som när ingen buzzar', (t) => {
+  const c = clocked(t);
+  const [a, b] = c.ids;
+  const openAt = opened(c);
+  c.wait(300);
+  assert.ok(c.buzz(a, { pressedAt: openAt + 250 }));
+  assert.ok(c.buzz(b, { pressedAt: openAt + 250 }));
+  c.wait(COLLECT_MS);
+  assert.equal(c.S.phase, 'countdown');
+  c.wait(RERACE_MS);
+  assert.equal(c.S.phase, 'open');
+  c.wait(OPEN_MS);
+  assert.equal(c.S.phase, 'reveal');
+  assert.equal(c.S.clue.result, 'timeout');
+  assert.equal(c.S.clue.rerace, null);
+  assert.equal(c.g.view(TV).clue.rerace, undefined);
+  assert.deepEqual(c.S.players.map((p) => p.score), [0, 0, 0]);
+});
+
+test('omtag på en ruta med dubbla poäng: den utslagna är fortfarande utslagen', (t) => {
+  const c = clocked(t);
+  const [a, b, cc] = c.ids;
+  // Med randInt 0 blir 0,2 dubbel.
+  assert.ok(c.run(HOST, 'select', { c: 0, r: 2 }));
+  assert.equal(c.S.clue.double, true);
+  assert.ok(c.run(HOST, 'open'));
+  c.wait(3000);
+  let openAt = c.S.clue.openAt;
+  c.wait(300);
+  assert.ok(c.buzz(a, { pressedAt: openAt + 200 }));
+  c.wait(COLLECT_MS);
+  assert.ok(c.run(HOST, 'judge', { ok: false }));
+  c.wait(3000);
+  openAt = c.S.clue.openAt;
+  c.wait(300);
+  assert.equal(c.buzz(a, { pressedAt: openAt + 100 }), false, 'utslagen efter fel svar');
+  assert.ok(c.buzz(b, { pressedAt: openAt + 231 }));
+  assert.ok(c.buzz(cc, { pressedAt: openAt + 227 }));
+  c.wait(COLLECT_MS);
+  assert.deepEqual(c.S.clue.rerace, [cc, b]);
+  c.wait(RERACE_MS);
+  openAt = c.S.clue.openAt;
+  c.wait(300);
+  assert.equal(c.buzz(a, { pressedAt: openAt + 100 }), false, 'fortfarande utslagen');
+  assert.ok(c.buzz(b, { pressedAt: openAt + 200 }));
+  c.wait(COLLECT_MS);
+  assert.equal(c.S.clue.buzz, b);
+  assert.ok(c.run(HOST, 'judge', { ok: true }));
+  assert.deepEqual(c.S.players.map((p) => p.score), [-600, 600, 0]);
+});
+
+test('omtag i övningsfrågan', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = startIntro(t);
+  const [a, b] = s.ids;
+  for (let i = 0; i < 4; i++) assert.ok(s.run(HOST, 'next'));
+  assert.equal(s.S.phase, 'practice');
+  assert.ok(s.run(HOST, 'select', { practice: true }));
+  assert.ok(s.run(HOST, 'open'));
+  t.mock.timers.tick(3000);
+  // Samma ögonblick ger samma reaktionstid.
+  assert.ok(s.g.act(P(a), { type: 'buzz' }));
+  assert.ok(s.g.act(P(b), { type: 'buzz' }));
+  t.mock.timers.tick(COLLECT_MS);
+  assert.equal(s.S.phase, 'countdown');
+  assert.deepEqual(s.S.clue.rerace, [a, b]);
+  assert.equal(s.g.view(TV).clue.practice, true);
+  t.mock.timers.tick(RERACE_MS);
+  assert.ok(press(t, s.g, b));
+  assert.equal(s.S.phase, 'buzzed');
+  assert.equal(s.S.clue.buzz, b);
+});
+
+test('omtag som avbryts av en omstart: värden öppnar igen och bara de lika snabba får trycka', (t) => {
+  const c = clocked(t);
+  const [a, b, cc] = c.ids;
+  const openAt = opened(c);
+  c.wait(300);
+  assert.ok(c.buzz(a, { pressedAt: openAt + 120 }));
+  assert.ok(c.buzz(b, { pressedAt: openAt + 124 }));
+  c.wait(COLLECT_MS);
+  assert.ok(c.buzz(a, { early: true }));
+  for (const phase of ['countdown', 'open']) {
+    if (phase === 'open') c.wait(RERACE_MS);
+    assert.equal(c.S.phase, phase);
+    const g2 = createGame({ boards: BOARDS, saved: JSON.parse(json(c.S)), randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {}, now: () => c.at() });
+    const S2 = g2.state();
+    assert.equal(S2.phase, 'clue');
+    assert.deepEqual(S2.clue.rerace, [a, b]);
+    assert.deepEqual(S2.clue.early, [], 'för tidiga tryck från den avbrutna nedräkningen glöms');
+    assert.ok(g2.act(HOST, { type: 'open', seq: S2.seq }));
+    assert.equal(g2.view(TV).timer.total, RERACE_MS);
+    assert.equal(g2.act(P(cc), { type: 'buzz', early: true }), false);
+  }
+  // Sparat efter avgörandet: inget omtag kvar.
+  c.wait(300);
+  assert.ok(c.buzz(b, { pressedAt: c.S.clue.openAt + 250 }));
+  c.wait(COLLECT_MS);
+  const g3 = createGame({ boards: BOARDS, saved: JSON.parse(json(c.S)), randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {}, now: () => c.at() });
+  assert.equal(g3.state().phase, 'buzzed');
+  assert.equal(g3.state().clue.rerace, null);
 });
 
 test('ett tryck strax före öppningen förlorar mot ett senare', (t) => {
@@ -1755,6 +1975,22 @@ test('slumpad tavla: valda kategorier först, taggfilter och blandad publik', ()
   }
 });
 
+test('slumpad tavla: kategorier som liknar varandra hamnar inte på samma tavla, utom om man valt dem själv', () => {
+  const { OVERLAP } = require('../bank.js');
+  const r = loadAll(ROOT);
+  for (let seed = 1; seed <= 300; seed++) {
+    const cats = makeBoard({ bank: r.bank, rand: seeded(seed) }).board.categories.map((c) => c.cat);
+    assert.equal(cats.length, 6, `seed ${seed}`);
+    for (const g of OVERLAP) assert.ok(cats.filter((c) => g.includes(c)).length <= 1, `seed ${seed}: ${cats}`);
+  }
+  // Valda kategorier får stå ihop, men slumpen fyller inte på med fler ur samma grupp.
+  for (let seed = 1; seed <= 50; seed++) {
+    const cats = makeBoard({ bank: r.bank, cats: ['film-tv', 'svensk-film-tv', 'europa'], rand: seeded(seed) }).board.categories.map((c) => c.cat);
+    assert.deepEqual(cats.slice(0, 3), ['film-tv', 'svensk-film-tv', 'europa']);
+    assert.ok(!cats.slice(3).some((c) => ['geografi', 'varlden', 'stader'].includes(c)), `seed ${seed}: ${cats}`);
+  }
+});
+
 test(`slumpad tavla: inga frågor från de senaste ${RECENT_ROUNDS} omgångarna`, () => {
   const H = createHistory();
   const a = makeBoard({ bank: BANK, rand: seeded(5), history: H.data() }).board;
@@ -2457,4 +2693,29 @@ test('TV:n kan byta värd i lobbyn', () => {
   assert.equal(s.S.host, null);
   assert.equal(s.g.view(TV).hasHost, false, 'lobbyn visar värd-QR igen');
   assert.equal(s.S.players.length, 3, 'spelarna är kvar');
+});
+
+test('lika snabba i skiljefrågan: omtag mellan bara de två', (t) => {
+  const s = tieStart(t, [400, 400, 400, 100], { players: ['Anna', 'Bert', 'Cilla', 'Dan'] });
+  const [a, b, c, d] = s.ids;
+  assert.deepEqual(s.S.tie.ids, [a, b, c]);
+  assert.ok(s.run(HOST, 'next'));
+  assert.ok(s.run(HOST, 'open'));
+  t.mock.timers.tick(3000);
+  assert.equal(s.g.act(P(d), { type: 'buzz' }), false, 'Dan är inte med i skiljefrågan');
+  assert.ok(s.g.act(P(a), { type: 'buzz' }));
+  assert.ok(s.g.act(P(c), { type: 'buzz' }));
+  t.mock.timers.tick(COLLECT_MS);
+  assert.equal(s.S.phase, 'countdown');
+  assert.deepEqual(s.S.clue.rerace, [a, c]);
+  assert.equal(s.g.view(TV).clue.tb, true);
+  t.mock.timers.tick(RERACE_MS);
+  assert.equal(s.S.phase, 'open');
+  assert.equal(s.g.act(P(b), { type: 'buzz' }), false, 'Bert var inte lika snabb');
+  assert.ok(press(t, s.g, c));
+  assert.equal(s.S.phase, 'buzzed');
+  assert.equal(s.S.clue.buzz, c);
+  assert.ok(s.run(HOST, 'judge', { ok: true }));
+  assert.equal(s.S.tie.winner, c);
+  assert.deepEqual(s.S.players.map((p) => p.score), [400, 400, 400, 100], 'skiljefrågan ändrar inga poäng');
 });

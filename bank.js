@@ -191,6 +191,11 @@ function catCounts({ bank, history }) {
 // history: { round, used, stats } från history.js. name: omgångens namn, { name, name_en }.
 // Returnerar { board, missing } i samma form som omgångarna i questions.js (med id), eller { error, error_en }.
 // missing är de önskade kategorierna som inte gick att fylla.
+// Kategorier som liknar varandra för mycket för att stå på samma slumpade tavla. Kategorier som användaren har valt själv
+// får alltid vara med, men slumpen lägger inte till en kategori ur en grupp som redan finns på tavlan.
+const OVERLAP = [['film-tv', 'svensk-film-tv'], ['historia', 'svensk-historia'], ['mat-dryck', 'godis'], ['geografi', 'europa', 'varlden', 'stader']];
+const overlapGroup = (c) => OVERLAP.findIndex((g) => g.includes(c));
+
 function makeBoard({ bank, cats = [], tagFilter, rand = Math.random, history, size = BOARD_CATS, name = RANDOM_NAME } = {}) {
   const used = recent(history), pass = toPass(tagFilter);
   const index = available({ bank, tagFilter, history });
@@ -200,11 +205,13 @@ function makeBoard({ bank, cats = [], tagFilter, rand = Math.random, history, si
   const OTHER = { ung: 'äldre', äldre: 'ung' };
   const audience = (q) => q.tags.find((t) => AUDIENCE.includes(t));
   function attempt() {
-    const taken = new Set(), count = { ung: 0, äldre: 0, alla: 0 }, out = [];
+    const taken = new Set(), count = { ung: 0, äldre: 0, alla: 0 }, out = [], groups = new Set();
     const score = (q) => { const t = audience(q); return OTHER[t] ? count[t] - count[OTHER[t]] : 0; };
     for (const c of [...wanted, ...shuffle(others, rand)]) {
       if (out.length >= size) break;
       if (!index[c]) continue;
+      const group = overlapGroup(c);
+      if (group >= 0 && groups.has(group) && !wanted.includes(c)) continue;
       const picked = [];
       for (let lvl = 1; lvl <= 5; lvl++) {
         const free = index[c][lvl].filter((q) => !taken.has(q.id) && !picked.includes(q));
@@ -216,6 +223,7 @@ function makeBoard({ bank, cats = [], tagFilter, rand = Math.random, history, si
       }
       if (picked.length < 5) { for (const q of picked) count[audience(q)]--; continue; }
       for (const q of picked) taken.add(q.id);
+      if (group >= 0) groups.add(group);
       out.push({ cat: c, clues: picked.map((q) => q.id) });
     }
     return out;
@@ -298,7 +306,7 @@ function gaps({ bank, cats, tagFilter, history }) {
   return cats.map((c) => ({ cat: c, levels: [1, 2, 3, 4, 5].filter((l) => !index[c] || !index[c][l].length) }));
 }
 
-module.exports = { loadBank, checkBank, checkText, resolveBoards, effLevel, makeBoard, boardIds, recent, available, catCounts, pickFilter, repairBoard, gaps,
+module.exports = { OVERLAP, loadBank, checkBank, checkText, resolveBoards, effLevel, makeBoard, boardIds, recent, available, catCounts, pickFilter, repairBoard, gaps,
   KINDS, AUDIENCE, AUD_FILTERS, OWN, OWN_CAT_ID, OWN_FILE, TEXT, FIELDS, RECENT_ROUNDS, STAT_MIN_ASKED, HARD_RATE, EASY_RATE, BOARD_CATS, TIEBREAKS, RANDOM_NAME };
 
 // Läser banken och questions.js från projektmappen och slår upp id. Returnerar { bank, boards, base, own, baseCats, ownCats } eller { error }.

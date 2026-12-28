@@ -391,14 +391,13 @@
       "fact_en": "He first appeared in \"Mördare utan ansikte\" (\"Faceless Killers\") from 1991."
      },
      {
-      "q": "Villaområdet där komediserien \"Solsidan\" utspelar sig ligger i vilken ort utanför Stockholm?",
-      "a": "Saltsjöbaden",
-      "accept": "Saltis",
-      "fact": "Serien spelades också in på plats i Saltsjöbaden. Ove och Annette fick Alex och Anna att döpa sin son till Love.",
-      "q_en": "The neighbourhood where the comedy series \"Solsidan\" is set lies in which place outside Stockholm?",
-      "a_en": "Saltsjöbaden",
-      "accept_en": "Saltis",
-      "fact_en": "The series was also filmed on location in Saltsjöbaden. Ove and Annette talked Alex and Anna into naming their son Love."
+      "q": "Vilken Ingmar Bergman-serie följer paret Johan och Marianne, spelade av Erland Josephson och Liv Ullmann?",
+      "a": "Scener ur ett äktenskap",
+      "fact": "Efter serien sökte fler par familjerådgivning, och i Danmark ska skilsmässorna ha ökat. Bergman spelade in alla sex avsnitten på 42 dagar på Fårö.",
+      "q_en": "Which Ingmar Bergman series follows the couple Johan and Marianne, played by Erland Josephson and Liv Ullmann?",
+      "a_en": "Scenes from a Marriage",
+      "accept_en": "Scener ur ett äktenskap",
+      "fact_en": "After the series more couples sought marriage counselling, and divorces reportedly rose in Denmark. Bergman shot all six episodes in 42 days on Fårö."
      }
     ]
    },
@@ -1010,11 +1009,11 @@
       "fact_en": "Elton John sang \"Candle in the Wind 1997\" at her funeral. The single has sold over 33 million copies."
      },
      {
-      "q": "Vad heter kungaparets son, prinsen som är hertig av Värmland?",
+      "q": "Vad heter kungaparets son, prinsen som är hertig av Värmland? Vi vill ha båda namnen.",
       "a": "Carl Philip",
       "accept": "Prins Carl Philip, Carl-Philip, Karl Philip, Carl Filip",
       "fact": "Han var kronprins i sju månader, innan en ny lag gav tronen till äldsta barnet oavsett kön. Då blev storasyster Victoria tronföljare.",
-      "q_en": "What is the name of the Swedish King and Queen's son, the prince who is Duke of Värmland?",
+      "q_en": "What is the name of the Swedish King and Queen's son, the prince who is Duke of Värmland? We want both names.",
       "a_en": "Carl Philip",
       "accept_en": "Prince Carl Philip, Carl-Philip, Karl Philip",
       "fact_en": "He was crown prince for seven months, until a new law gave the throne to the eldest child regardless of sex. His elder sister Victoria then became heir."
@@ -1288,6 +1287,14 @@
       "fact_en": "The flag is often called Hinomaru, which means circle of the sun."
      },
      {
+      "q": "Vilken del av Storbritannien har en röd drake på sin flagga?",
+      "q_en": "Which part of the United Kingdom has a red dragon on its flag?",
+      "a": "Wales",
+      "a_en": "Wales",
+      "fact": "Wales syns inte alls i den brittiska flaggan, Union Jack.",
+      "fact_en": "Wales does not appear at all in the British flag, the Union Jack."
+     },
+     {
       "q": "Vilket lands flagga är orange, vit och grön, med ett blått hjul i mitten?",
       "q_en": "Which country's flag is orange, white and green, with a blue wheel in the middle?",
       "a": "Indien",
@@ -1296,14 +1303,6 @@
       "accept_en": "Indien",
       "fact": "Fram till 2021 krävde lagen att flaggan skulle vara gjord av khadi, ett handspunnet tyg.",
       "fact_en": "Until 2021 the law required the flag to be made of khadi, a hand-spun cloth."
-     },
-     {
-      "q": "Vilken del av Storbritannien har en röd drake på sin flagga?",
-      "q_en": "Which part of the United Kingdom has a red dragon on its flag?",
-      "a": "Wales",
-      "a_en": "Wales",
-      "fact": "Wales syns inte alls i den brittiska flaggan, Union Jack.",
-      "fact_en": "Wales does not appear at all in the British flag, the Union Jack."
      },
      {
       "q": "Vilket land har världens enda nationsflagga som inte är rektangulär?",

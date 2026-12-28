@@ -197,6 +197,12 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .tied li { background: var(--c); color: var(--ink); font-size: 5vh; font-weight: 800; padding: 1vh 3vh; border-radius: 1vh; }
 .tiehead { display: grid; gap: 1.5vh; justify-items: center; } .tiehead p { font-size: 5vh; font-weight: 800; color: #b3261e; }
 .clue.tb .tied li { font-size: 3.4vh; padding: .6vh 2vh; }
+/* Omtag när de snabbaste var lika snabba */
+.rerace { display: grid; gap: 1.5vh; justify-items: center; text-align: center; }
+.rerace .heat { font-size: 6vh; font-weight: 800; background: var(--ink); color: #f5b731; padding: .4vh 3vh; border-radius: 1vh; letter-spacing: -.02em; animation: pop .5s cubic-bezier(.2, 1.6, .4, 1); }
+.rerace .tied li { font-size: 3.6vh; padding: .6vh 2vh; }
+.rerace p:last-child { font-size: 3.2vh; font-weight: 600; }
+.note.heat { font-weight: 700; }
 .fin.tie .cat { font-size: 5vh; }
 .final h1 .tiewon { display: block; font-size: .4em; font-weight: 700; color: #f5b731; margin-top: 1.5vh; }
 /* Slutställningen: staplar från en nollinje. Plus växer uppåt, minus sjunker nedåt och studsar lite. */

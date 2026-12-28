@@ -86,12 +86,24 @@ function leftovers(pg, who, where) {
   return bad.length;
 }
 let checked = 0;
+// TV:ns tider och spelets hundradelar (som avgör lika snabba) ska avrundas exakt lika.
+{
+  const { hundredths } = require(path.join(ROOT, 'game.js'));
+  const pg = page('tv.js', 'tv', 'sv', '/', null);
+  const react = vm.runInContext('T.react', pg.ctx);
+  let bad = 0;
+  for (let ms = 0; ms <= 20000; ms++) {
+    const want = (hundredths(ms) / 100).toFixed(2);
+    if (react.sv(ms) !== `${want.replace('.', ',')} s` || react.en(ms) !== `${want} s`) bad++;
+  }
+  if (bad) { console.log(`!! TV:ns tider och spelets hundradelar avrundas olika (${bad} fall)`); process.exitCode = 1; } else console.log('avrundning: TV och spel lika för 0–20000 ms');
+}
 async function flow(lang, board) {
   console.log(`\n##### SPRÅK ${lang}, omgång ${board + 1}`);
   const off = new Set();
   let n = 0, ahead = 0;
   // Kort nedräkning så att flödet kan vänta på riktiga timers.
-  const g = createGame({ boards: BOARDS, randInt: () => 0, newId: () => `p${++n}`, isOnline: (id) => !off.has(id), onChange: () => {}, countdownMs: 40 });
+  const g = createGame({ boards: BOARDS, randInt: () => 0, newId: () => `p${++n}`, isOnline: (id) => !off.has(id), onChange: () => {}, countdownMs: 40, reraceMs: 300 });
   const S = g.state();
   const ids = ['Anna', 'Bert', 'Cilla'].map((x) => g.join(x).id);
   S.host = 'h';
@@ -167,7 +179,24 @@ async function flow(lang, board) {
   expect(tv, 'TV', 'dubbelmärke', lang === 'en' ? /Double points! 600/ : /Dubbla poäng! 600/, lang === 'en' && board === 0 ? /G1 question 3/ : /(G1|H2) fråga 3/);
   setAhead(0);
   run('open'); await until(S, 'open');
+  // Anna och Bert är lika snabba på hundradelen: omtag mellan bara dem. Cilla är inte med.
+  // Vänta så att tiderna inte kortas av till när trycket kom fram.
+  await sleep(260);
+  g.act({ pid: ids[0] }, { type: 'buzz', openAt: S.clue.openAt, pressedAt: S.clue.openAt + 205 });
+  g.act({ pid: ids[1] }, { type: 'buzz', openAt: S.clue.openAt, pressedAt: S.clue.openAt + 214 });
+  await until(S, 'countdown'); show('lika snabba');
+  expect(tv, 'TV', 'lika snabba', lang === 'en' ? /Dead heat!/ : /Lika snabba!/, lang === 'en' ? /Anna and Bert were exactly as fast/ : /Anna och Bert var exakt lika snabba/,
+    lang === 'en' ? /Previous: Anna 0\.21 s · Bert 0\.21 s/ : /Förra: Anna 0,21 s · Bert 0,21 s/);
+  expect(host, 'VÄRD', 'lika snabba', lang === 'en' ? /Dead heat: Anna and Bert/ : /Lika snabba: Anna och Bert/);
+  expect(pl, 'ANNA', 'lika snabba', lang === 'en' ? /Dead heat! Go again/ : /Lika snabba! Ni gör om det/);
+  expect(cl, 'CILLA', 'lika snabba', lang === 'en' ? /Sitting out/ : /Inte med/, lang === 'en' ? /Only Anna and Bert press now/ : /Bara Anna och Bert trycker nu/);
+  cl.tap(); await sleep(5);
+  if (cl.posts.some((x) => x.type === 'buzz')) { console.log('!! Cilla kunde trycka i omtaget'); process.exitCode = 1; }
+  if (!tv.bar.all().some((e) => /\bout\b/.test(e.className) && e.className.includes('c2'))) { console.log('!! Cilla är inte nedtonad på TV:n under omtaget'); process.exitCode = 1; }
+  await until(S, 'open'); show('omtag öppet');
+  expect(cl, 'CILLA', 'omtag öppet', lang === 'en' ? /Sitting out/ : /Inte med/);
   g.act({ pid: ids[1] }, { type: 'buzz' }); await until(S, 'buzzed'); off.add('host'); show('värden borta'); off.delete('host');
+  if (S.clue.buzz !== ids[1]) { console.log('!! fel vinnare i omtaget'); process.exitCode = 1; }
   g.act({ host: true }, { type: 'judge', ok: true, seq: S.seq }); run('next');
   S.players[0].score = 1200; S.players[2].score = -300;
   run('finish'); show();

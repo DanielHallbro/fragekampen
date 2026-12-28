@@ -13,6 +13,11 @@ const EARLY_LOCK_MS = 1000;
 const COLLECT_MS = 275;
 // En mobil får påstå att den tryckte högst så här mycket senare än trycket kom fram (klockorna går aldrig exakt lika).
 const CLAIM_SLACK_MS = 50;
+// Är de snabbaste lika snabba på hundradelen blir det omtag: bara de får trycka igen, efter en ny nedräkning så här lång.
+const RERACE_MS = 5000;
+// Reaktionstiden i hundradelar, avrundad precis som TV:n visar den (T.react i public/common.js gör samma sak).
+// Två tider som blir samma hundradel räknas som lika snabba.
+const hundredths = (ms) => Math.round(ms / 10);
 const MAX_PLAYERS = 8;
 const MAX_CATS = 8;
 const BET_FLOOR = 500;      // alla får satsa minst upp till så här mycket
@@ -54,6 +59,7 @@ function slides(countdownMs, finalMs) {
       `När frågan är läst räknar TV:n ner från ${Math.round(countdownMs / 1000)}.`,
       `Sedan lyser knappen på alla mobiler samtidigt. Tryck så fort du kan! Du har ${secs(OPEN_MS)} på dig.`,
       'Det är din reaktionstid som räknas, inte hur snabb din mobil eller ditt wifi är.',
+      'Är några exakt lika snabba, på hundradelen, får bara de trycka en gång till.',
       `Trycker du innan knappen lyser blir du låst tills den har lyst i ${secs(EARLY_LOCK_MS)}.`] },
     { title: 'Rätt eller fel', lines: [
       `Den som reagerar snabbast säger sitt svar högt och har ${secs(ANSWER_MS)} på sig.`,
@@ -75,6 +81,7 @@ function slides(countdownMs, finalMs) {
       `Once the question has been read, the TV counts down from ${Math.round(countdownMs / 1000)}.`,
       `Then the button lights up on every phone at the same moment. Press it as fast as you can! You have ${secsEn(OPEN_MS)}.`,
       'Your reaction time is what counts, not how fast your phone or the wifi is.',
+      'If some of you are exactly as fast, to the hundredth of a second, only they press again.',
       `Press before it lights up and you are locked out until it has been lit for ${secsEn(EARLY_LOCK_MS)}.`] },
     { title: 'Right or wrong', lines: [
       `Whoever reacts fastest says their answer out loud and has ${secsEn(ANSWER_MS)}.`,
@@ -163,7 +170,7 @@ function ranking(players, tieWinner) {
 // bank är frågebanken ({ cats, questions }) som slumpade omgångar tas ur, och rand är deras slumpkälla (0 <= x < 1).
 // history är gränssnittet mot historiken (history.js): data(), start(ids), record(id, ok) och clear().
 function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = true, countdownMs = 3000, finalMs = FINAL_MS, now = () => Date.now(),
-  bank = { cats: {}, questions: [] }, history = createHistory(), rand = Math.random }) {
+  bank = { cats: {}, questions: [] }, history = createHistory(), rand = Math.random, reraceMs = RERACE_MS }) {
   const firstFree = (played) => Math.max(0, boards.findIndex((b) => !played.includes(b.name)));
   // intro = vilken bild i genomgången som visas, practice = övningsfrågan pågår, fresh = första rutan i riktiga spelet.
   // tie = skiljefrågan: vilka som delar förstaplatsen, hur många frågor som är använda och vem som vann.
@@ -212,7 +219,9 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   const SLIDES = slides(countdownMs, finalMs);
   const tieList = () => [...(all()[S.board].tiebreak || []), ...TIEBREAK];
   // Sparat spel från en äldre version saknar fälten för buzzarna. Omstart mitt i en öppning börjar om från frågan.
-  if (S.clue) S.clue = { early: [], race: [], late: [], prev: null, opening: 0, at: 0, ...S.clue, cands: [], openAt: null };
+  // Ett omtag som avbröts står kvar: värden öppnar igen och bara de som var lika snabba får trycka.
+  if (S.clue) S.clue = { early: [], race: [], late: [], prev: null, opening: 0, at: 0, rerace: null, ...S.clue, cands: [], openAt: null };
+  if (S.clue && !(Array.isArray(S.clue.rerace) && S.clue.rerace.length > 1 && ['clue', 'countdown', 'open'].includes(S.phase))) S.clue.rerace = null;
   if (S.clue && S.clue.tb && !(S.tie && Number.isInteger(S.clue.n) && tieList()[S.clue.n])) { S.clue = null; S.phase = 'end'; }
   if (S.phase === 'tiebreak' && !S.tie) S.phase = 'end';
   // För tidiga tryck under den avbrutna nedräkningen ska inte låsa i nästa.
@@ -231,9 +240,10 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   // Frågan som visas just nu, från tavlan, övningen eller skiljefrågorna.
   const clueOf = (k) => (k.practice ? practiceOf() : k.tb ? tieList()[k.n] : B().categories[k.c].clues[k.r]);
   // race är insamlingens reaktionstider, late är tryck som kom fram efter insamlingen och prev är förra öppningens tider.
-  const newClue = (x) => ({ c: null, r: 0, double: false, buzz: null, result: null, locked: [], early: [], cands: [], race: [], late: [], prev: null, opening: 0, at: now(), openAt: null, ...x });
-  // De som tävlar om frågan: alla, eller bara de som delar förstaplatsen i skiljefrågan.
-  const field = (k) => (k.tb ? S.tie.ids : S.players.map((p) => p.id));
+  // rerace är de som var lika snabba och nu gör om det, annars null.
+  const newClue = (x) => ({ c: null, r: 0, double: false, buzz: null, result: null, locked: [], early: [], cands: [], race: [], late: [], prev: null, opening: 0, at: now(), openAt: null, rerace: null, ...x });
+  // De som tävlar om frågan: alla, bara de som delar förstaplatsen i skiljefrågan, eller bara de som var lika snabba i ett omtag.
+  const field = (k) => (k.rerace ? k.rerace : k.tb ? S.tie.ids : S.players.map((p) => p.id));
   const tbOn = () => !!S.tie && (S.phase === 'tiebreak' || (ASKING.includes(S.phase) && !!S.clue && !!S.clue.tb));
   const maxBet = (p) => Math.max(p.score, BET_FLOOR);
   const allBet = () => S.players.every((p) => !isOnline(p.id) || has(S.fin.bets, p.id));
@@ -249,7 +259,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   function arm() {
     clearTimeout(timer);
     clearTimeout(collect);
-    const ms = { countdown: countdownMs, open: OPEN_MS, buzzed: ANSWER_MS, 'final-answer': finalMs }[S.phase];
+    const ms = { countdown: S.clue && S.clue.rerace ? reraceMs : countdownMs, open: OPEN_MS, buzzed: ANSWER_MS, 'final-answer': finalMs }[S.phase];
     if (!ms) return;
     const t0 = now();
     // Knapparna öppnas på en bestämd tid, och tiden att buzza räknas därifrån, även om timern slog till lite sent.
@@ -273,7 +283,11 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     else return;
     onChange();
   }
-  function setPhase(phase) { S.phase = phase; S.seq++; arm(); }
+  function setPhase(phase) {
+    // Omtaget gäller bara tills buzzen är avgjord eller frågan är slut.
+    if (S.clue && !['clue', 'countdown', 'open'].includes(phase)) S.clue.rerace = null;
+    S.phase = phase; S.seq++; arm();
+  }
   // Efter omstart mitt i slutfrågan får spelarna en ny hel minut, och den som svarar nya 15 sekunder.
   if (S.phase === 'final-answer' || S.phase === 'buzzed') arm();
   // Nedräkning till en ny öppning. Ett fel svar öppnar igen, och då gäller nya för tidiga tryck.
@@ -305,15 +319,23 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     k.late.sort((a, b) => a.rt - b.rt);
     return true;
   }
-  // Insamlingen är slut: kortast reaktionstid vinner. Lika går till den som kom fram först.
+  // Insamlingen är slut: kortast reaktionstid vinner. Är flera lika snabba på hundradelen (som TV:n visar tiden)
+  // vinner ingen. Då blir det omtag med en ny nedräkning, och bara de lika snabba får trycka. Igen och igen tills en är snabbast.
   function decide() {
     const k = S.clue;
     if (S.phase !== 'open' || !k.cands.length) return;
     const race = [...k.cands].sort((a, b) => a.rt - b.rt);
-    k.buzz = race[0].id;
     k.race = race.map((x) => ({ id: x.id, rt: x.rt }));
     k.cands = [];
-    setPhase('buzzed');
+    const tied = race.filter((x) => hundredths(x.rt) === hundredths(race[0].rt)).map((x) => x.id);
+    if (tied.length > 1) {
+      // Omtagets tider sparas som förra öppningen, så att TV:n visar dem för sig och inte blandar ihop dem med de nya.
+      k.rerace = tied;
+      countdown(true);
+    } else {
+      k.buzz = race[0].id;
+      setPhase('buzzed');
+    }
     onChange();
   }
   // m.pressedAt är när mobilen trycktes, i serverns tid enligt mobilens klocka. m.early betyder att knappen inte lyste.
@@ -420,6 +442,8 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         at: k.at, opening: k.opening, openAt: k.openAt, openMs: OPEN_MS, earlyMs: EARLY_LOCK_MS, race: k.race };
       if (k.practice) v.clue.practice = true;
       if (k.tb) v.clue.tb = true;
+      // Vilka som gör om det efter lika snabba tider. Bara id, så alla får veta det.
+      if (k.rerace) v.clue.rerace = k.rerace;
       // Bara den som tryckte för tidigt får veta det.
       if (role === 'player' && k.early.includes(me.id)) v.clue.early = true;
       // När buzzen är avgjord: alla tider och vilka som tryckte för tidigt till TV:n och värden, den egna tiden till spelaren.
@@ -431,6 +455,8 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
           if (mine) v.clue.myRt = mine.rt;
         }
       }
+      // Under omtaget ser TV:n och värden de lika tiderna, som förra öppningen.
+      if (k.rerace && role !== 'player') v.clue.prev = k.prev;
       if (role !== 'player') Object.assign(v.clue, { q: o.q, q_en: en(o, 'q') });
       if (role === 'host') Object.assign(v.clue, { a: o.a, a_en: en(o, 'a'), accept: alts(o.accept), accept_en: alts(en(o, 'accept')), fact: o.fact, fact_en: en(o, 'fact') });
       if (role === 'tv' && p === 'reveal') Object.assign(v.clue, { a: o.a, a_en: en(o, 'a'), fact: o.fact, fact_en: en(o, 'fact') });
@@ -744,4 +770,4 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   function bankChanged() { const had = !!S.rnd, renamed = renameCats(); return refreshRnd() || renamed || had; }
   return { state: () => S, view, join, act, bankChanged };
 }
-if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, PRACTICE, TIEBREAK, PICKED_NAME, slides };
+if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, hundredths, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, RERACE_MS, PRACTICE, TIEBREAK, PICKED_NAME, slides };
