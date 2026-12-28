@@ -4,7 +4,11 @@ README.md is for players and hosts; this file is for developers (and AI assistan
 
 Read this first when picking the project up in a new chat. This file is for whoever develops the game next. The game was called Mellandagskampen until it was renamed for the public repo (2026-12-28).
 
-Last updated: 2026-12-28 (end of the long first chat). Bank phases (a), (b) and (c) are done, own categories are added, and the bank has 436 fact-checked questions.
+Last updated: 2026-12-28, evening (end of the long first chat).
+- The bank (436 questions), the picker, the editor and own categories are done.
+- Renamed to Frågekampen.
+- Packaged for Mac and Windows; Mac arm64 verified on a real machine, including Gatekeeper.
+- A private GitHub repo with green CI, a tested release pipeline and a Homebrew formula.
 
 ## What it is
 A Swedish family quiz game. The TV (the computer's browser, `http://localhost:3000/tv`) shows a category board. A host phone reads the questions and judges, and 2–8 player phones are buzzers. Everyone joins via QR codes. Zero npm dependencies, Node 22.
@@ -90,6 +94,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
   - `kategorier.html`/`kategorier.js` (category picker) and `egna.html`/`egna.js` (editor), body class `desk`;
   - `common.js`: the `T` string table (sv/en), clock sync, helpers;
   - `music.js`: synthesized Web Audio tracks `hiss`, `fraga`, `vanta`, `final`. The final has a tempo rise at 30 s left, 1 tick/s for the last 15 s and bells for 5…1.
+  - **Answer timer (15 s after a buzz):** the TV ticks once per second for the last 5 s, from `answerClock` in tv.js, then the time's-up sound. Music is silent while someone answers.
   - `style.css`.
 - **Language** is per device (localStorage `sprak`). The TV in English shows English big and Swedish small. The host phone always shows both.
 
@@ -113,12 +118,17 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Friction:** the maintainer keeps a separate friction log outside the repo.
 
 ## GitHub status (2026-12-28)
-- The repo is **https://github.com/DanielHallbro/fragekampen**, currently **PRIVATE**. It will be made public after screenshots are added.
+- The repo is **https://github.com/DanielHallbro/fragekampen**, currently **PRIVATE**. It will be made public after more screenshots are added (only `docs/screenshots/lobby.png` exists so far; the user takes more at a game).
 - **Release `v1.0.0`:** the three zips plus SHA256SUMS.txt, built locally with `node tools/build.js` from commit a7f5ff0. Its SHA256SUMS.txt also lists the bare binaries, which aren't on the release (so `shasum -c` needs `--ignore-missing`). It has no attestation.
+- **What has been verified:**
+  - **CI** is green on GitHub, on Node 22 and current, in about 1 minute per push.
+  - **The release pipeline** ran end to end on tag `v1.0.1-rc.1` in about 2.5 minutes: build, checksums, e2e against the packaged Mac app, publish. The test release and tag were then deleted, and suffixed tags now become pre-releases. Attestation was skipped, since the repo is private.
+  - **The user's Mac test:** downloaded from the release, the macOS 15+ Gatekeeper flow worked (Klar → Systeminställningar → Integritet och säkerhet → Öppna ändå → double-click again → Öppna ändå), with the host phone connecting over wifi. No firewall prompt appeared on that Mac. The user felt the warning looks unsafe for a security student's project, which is why the README has an "Is this safe?" section and the verification route; Apple notarization (about 99 USD/year) was not chosen.
+- **GitHub Actions minutes:** while private, macOS minutes count ×10 against the free 2,000/month (a release costs about 25). Everything is free once public.
 - From the next release on, releases are built by CI (see "CI and releases"). Pushing and `gh` need the sandbox off.
 
 ### Before going public (checklist)
-1. Add the screenshots to README (the "Screenshots" TODO), e.g. in `docs/screenshots/`.
+1. Add more screenshots to README in `docs/screenshots/`: the board, a question with reaction times, the host phone, a buzzer phone, and the end screen with bars. The lobby is done. To get a clean lobby shot, start with a temporary `STATE_FILE`/`HISTORY_FILE` so no host or players are connected.
 2. Flip visibility: `gh repo edit --visibility public --accept-visibility-change-consequences`.
 3. Check that the CI workflow is green on main after the flip.
 4. Cut **v1.0.1 from CI** (`git tag v1.0.1 && git push origin v1.0.1`), so the binaries have build-provenance attestations. Then check one: `gh attestation verify Fragekampen-mac-arm64.zip --repo DanielHallbro/fragekampen`. Consider marking v1.0.1 as the latest release and noting in v1.0.0's notes that it was built locally.
@@ -152,14 +162,14 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
    - Open idea: save a picked or random board under a name, so it can be replayed or shared as a file.
 3. **Bank top-up (small).** Two cells are still under 3 clues: godis L5 (1) and uppfinningar L5 (2). The user hasn't decided whether to fill them.
 4. **Next session:** play Omgång 3 + 4, or try random and picked boards.
-   - **Feedback still pending:** the difficulty of Omgång 3–5, the new reaction-time list, the final's 1 tick/s, the negative bars, the double splash, the tiebreak, and the picker/editor pages in Brave.
+   - **Feedback still pending:** the difficulty of Omgång 3–5, the new reaction-time list, the final's 1 tick/s, the new answer-timer tick-tock in the last 5 s (tv.js `answerClock`, a square-wave tone of 2500/1800 Hz; adjust if it sounds harsh), the negative bars, the double splash, the tiebreak, and the picker/editor pages in Brave.
    - **After a session:** the statistics in history.json start adjusting levels after 3 plays of a question.
 5. **Packaging:** built 2026-12-28, see "Packaging" below. v1.0.0 is on GitHub Releases. CI builds and attests releases from now on ("CI and releases"), and Homebrew is an alternative route ("Homebrew"). Still open: test on Windows and an Intel Mac, and the "Before going public" checklist.
 6. **Maybe later:** a catch-up rule in the final when one team leads hugely. In Omgång 2 the leader couldn't lose before the final even started.
 7. **Real-device checks** still pending:
    - sync and lighting on iPhone after sleep;
    - whether the reaction-time list is readable from the sofa;
-   - the final's ticking;
+   - the final's ticking, and the answer timer's last-5-seconds tick;
    - the negative bars on the end screen;
    - the picker's column alignment, fixed twice from screenshots (a fixed 19em name column); confirm it looks right.
 
