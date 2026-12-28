@@ -382,6 +382,20 @@ const T = {
   chooseSaved: { sv: 'Välj', en: 'Choose' },
   renamedRound: { sv: 'Namnet är bytt.', en: 'The name is changed.' },
   deletedRound: { sv: 'Omgången är borttagen.', en: 'The round is deleted.' },
+  // Dela en sparad omgång som fil
+  exportRound: { sv: 'Exportera', en: 'Export' },
+  importRound: { sv: 'Importera', en: 'Import' },
+  shareHint: { sv: 'Exportera sparar omgången som en fil som du kan skicka till någon annan. Importera läser in en sådan fil.',
+    en: 'Export saves the round as a file you can send to someone else. Import reads in such a file.' },
+  importTooBig: { sv: 'Filen är för stor för att vara en omgång.', en: 'The file is too big to be a round.' },
+  importNotRound: { sv: 'Filen är inte en omgång från Frågekampen.', en: 'The file is not a Frågekampen round.' },
+  imported: { sv: (name) => `Omgången ${name} är importerad.`, en: (name) => `The round ${name} is imported.` },
+  importedOwn: { sv: (n) => (n === 1 ? 'En egen fråga lades till.' : `${n} egna frågor lades till.`),
+    en: (n) => (n === 1 ? 'One question of your own was added.' : `${n} questions of your own were added.`) },
+  importedSwapped: { sv: (n) => (n === 1 ? 'En fråga fanns inte i din version av spelet och byttes mot en annan på samma nivå.' : `${n} frågor fanns inte i din version av spelet och byttes mot andra på samma nivå.`),
+    en: (n) => (n === 1 ? 'One question was not in your version of the game and was replaced with another at the same level.' : `${n} questions were not in your version of the game and were replaced with others at the same level.`) },
+  importedDropped: { sv: (n) => (n === 1 ? 'En kategori gick inte att fylla och togs bort.' : `${n} kategorier gick inte att fylla och togs bort.`),
+    en: (n) => (n === 1 ? 'One category could not be filled and was removed.' : `${n} categories could not be filled and were removed.`) },
   close: { sv: 'Stäng', en: 'Close' },
 };
 // Text på enhetens språk. Saknas en engelsk text används den svenska.

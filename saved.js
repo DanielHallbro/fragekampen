@@ -131,5 +131,177 @@ function saveSaved(file, list) {
   fs.renameSync(tmp, file);
 }
 
+// Exportera och importera: en sparad omgång som fil, så att den kan skickas till någon annan.
+// Filen: { format, v, name, board, own: { questions, categories } }. Bankens frågor står bara som id. De egna frågor som
+// omgången använder följer med som de står i egna.json, med de egna kategorier de använder. Ingen historik eller statistik.
+const FORMAT = 'fragekampen-round';
+const ROUND_VERSION = 1;
+const MAX_IMPORT_BYTES = 256 * 1024;
+// Fler egna frågor än rutorna, slutfrågan och skiljefrågorna kan en omgång inte använda.
+const MAX_IMPORT_QUESTIONS = MAX_BOARD_CATS * 5 + 1 + MAX_TIEBREAKS;
+const MAX_IMPORT_CATS = MAX_IMPORT_QUESTIONS * 5 + MAX_BOARD_CATS;
+const ROUND_KEYS = ['format', 'v', 'name', 'board', 'own'];
+// En ruta vars fråga inte finns. Tom text finns aldrig i banken, så repairBoard byter den.
+const GONE = '';
+// En egen kategori som inte fanns med i filen. Den finns inte i någon bank, så rubriken från filen står kvar.
+const GONE_CAT = 'saknad';
+
+const plain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+const idsOf = (b) => [...b.categories.flatMap((c) => c.clues), b.final, ...b.tiebreak];
+
+// Det som skrivs i filen för en sparad omgång. own och ownCats är de egna frågorna och kategorierna som finns nu.
+function exportRound(entry, { own = [], ownCats = [] } = {}) {
+  const board = boardOf(entry.board);
+  const ids = new Set(idsOf(board));
+  const questions = own.filter((q) => ids.has(q.id));
+  const used = new Set([...questions.flatMap((q) => q.cats), ...board.categories.map((c) => c.cat)]);
+  return { format: FORMAT, v: ROUND_VERSION, name: entry.name, board, own: { questions, categories: ownCats.filter((c) => used.has(c.id)) } };
+}
+// Filnamnet: Frågekampen – namn.json, utan tecken som filsystem inte tål. ascii är reserven för gamla webbläsare.
+function exportFileName(name) {
+  const safe = String(name).replace(/[\\/:*?"<>|\p{C}]+/gu, '-').replace(/^[.\s-]+/, '').trim() || 'omgång';
+  const full = `Frågekampen – ${safe}.json`;
+  const ascii = `Fragekampen - ${safe.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '_')}.json`;
+  return { full, ascii };
+}
+// Content-Disposition för nedladdningen, med det fulla namnet som UTF-8 (RFC 6266 och 5987).
+function exportDisposition(name) {
+  const { full, ascii } = exportFileName(name);
+  const enc = encodeURIComponent(full).replace(/['()*!]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `attachment; filename="${ascii.replace(/["\\]/g, '_')}"; filename*=UTF-8''${enc}`;
+}
+// Ett namn som inte krockar med en annan sparad omgång: Julafton, Julafton (2), Julafton (3) …, högst MAX_SAVED_NAME tecken.
+function uniqueName(list, name) {
+  if (!taken(list, name)) return name;
+  for (let n = 2; ; n++) {
+    const tail = ` (${n})`;
+    const x = `${[...name].slice(0, MAX_SAVED_NAME - tail.length).join('').trim()}${tail}`;
+    if (!taken(list, x)) return x;
+  }
+}
+const broken = (sv, en) => bad(`Filen går inte att importera: ${sv}`, `The file cannot be imported: ${en}`);
+
+// Läser in en exporterad omgång. data är filens innehåll (redan JSON-tolkat). De egna frågorna läggs till bland de egna
+// (med nya id), men en fråga som redan finns (samma typ, fråga och svar) används i stället för att bli en kopia.
+// En egen kategori med samma namn som en som finns används också. Saknas bankens frågor (en annan version av spelet)
+// lagas omgången med repairBoard. Sedan sparas den som en sparad omgång.
+// opts: base och baseCats (banken), own och ownCats (de egna nu), saved (listan), history och rand (till repairBoard),
+// newQid, newCatId och newId (nya id), now. Returnerar { own, ownCats, list, entry, added, reused, newCats, swapped, dropped }
+// eller { error, error_en }. Inget ändras förrän allt har gått igenom, så ett fel lämnar allt som det var.
+function importRound(data, opts) {
+  // egna.js och bank.js läses här, så att resten av filen inte behöver dem.
+  const { normalizeOwn, upsertCat, catMap } = require('./egna.js');
+  const { repairBoard, KINDS, AUDIENCE, FIELDS, OWN_CAT_ID } = require('./bank.js');
+  const { base, baseCats, own = [], ownCats = [], saved = [], history, rand, newQid, newCatId, newId, now = Date.now } = opts;
+  if (!plain(data) || data.format !== FORMAT) return bad('Filen är inte en omgång från Frågekampen.', 'The file is not a Frågekampen round.');
+  if (data.v !== ROUND_VERSION) {
+    return Number.isInteger(data.v) && data.v > ROUND_VERSION ? bad('Filen kommer från en nyare version av Frågekampen. Uppdatera spelet och försök igen.', 'The file comes from a newer version of Frågekampen. Update the game and try again.')
+      : bad('Filen är inte en omgång från Frågekampen.', 'The file is not a Frågekampen round.');
+  }
+  const odd = Object.keys(data).find((k) => !ROUND_KEYS.includes(k));
+  if (odd) return broken(`okänt fält ${odd.slice(0, 40)}.`, `unknown field ${odd.slice(0, 40)}.`);
+  if (saved.length >= MAX_SAVED) return bad(`Det får finnas högst ${MAX_SAVED} sparade omgångar. Ta bort någon först.`, `You can have at most ${MAX_SAVED} saved rounds. Delete one first.`);
+  const n = cleanName(data.name);
+  if (n.error) return broken(n.error, n.error_en);
+  const board = boardOf(data.board);
+  if (!board) return broken(`omgången ska ha 1 till ${MAX_BOARD_CATS} kategorier med 5 frågor var och en slutfråga.`, `the round must have 1 to ${MAX_BOARD_CATS} categories with 5 questions each, and a final question.`);
+
+  // De egna frågorna och kategorierna i filen. Bara formen kontrolleras här; innehållet kontrolleras som i redigeraren.
+  const fileOwn = data.own === undefined ? { questions: [], categories: [] } : data.own;
+  if (!plain(fileOwn) || Object.keys(fileOwn).some((k) => k !== 'questions' && k !== 'categories')) return broken('own ska ha questions och categories.', 'own must have questions and categories.');
+  const fq = fileOwn.questions === undefined ? [] : fileOwn.questions, fc = fileOwn.categories === undefined ? [] : fileOwn.categories;
+  if (!Array.isArray(fq) || fq.length > MAX_IMPORT_QUESTIONS) return broken(`högst ${MAX_IMPORT_QUESTIONS} egna frågor.`, `at most ${MAX_IMPORT_QUESTIONS} questions of your own.`);
+  if (!Array.isArray(fc) || fc.length > MAX_IMPORT_CATS) return broken(`för många egna kategorier.`, 'too many categories of your own.');
+  const fileCats = new Map();
+  for (const [i, c] of fc.entries()) {
+    if (!plain(c) || Object.keys(c).some((k) => !['id', 'sv', 'en'].includes(k)) || typeof c.id !== 'string' || c.id.length > 80 || !OWN_CAT_ID.test(c.id) || fileCats.has(c.id)) {
+      return broken(`egen kategori nummer ${i + 1} är trasig.`, `category of your own number ${i + 1} is broken.`);
+    }
+    fileCats.set(c.id, c);
+  }
+  const fileQs = new Map();
+  for (const [i, q] of fq.entries()) {
+    if (!plain(q) || Object.keys(q).some((k) => !FIELDS.includes(k)) || typeof q.id !== 'string' || !QID.test(q.id) || fileQs.has(q.id) || !KINDS.includes(q.kind)
+      || !Array.isArray(q.cats) || !q.cats.every((c) => typeof c === 'string') || (q.tags !== undefined && (!Array.isArray(q.tags) || !q.tags.every((t) => typeof t === 'string')))) {
+      return broken(`egen fråga nummer ${i + 1} är trasig.`, `question of your own number ${i + 1} is broken.`);
+    }
+    fileQs.set(q.id, q);
+  }
+
+  // Varje id på tavlan: en egen fråga ur filen, en fråga i banken, eller en som saknas och lagas sedan.
+  // En fråga av fel typ (t.ex. en slutfråga i en ruta) betyder att filen är trasig.
+  const byId = new Map(base.map((q) => [q.id, q]));
+  let swapped = 0;
+  const kindName = { clue: ['en vanlig fråga', 'a normal question'], final: ['en slutfråga', 'a final question'], tiebreak: ['en skiljefråga', 'a tiebreaker'] };
+  const refs = [...board.categories.flatMap((c) => c.clues.map((x) => [x, 'clue'])), [board.final, 'final'], ...board.tiebreak.map((x) => [x, 'tiebreak'])];
+  for (const [x, kind] of refs) {
+    const q = fileQs.get(x) || byId.get(x);
+    if (!q) swapped++;
+    else if (q.kind !== kind) return broken(`${x} är inte ${kindName[kind][0]}.`, `${x} is not ${kindName[kind][1]}.`);
+  }
+
+  // Egna kategorier som används, i filens ordning. Samma namn som en kategori som finns (svenska eller engelska,
+  // utan hänsyn till stora och små bokstäver): den används. Annars blir det en ny egen kategori.
+  const usedQs = [...new Set(refs.map(([x]) => x))].filter((x) => fileQs.has(x)).map((x) => fileQs.get(x));
+  const usedCats = new Set([...usedQs.flatMap((q) => q.cats), ...board.categories.map((c) => c.cat)]);
+  let cats = ownCats, newCats = 0;
+  const catId = new Map();
+  for (const [id, c] of fileCats) {
+    if (!usedCats.has(id)) continue;
+    const sv = clean(c.sv), en = c.en === undefined || c.en === null ? '' : clean(c.en);
+    if (!sv || en === null) return broken(`en egen kategori saknar namn.`, 'a category of your own has no name.');
+    const all = catMap(baseCats, cats);
+    const same = Object.keys(all).find((k) => [all[k].sv, all[k].en].some((y) => typeof y === 'string' && norm(y) === norm(sv)));
+    if (same) { catId.set(id, same); continue; }
+    let r = upsertCat(cats, en ? { sv, en } : { sv }, { base: baseCats, newId: newCatId });
+    // Krockar bara det engelska namnet med en annan kategori tas det bort.
+    if (r.error && en) r = upsertCat(cats, { sv }, { base: baseCats, newId: newCatId });
+    if (r.error) return broken(`kategorin ${sv.slice(0, MAX_HEADING)}: ${r.error}`, `the category ${sv.slice(0, MAX_HEADING)}: ${r.error_en}`);
+    cats = r.cats;
+    newCats++;
+    catId.set(id, r.category.id);
+  }
+  const allCats = catMap(baseCats, cats);
+  const mapCat = (c) => (OWN_CAT_ID.test(c) ? catId.get(c) : Object.hasOwn(baseCats, c) ? c : undefined);
+
+  // De egna frågorna, kontrollerade som en ny fråga i redigeraren.
+  let mine = own, added = 0, reused = 0;
+  const qId = new Map();
+  for (const [i, q] of usedQs.entries()) {
+    const kind = q.kind, qq = clean(q.q), aa = clean(q.a);
+    const twin = qq && aa && mine.find((x) => x.kind === kind && x.q === qq && x.a === aa);
+    if (twin) { qId.set(q.id, twin.id); reused++; continue; }
+    const input = { kind, cats: [...new Set(q.cats.map(mapCat).filter(Boolean))], tag: (q.tags || []).find((t) => AUDIENCE.includes(t)) || 'alla' };
+    if (kind === 'clue') input.level = q.level;
+    for (const k of ['q', 'a', 'accept', 'fact', 'q_en', 'a_en', 'accept_en', 'fact_en', 'cat', 'cat_en', 'src']) if (q[k] !== undefined) input[k] = q[k];
+    const r = normalizeOwn(input, { cats: allCats, base, own: mine, newId: newQid });
+    if (r.error) return broken(`egen fråga nummer ${i + 1}: ${r.error}`, `question of your own number ${i + 1}: ${r.error_en}`);
+    mine = [...mine, r.question];
+    added++;
+    qId.set(q.id, r.question.id);
+  }
+
+  // Tavlan med de nya id:na. Kategorirubrikerna tas från kategorierna som de heter här.
+  const ref = (x) => (fileQs.has(x) ? qId.get(x) : byId.has(x) ? x : GONE);
+  const raw = {
+    categories: board.categories.map((c) => {
+      const cat = OWN_CAT_ID.test(c.cat) ? catId.get(c.cat) || GONE_CAT : c.cat;
+      const named = Object.hasOwn(allCats, cat) ? { name: allCats[cat].sv, name_en: allCats[cat].en } : { name: c.name, ...(c.name_en ? { name_en: c.name_en } : {}) };
+      return { ...named, cat, clues: c.clues.map(ref) };
+    }),
+    final: ref(board.final), tiebreak: board.tiebreak.map(ref),
+  };
+  const fixed = repairBoard(raw, { bank: { cats: allCats, questions: [...base, ...mine] }, rand, history });
+  const done = fixed && boardOf(fixed);
+  if (!done) {
+    return bad('Omgången går inte att importera: för många av dess frågor finns inte i den här versionen av spelet.',
+      'The round cannot be imported: too many of its questions are not in this version of the game.');
+  }
+  const s = addSaved(saved, { name: uniqueName(saved, n.name), board: done }, { newId, now });
+  if (s.error) return s;
+  return { own: mine, ownCats: cats, list: s.list, entry: s.entry, added, reused, newCats, swapped, dropped: board.categories.length - done.categories.length };
+}
+
 module.exports = { cleanName, boardOf, addSaved, renameSaved, deleteSaved, summary, checkSaved, loadSaved, saveSaved,
-  MAX_SAVED, MAX_SAVED_NAME, MAX_BOARD_CATS };
+  exportRound, exportFileName, exportDisposition, importRound, uniqueName,
+  MAX_SAVED, MAX_SAVED_NAME, MAX_BOARD_CATS, MAX_IMPORT_BYTES, MAX_IMPORT_QUESTIONS, FORMAT };

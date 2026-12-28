@@ -115,6 +115,18 @@ class Client {
       req.end(data);
     });
   }
+  // A raw body, for files that are not JSON or too big.
+  postRaw(url, data, extra = {}) {
+    return new Promise((resolve, reject) => {
+      const req = http.request({ host: this.addr, port: PORT, path: url, method: 'POST',
+        headers: this.headers({ Origin: `http://${this.host}`, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data), ...extra }) }, (res) => {
+        let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; });
+        res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { /* text */ } resolve({ status: res.statusCode, body: j, text: b }); });
+      });
+      req.on('error', reject);
+      req.end(data);
+    });
+  }
   get(url, host = this.host, extra = {}) {
     return new Promise((resolve, reject) => {
       http.get({ host: this.addr, port: PORT, path: url, headers: { ...this.headers(), Host: host, ...extra } }, (res) => {
@@ -804,6 +816,7 @@ async function main() {
   await ownQuestions(tv, hostC, P, pid);
   await ownCategories(tv, hostC, P, pid);
   await savedRounds(tv, hostC, P);
+  await savedShare(tv, hostC, P);
 
   audit(null, P, tv, hostC);
   const counts = [tv, hostC, ...P].map((c) => `${c.name}:${c.msgs.length}`).join(' ');
@@ -1189,6 +1202,91 @@ async function savedRounds(tv, hostC, P) {
   await sleep(1100);
   const many = await Promise.all(Array.from({ length: 14 }, () => tv.post('/api/sparade/delete', { id })));
   check(many.some((x) => x.status === 429), 'rate limit on /api/sparade');
+}
+
+// Export a saved round to a file and import one, as if it came from another computer.
+async function savedShare(tv, hostC, P) {
+  const lanTv = new Client('lan-tv', 'tv'); lanTv.host = LAN;
+  const readSaved = () => JSON.parse(fs.readFileSync(SAVED, 'utf8'));
+  const readEgna = () => (fs.existsSync(EGNA) ? JSON.parse(fs.readFileSync(EGNA, 'utf8')) : { questions: [], categories: [] });
+  await sleep(1100);
+  check(tv.st.phase === 'lobby' && tv.st.boards.at(-1).random, 'share: a round in the lobby');
+  let r = await tv.post('/api/sparade', { name: 'Dela e2e' });
+  check(r.status === 200 && r.body.ok, `share: save a round: ${r.text}`);
+  const id = r.body.saved.id;
+  const exportUrl = `/api/sparade/export?id=${id}`;
+  // Export: a download from the computer only.
+  check((await hostC.get(exportUrl)).status === 403, 'phone GET export refused');
+  check((await P[0].get(exportUrl)).status === 403, 'player GET export refused');
+  check((await lanTv.get(exportUrl)).status === 403, 'GET export with the LAN Host refused');
+  check((await tv.get(exportUrl, undefined, { 'Sec-Fetch-Site': 'cross-site' })).status === 403, 'cross-site GET export refused');
+  r = await tv.get('/api/sparade/export?id=sparad-0000000000');
+  check(r.status === 404 && /finns inte längre/.test(r.body.error), 'export of an unknown id refused');
+  r = await tv.get(exportUrl, undefined, { 'Sec-Fetch-Site': 'same-origin' });
+  const H = r.headers;
+  check(r.status === 200 && /^application\/json/.test(H['content-type']), `export: ${r.status} ${H['content-type']}`);
+  check(H['content-disposition'] === 'attachment; filename="Fragekampen - Dela e2e.json"; filename*=UTF-8\'\'Fr%C3%A5gekampen%20%E2%80%93%20Dela%20e2e.json', `export filename: ${H['content-disposition']}`);
+  check(/default-src 'none'/.test(H['content-security-policy']) && H['x-content-type-options'] === 'nosniff' && H['cache-control'] === 'no-store', 'export has the usual security headers');
+  const file = r.body;
+  const entry = readSaved().saved.find((x) => x.id === id);
+  check(file && file.format === 'fragekampen-round' && file.v === 1 && file.name === 'Dela e2e' && JSON.stringify(file.board) === JSON.stringify(entry.board)
+    && Object.keys(file).join() === 'format,v,name,board,own', 'export holds the round in id form');
+  check(!/"at"|sparad-|history|stats/.test(r.text), 'export holds no saved id, time or history');
+  // A file from another computer: one own question in an own category, and a bank question this version does not have.
+  const shared = JSON.parse(JSON.stringify(file));
+  Object.assign(shared, { name: 'Kusinkväll e2e' });
+  shared.board.categories[0].clues[0] = 'egen-remote1';
+  shared.board.categories[0].clues[1] = 'saknas-i-banken';
+  shared.own = { questions: [{ id: 'egen-remote1', kind: 'clue', cats: ['egen-kat-abc'], tags: ['alla', 'egen'], level: 1, q: 'E2E kusinfråga unik', a: 'E2E kusinsvar' }],
+    categories: [{ id: 'egen-kat-abc', sv: 'E2E kusiner' }] };
+  const savedBefore = fs.readFileSync(SAVED, 'utf8'), egnaBefore = fs.existsSync(EGNA) ? fs.readFileSync(EGNA, 'utf8') : null;
+  await sleep(1100);
+  // Import: the same checks as the other saved-round calls.
+  check((await hostC.post('/api/sparade/import', shared)).status === 403, 'phone POST import refused');
+  check((await P[0].post('/api/sparade/import', shared)).status === 403, 'player POST import refused');
+  check((await lanTv.post('/api/sparade/import', shared)).status === 403, 'POST import with the LAN Host refused');
+  check((await tv.post('/api/sparade/import', shared, { origin: 'http://evil.example' })).status === 403, 'POST import bad Origin refused');
+  check((await tv.post('/api/sparade/import', shared, { origin: null })).status === 403, 'POST import missing Origin refused');
+  check((await tv.post('/api/sparade/import', shared, { ctype: 'text/plain' })).status === 415, 'POST import wrong content-type refused');
+  r = await tv.postRaw('/api/sparade/import', JSON.stringify({ ...shared, pad: 'x'.repeat(300 * 1024) }));
+  check(r.status === 413 && /för stor/.test(r.body.error) && r.body.error_en, `POST import over 256 KB refused (${r.status})`);
+  r = await tv.postRaw('/api/sparade/import', '{ inte json');
+  check(r.status === 400 && /inte en omgång/.test(r.body.error), 'import of a file that is not JSON refused');
+  r = await tv.post('/api/sparade/import', { ...shared, format: 'annat' });
+  check(r.status === 400 && /inte en omgång/.test(r.body.error), 'import of another kind of file refused');
+  r = await tv.postRaw('/api/sparade/import', JSON.stringify(shared).replace('{', '{"__proto__":{"polluted":1},'));
+  check(r.status === 400 && /okänt fält __proto__/.test(r.body.error), 'import with a __proto__ key refused');
+  r = await tv.post('/api/sparade/import', { ...shared, own: { ...shared.own, questions: [{ ...shared.own.questions[0], q: 'x'.repeat(301) }] } });
+  check(r.status === 400 && /högst 300/.test(r.body.error), 'import with a too long own question refused');
+  check(fs.readFileSync(SAVED, 'utf8') === savedBefore && (fs.existsSync(EGNA) ? fs.readFileSync(EGNA, 'utf8') : null) === egnaBefore, 'nothing written by refused imports');
+  await sleep(1100);
+  r = await tv.post('/api/sparade/import', shared);
+  check(r.status === 200 && r.body.ok && r.body.saved.name === 'Kusinkväll e2e' && r.body.added === 1 && r.body.reused === 0 && r.body.swapped === 1 && r.body.dropped === 0, `import: ${r.text}`);
+  const egna = readEgna();
+  const mine = egna.questions.find((q) => q.q === 'E2E kusinfråga unik');
+  const cat = egna.categories.find((c) => c.sv === 'E2E kusiner');
+  check(mine && mine.id !== 'egen-remote1' && /^egen-[0-9a-f]{10}$/.test(mine.id) && cat && /^egen-kat-[0-9a-f]{10}$/.test(cat.id) && mine.cats.join() === cat.id, `the own question and category were added: ${JSON.stringify(mine)}`);
+  check((fs.statSync(EGNA).mode & 0o777) === 0o600 && (fs.statSync(SAVED).mode & 0o777) === 0o600, 'egna.json and saved-boards.json stay 0600');
+  const got = readSaved().saved.find((x) => x.id === r.body.saved.id);
+  const live = new Set([...BANK.questions.map((q) => q.id), ...egna.questions.map((q) => q.id)]);
+  check(got && got.board.categories[0].clues[0] === mine.id && got.board.categories[0].clues[1] !== 'saknas-i-banken'
+    && [...got.board.categories.flatMap((c) => c.clues), got.board.final, ...got.board.tiebreak].every((x) => live.has(x)), 'the imported round points at the new question and the repaired square');
+  // The same file again: the question is reused, and the name gets a number.
+  await sleep(150);
+  r = await tv.post('/api/sparade/import', shared);
+  check(r.status === 200 && r.body.added === 0 && r.body.reused === 1 && r.body.saved.name === 'Kusinkväll e2e (2)', `import again: ${r.text}`);
+  check(readEgna().questions.filter((q) => q.q === 'E2E kusinfråga unik').length === 1, 'no copy of the own question');
+  // Export the imported round: its own question and category go along.
+  r = await tv.get(`/api/sparade/export?id=${got.id}`);
+  check(r.status === 200 && r.body.own.questions.length === 1 && r.body.own.questions[0].id === mine.id && r.body.own.categories.map((c) => c.id).join() === cat.id, `export with own questions: ${r.text.slice(0, 300)}`);
+  check(!egna.questions.filter((q) => q.id !== mine.id).some((q) => r.text.includes(q.q)), 'export holds no other own questions');
+  // Choose the imported round and see the own category on the board.
+  await sleep(150);
+  r = await tv.post('/api/sparade/start', { id: got.id });
+  check(r.status === 200 && r.body.ok, `choose the imported round: ${r.text}`);
+  await tv.waitFor((s) => s.boards.at(-1).name === 'Kusinkväll e2e', 'the imported round chosen in the lobby');
+  r = await tv.get('/api/sparade');
+  check(r.body.maxImport === 256 * 1024 && r.body.saved.length === 3, `the list after import: ${r.body.saved.map((x) => x.name)}`);
 }
 
 main().catch((e) => { failures.push('EXCEPTION ' + e.stack); console.log(e.stack); })

@@ -194,3 +194,196 @@ test('sparade i spelet: frågor som inte finns längre byts ut, och går det int
   s.g.useSaved(renamed);
   assert.equal(s.S.rnd.categories[0].name, BANK.cats[renamed.board.categories[0].cat].sv);
 });
+
+// Exportera och importera en sparad omgång som fil.
+const { exportRound, exportDisposition, exportFileName, importRound, uniqueName, FORMAT, MAX_IMPORT_QUESTIONS } = require('../saved.js');
+const { MAX_OWN } = require('../egna.js');
+const OWN_CAT = { id: 'egen-kat-aa', sv: 'Familjen', en: 'The family' };
+const MINE = [
+  { id: 'egen-a1', kind: 'clue', cats: ['egen-kat-aa'], tags: ['alla', 'egen'], level: 1, q: 'Vad heter katten?', a: 'Måns', accept: ['Månsan'] },
+  { id: 'egen-a2', kind: 'clue', cats: ['egen-kat-aa', 'geo'], tags: ['ung', 'egen'], level: 2, q: 'Var bor mormor?', a: 'Ystad', src: 'https://example.org/ystad' },
+  { id: 'egen-f1', kind: 'final', cats: ['egen-kat-aa'], tags: ['alla', 'egen'], q: 'Vem bakade tårtan?', a: 'Moster', cat: 'Kalaset' },
+  { id: 'egen-x9', kind: 'clue', cats: ['geo'], tags: ['alla', 'egen'], level: 3, q: 'Används inte', a: 'Nej' },
+];
+const ENTRY = { id: 'sparad-00000000aa', name: 'Kalaset', at: 7,
+  board: { categories: [{ name: 'Familjen', name_en: 'The family', cat: 'egen-kat-aa', clues: ['egen-a1', 'egen-a2', 'mus-31', 'mus-41', 'mus-51'] }, BOARD.categories[0]],
+    final: 'egen-f1', tiebreak: ['tie-1'] } };
+// Som servern: banken, de egna frågorna och listan nu, och räknare för nya id.
+function importer({ own = [], ownCats = [], saved = [], base = BANK.questions } = {}) {
+  let q = 0, c = 0, s = 0;
+  return { base, baseCats: BANK.cats, own, ownCats, saved, history: { round: 0, used: {}, stats: {} }, rand: () => 0.3,
+    newQid: () => `egen-n${++q}`, newCatId: () => `egen-kat-${(++c).toString(16).padStart(4, '0')}`, newId: () => `sparad-${(++s).toString(16).padStart(10, 'b')}`, now: () => 99 };
+}
+const fileOf = (x) => JSON.parse(JSON.stringify(x));
+
+test('exportera: bara omgången och de egna frågor och kategorier den använder', () => {
+  const x = exportRound(ENTRY, { own: MINE, ownCats: [OWN_CAT, { id: 'egen-kat-bb', sv: 'Oanvänd' }] });
+  assert.deepEqual(Object.keys(x), ['format', 'v', 'name', 'board', 'own']);
+  assert.equal(x.format, FORMAT);
+  assert.equal(x.v, 1);
+  assert.equal(x.name, 'Kalaset');
+  assert.deepEqual(x.board, boardOf(ENTRY.board));
+  assert.deepEqual(x.own.questions.map((q) => q.id), ['egen-a1', 'egen-a2', 'egen-f1']);
+  assert.deepEqual(x.own.questions[0], MINE[0], 'som i egna.json');
+  assert.deepEqual(x.own.categories, [OWN_CAT]);
+  // Inget id, ingen tid, ingen historik.
+  assert.equal(JSON.stringify(x).includes('sparad-'), false);
+  assert.equal(JSON.stringify(x).includes('"at"'), false);
+  // Filnamnet: inga tecken som filsystem inte tål, och en ASCII-reserv.
+  assert.equal(exportFileName('Jul/afton: "del 2"?').full, 'Frågekampen – Jul-afton- -del 2-.json');
+  assert.equal(exportFileName('..').full, 'Frågekampen – omgång.json');
+  const d = exportDisposition('Midsommar på Öland');
+  assert.match(d, /^attachment; filename="Fragekampen - Midsommar pa Oland\.json"; filename\*=UTF-8''Fr%C3%A5gekampen%20%E2%80%93%20Midsommar%20p%C3%A5%20%C3%96land\.json$/);
+  assert.doesNotMatch(exportDisposition('a"b\\c'), /filename="[^"]*["\\][^"]*\.json"/);
+});
+
+test('importera: hela vägen till en annan dator, med nya id för egna frågor och kategorier', () => {
+  const file = fileOf(exportRound(ENTRY, { own: MINE, ownCats: [OWN_CAT] }));
+  const before = fileOf(file);
+  const r = importRound(file, importer());
+  assert.equal(r.error, undefined, r.error);
+  assert.deepEqual(file, before, 'filen ändras inte');
+  assert.equal(r.added, 3);
+  assert.equal(r.reused, 0);
+  assert.equal(r.newCats, 1);
+  assert.equal(r.swapped, 0);
+  assert.equal(r.dropped, 0);
+  assert.deepEqual(r.ownCats, [{ id: 'egen-kat-0001', sv: 'Familjen', en: 'The family' }]);
+  assert.deepEqual(r.own.map((q) => q.id), ['egen-n1', 'egen-n2', 'egen-n3']);
+  assert.deepEqual(r.own[0], { id: 'egen-n1', kind: 'clue', cats: ['egen-kat-0001'], tags: ['alla', 'egen'], level: 1, q: 'Vad heter katten?', a: 'Måns', accept: ['Månsan'] });
+  assert.deepEqual(r.own[1].cats, ['egen-kat-0001', 'geo']);
+  assert.equal(r.own[2].cat, 'Kalaset');
+  // Tavlan pekar på de nya id:na, bankens id står kvar.
+  const b = r.entry.board;
+  assert.deepEqual(b.categories[0], { name: 'Familjen', name_en: 'The family', cat: 'egen-kat-0001', clues: ['egen-n1', 'egen-n2', 'mus-31', 'mus-41', 'mus-51'] });
+  assert.deepEqual(b.categories[1], BOARD.categories[0]);
+  assert.equal(b.final, 'egen-n3');
+  assert.deepEqual(b.tiebreak, ['tie-1']);
+  assert.deepEqual(r.list, [r.entry]);
+  assert.deepEqual({ name: r.entry.name, at: r.entry.at }, { name: 'Kalaset', at: 99 });
+  // Det som importerades går att spara och läsa in igen som vanligt.
+  assert.deepEqual(checkSaved({ saved: r.list }).list, r.list);
+  // Och spela: game.js hittar alla frågor.
+  const s = bankGame({ bank: { cats: { ...BANK.cats, 'egen-kat-0001': { sv: 'Familjen', en: 'The family', own: true } }, questions: [...BANK.questions, ...r.own] } });
+  assert.deepEqual(s.g.useSaved(r.entry), { ok: true, repaired: false });
+});
+
+test('importera: en fråga och kategori som redan finns används igen, och namnet får ett nummer', () => {
+  const file = fileOf(exportRound(ENTRY, { own: MINE, ownCats: [OWN_CAT] }));
+  const saved = [{ ...ENTRY, name: 'kalaset' }];
+  let r = importRound(file, importer({ own: MINE, ownCats: [OWN_CAT], saved }));
+  assert.equal(r.error, undefined, r.error);
+  assert.equal(r.added, 0);
+  assert.equal(r.reused, 3);
+  assert.equal(r.newCats, 0);
+  assert.equal(r.own, MINE, 'inga nya egna frågor');
+  assert.deepEqual(r.entry.board, ENTRY.board, 'samma id som förut');
+  assert.equal(r.entry.name, 'Kalaset (2)');
+  r = importRound(file, importer({ own: MINE, ownCats: [OWN_CAT], saved: r.list }));
+  assert.equal(r.entry.name, 'Kalaset (3)');
+  // En kategori med samma namn (andra bokstäver) men ett annat id, och en fråga som bara finns i en annan kategori.
+  const other = [{ id: 'egen-kat-cc', sv: 'FAMILJEN' }];
+  const theirs = [{ ...MINE[0], id: 'egen-zz', cats: ['egen-kat-cc'] }];
+  r = importRound(file, importer({ own: theirs, ownCats: other }));
+  assert.equal(r.newCats, 0);
+  assert.equal(r.entry.board.categories[0].cat, 'egen-kat-cc');
+  assert.equal(r.entry.board.categories[0].name, 'FAMILJEN');
+  assert.equal(r.entry.board.categories[0].clues[0], 'egen-zz', 'samma fråga och svar');
+  assert.deepEqual(r.own.slice(1).map((q) => q.cats[0]), ['egen-kat-cc', 'egen-kat-cc']);
+  // En kategori med samma namn som en i banken: den i banken används.
+  const geoFile = fileOf(file);
+  geoFile.own.categories[0] = { id: 'egen-kat-aa', sv: 'geografi' };
+  r = importRound(geoFile, importer());
+  assert.equal(r.newCats, 0);
+  assert.deepEqual(r.own[0].cats, ['geo']);
+  assert.deepEqual(r.own[1].cats, ['geo'], 'två kategorier som blev samma');
+  assert.equal(r.entry.board.categories[0].cat, 'geo');
+  // Samma fråga två gånger i filen blir en fråga.
+  const twice = fileOf(file);
+  twice.own.questions[1] = { ...twice.own.questions[0], id: 'egen-a2' };
+  r = importRound(twice, importer());
+  assert.equal(r.added, 2);
+  assert.equal(r.reused, 1);
+  // Ett namn på 40 tecken kortas så att numret får plats.
+  const long = 'x'.repeat(MAX_SAVED_NAME);
+  assert.equal(uniqueName([{ id: 'sparad-0000000001', name: long }], long), `${'x'.repeat(MAX_SAVED_NAME - 4)} (2)`);
+});
+
+test('importera: frågor som saknas i banken lagas, och går det inte blir det ett fel', () => {
+  const file = fileOf(exportRound(ENTRY, { own: MINE, ownCats: [OWN_CAT] }));
+  file.board.categories[1].clues[2] = 'finns-inte';
+  file.board.tiebreak = ['tie-1', 'tie-borta'];
+  // En egen fråga som inte finns med i filen räknas som saknad, även om mottagaren råkar ha samma id.
+  file.board.categories[0].clues[0] = 'egen-zz';
+  const r = importRound(file, importer({ own: [{ ...MINE[3], id: 'egen-zz' }] }));
+  assert.equal(r.error, undefined, r.error);
+  assert.equal(r.swapped, 3);
+  const b = r.entry.board;
+  assert.notEqual(b.categories[0].clues[0], 'egen-zz');
+  assert.ok(BANK.questions.some((q) => q.id === b.categories[1].clues[2] && q.level === 3));
+  assert.deepEqual(b.tiebreak, ['tie-1']);
+  assert.equal(r.added, 2, 'bara frågorna som används');
+  // En bank där inget finns: felet.
+  const none = importRound(fileOf(exportRound({ ...ENTRY, board: BOARD }, {})), importer({ base: [] }));
+  assert.match(none.error, /går inte att importera/);
+  assert.match(none.error_en, /cannot be imported/);
+  // En kategori som inte går att fylla tas bort.
+  const half = fileOf(exportRound({ ...ENTRY, board: BOARD }, {}));
+  half.board.categories[1].clues = ['x-1', 'x-2', 'x-3', 'x-4', 'x-5'];
+  const only = importRound(half, importer({ base: BANK.questions.filter((q) => !(q.kind === 'clue' && q.level === 5) || q.id === 'geo-51') }));
+  assert.equal(only.dropped, 1);
+  assert.equal(only.swapped, 5);
+  assert.equal(only.entry.board.categories.length, 1);
+});
+
+test('importera: trasiga och elaka filer ger ett fel och ändrar inget', () => {
+  const good = exportRound(ENTRY, { own: MINE, ownCats: [OWN_CAT] });
+  const tryIt = (f, opts) => importRound(typeof f === 'string' ? JSON.parse(f) : f, importer(opts));
+  const err = (f, re, opts) => { const r = tryIt(f, opts); assert.ok(r.error && r.error_en, `väntade fel: ${JSON.stringify(r).slice(0, 200)}`); if (re) assert.match(r.error, re); };
+  const edit = (fn) => { const f = fileOf(good); fn(f); return f; };
+  for (const f of [null, [], '"text"', '5', {}, { ...good, format: 'annat' }, { ...good, v: '1' }, { ...good, v: 0 }]) err(f, /inte en omgång/);
+  err({ ...good, v: 2 }, /nyare version/);
+  err({ ...good, extra: 1 }, /okänt fält extra/);
+  err({ ...good, name: '' }, /Skriv ett namn/);
+  err({ ...good, name: ['x'] }, /ska vara text/);
+  err({ ...good, name: 'x'.repeat(41) }, /högst 40/);
+  err({ ...good, board: { ...good.board, final: { q: 'inbakad', a: 'kod' } } }, /kategorier med 5 frågor/);
+  err({ ...good, board: { ...good.board, categories: Array(7).fill(good.board.categories[1]) } }, /kategorier/);
+  err(edit((f) => { f.board.categories[1].clues[0] = 'fin-1'; }), /fin-1 är inte en vanlig fråga/);
+  err(edit((f) => { f.board.final = 'egen-a1'; }), /egen-a1 är inte en slutfråga/);
+  err(edit((f) => { f.own = []; }), /own/);
+  err(edit((f) => { f.own.questions = Array(MAX_IMPORT_QUESTIONS + 1).fill(f.own.questions[0]); }), /högst 41/);
+  err(edit((f) => { f.own.questions = Array(1e5).fill(0); }), /högst 41/);
+  err(edit((f) => { f.own.questions.push(f.own.questions[0]); }), /nummer 4 är trasig/);
+  err(edit((f) => { f.own.questions[0].kind = 'bonus'; }), /trasig/);
+  err(edit((f) => { f.own.questions[0].cats = 'egen-kat-aa'; }), /trasig/);
+  err(edit((f) => { f.own.questions[0].evil = 1; }), /trasig/);
+  err(edit((f) => { f.own.categories[0].id = 'geo'; }), /kategori nummer 1 är trasig/);
+  err(edit((f) => { f.own.categories[0].sv = '  '; }), /saknar namn/);
+  err(edit((f) => { f.own.categories[0].sv = 'x'.repeat(41); }), /högst 40/);
+  // Samma kontroller som redigeraren: textlängd, nivå, godtagna svar, källor, kategorier.
+  err(edit((f) => { f.own.questions[0].q = 'x'.repeat(301); }), /högst 300/);
+  err(edit((f) => { f.own.questions[0].level = 9; }), /nivå 1 till 5/);
+  err(edit((f) => { f.own.questions[0].accept = [['inne']]; }), /Godtagna svar/);
+  err(edit((f) => { f.own.questions[0].accept = Array(13).fill(0).map((_, i) => `s${i}`); }), /Högst 12/);
+  err(edit((f) => { f.own.questions[1].src = 'javascript:alert(1)'; }), /Källan/);
+  err(edit((f) => { f.own.questions[0].cats = ['finns-inte']; }), /Välj 1 till 5 kategorier/);
+  err(edit((f) => { f.own.questions[0].a = 5; }), /ska vara text/);
+  // Taken: egna frågor, egna kategorier och sparade omgångar.
+  const full = Array.from({ length: MAX_OWN }, (_, i) => ({ id: `egen-m${i}`, kind: 'clue', cats: ['geo'], tags: ['alla', 'egen'], level: 1, q: `fråga ${i}`, a: `svar ${i}` }));
+  err(good, /högst 2000 egna frågor/, { own: full });
+  const cats = Array.from({ length: 200 }, (_, i) => ({ id: `egen-kat-${i.toString(16)}0`, sv: `Kat ${i}` }));
+  err(good, /högst 200 egna kategorier/, { ownCats: cats });
+  const many = Array.from({ length: MAX_SAVED }, (_, i) => ({ id: `sparad-${i.toString(16).padStart(10, '0')}`, name: `O ${i}`, at: i, board: boardOf(BOARD) }));
+  err(good, /högst 200 sparade/, { saved: many });
+  // Nycklar som __proto__ och constructor förorenar inget.
+  err('{"format":"fragekampen-round","v":1,"name":"x","board":{"categories":[],"final":"fin-1"},"__proto__":{"polluted":1}}', /okänt fält __proto__/);
+  const proto = edit((f) => { f.own.questions[0] = JSON.parse(`{"__proto__":{"polluted":1},${JSON.stringify(f.own.questions[0]).slice(1)}`); });
+  err(proto, /trasig/);
+  err(edit((f) => { f.own.categories[0] = JSON.parse('{"id":"egen-kat-aa","sv":"A","constructor":{"prototype":{"polluted":1}}}'); }), /trasig/);
+  err(edit((f) => { f.board.categories[0].cat = '__proto__'; }), /kategorier/);
+  assert.equal({}.polluted, undefined);
+  // Djupt nästlad JSON i ett fält.
+  err({ ...good, name: JSON.parse(`${'['.repeat(100000)}${']'.repeat(100000)}`) }, /ska vara text/);
+  err(edit((f) => { f.own.questions[0].q = JSON.parse(`${'{"a":'.repeat(5000)}1${'}'.repeat(5000)}`); }), /ska vara text/);
+});

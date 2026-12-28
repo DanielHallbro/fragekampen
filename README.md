@@ -11,7 +11,7 @@ The UI is in Swedish and English, with a language toggle on every device, so one
 - Fair buzzers: every phone syncs its clock to the server, so the fastest reaction wins even over slow wifi. The TV shows everyone's reaction time.
 - Double-points squares, an answer timer, and a betting final with a tiebreaker.
 - A catch-up rule in the final: if you can't reach the leader even with a full bet, a right answer pays double.
-- Save a random or picked round and play it again later.
+- Save a random or picked round and play it again later, and export it to a file to share.
 - An optional rules walkthrough with a practice question that doesn't count.
 - Music and sound effects synthesized in the browser (Web Audio), with no audio files.
 - Nothing to install beyond Node, and no internet needed during play.

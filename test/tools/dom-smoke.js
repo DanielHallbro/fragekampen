@@ -516,10 +516,10 @@ async function editorPage(lang) {
 }
 // Sparade omgångar: spara knappen i lobbyn, rutan med listan, byt namn, välj, ta bort. Som servern, med saved.js.
 const SV = require(path.join(ROOT, 'saved.js'));
-['Julafton', 'julafton', 'Nyår'].forEach((x) => CONTENT.add(x));
+['Julafton', 'julafton', 'Nyår', 'Kusinkalaset', 'Kusinerna'].forEach((x) => CONTENT.add(x));
 async function savedModal(lang) {
   const en = lang === 'en';
-  let n = 0, k = 0, list = [];
+  let n = 0, k = 0, list = [], own = [], ownCats = [], q = 0;
   const bank = require(path.join(ROOT, 'test/fixture-bank.js'));
   const g = createGame({ boards: BOARDS, bank, rand: () => 0.5, randInt: () => 0, newId: () => `p${++n}`, isOnline: () => true, onChange: () => {} });
   const S = g.state(); ['Anna', 'Bert'].forEach((x) => g.join(x)); S.host = 'h';
@@ -527,6 +527,14 @@ async function savedModal(lang) {
     if (!b && u === '/api/sparade') return { saved: SV.summary(list), max: SV.MAX_SAVED, maxName: SV.MAX_SAVED_NAME, phase: S.phase };
     if (u === '/api/action') return { ok: g.act({ tv: true }, b) };
     if (u === '/api/sparade/start') { const e = list.find((x) => x.id === b.id); const r = g.useSaved(e); return r.error ? r : { ok: true }; }
+    // Importera, som servern: saved.js gör jobbet.
+    if (u === '/api/sparade/import') {
+      const r = SV.importRound(b, { base: bank.questions, baseCats: bank.cats, own, ownCats, saved: list, history: { round: 0, used: {}, stats: {} }, rand: () => 0.5,
+        newQid: () => `egen-i${++q}`, newCatId: () => `egen-kat-${(++q).toString(16)}`, newId: () => `sparad-${String(++k).padStart(10, '0')}` });
+      if (r.error) return r;
+      ({ list, own, ownCats } = r);
+      return { ok: true, saved: SV.summary([r.entry])[0], added: r.added, reused: r.reused, swapped: r.swapped, dropped: r.dropped };
+    }
     const r = u === '/api/sparade' ? SV.addSaved(list, { name: b.name, board: S.rnd }, { newId: () => `sparad-${String(++k).padStart(10, '0')}` })
       : u === '/api/sparade/rename' ? SV.renameSaved(list, b.id, b.name) : SV.deleteSaved(list, b.id);
     if (r.error) return r;
@@ -575,7 +583,11 @@ async function savedModal(lang) {
   // Listan: namn, kategorier, knapparna.
   lbtn(en ? 'Saved rounds' : 'Sparade omgångar').click(); await sleep(5);
   expect(tv, 'TV', 'lista', en ? /Saved rounds \(1 of at most 200\)/ : /Sparade omgångar \(1 av högst 200\)/, /Julafton/, en ? /Geography/ : /Geografi/,
-    en ? /saved \d/ : /sparad \d/, en ? /Choose Rename Delete/ : /Välj Byt namn Ta bort/);
+    en ? /saved \d/ : /sparad \d/, en ? /Choose Rename Export Delete/ : /Välj Byt namn Exportera Ta bort/, en ? /Import Close/ : /Importera Stäng/,
+    en ? /Export saves the round as a file/ : /Exportera sparar omgången som en fil/);
+  // Exportera är en länk som laddar ned filen från servern.
+  const exp = tv.modal.all().find((e) => e.tag === 'a' && e.textContent.trim() === (en ? 'Export' : 'Exportera'));
+  if (!exp || exp.attrs.href !== `/api/sparade/export?id=${list[0].id}` || exp.attrs.download !== '') { console.log(`!! exportlänken: ${JSON.stringify(exp && exp.attrs)}`); process.exitCode = 1; }
   say('lista');
   // Byt namn.
   mbtn(en ? 'Rename' : 'Byt namn').click();
@@ -599,6 +611,40 @@ async function savedModal(lang) {
   if (list.length || S.rnd.saved) { console.log('!! omgången togs inte bort'); process.exitCode = 1; }
   feed();
   if (!lbtn(en ? 'Save round' : 'Spara omgången')) { console.log('!! spara-knappen kom inte tillbaka'); process.exitCode = 1; }
+  // Importera en fil: en omgång med en egen fråga i en egen kategori och en bankfråga som inte finns här.
+  const pickFile = async (text, size = text.length) => {
+    mbtn(en ? 'Import' : 'Importera').click();
+    const input = tv.modal.all().find((e) => e.tag === 'input' && e.attrs.type === 'file');
+    if (!input || input.attrs.accept !== '.json,application/json') { console.log('!! inget filfält'); process.exitCode = 1; return; }
+    input.files = [{ size, text: async () => text }];
+    input.listeners.change[0]({ target: input });
+    await sleep(5);
+  };
+  const mine = { id: 'egen-k1', kind: 'clue', cats: ['egen-kat-9'], tags: ['alla', 'egen'], level: 1, q: 'Vem kom sist?', a: 'Moster' };
+  const shared = SV.exportRound({ name: 'Kusinkalaset', board: { categories: [{ name: 'Kusinerna', cat: 'egen-kat-9', clues: ['egen-k1', 'mus-21', 'mus-31', 'mus-41', 'finns-inte'] }], final: 'fin-1', tiebreak: [] } },
+    { own: [mine], ownCats: [{ id: 'egen-kat-9', sv: 'Kusinerna' }] });
+  await pickFile(JSON.stringify(shared));
+  expect(tv, 'TV', 'importerad', en ? /The round Kusinkalaset is imported\. One question of your own was added\. One question was not in your version of the game/ : /Omgången Kusinkalaset är importerad\. En egen fråga lades till\. En fråga fanns inte i din version av spelet/,
+    en ? /Saved rounds \(1 of at most 200\)/ : /Sparade omgångar \(1 av högst 200\)/, /Kusinkalaset/, /Kusinerna/);
+  say('importerad');
+  if (list.length !== 1 || own.length !== 1 || own[0].q !== mine.q || ownCats.length !== 1 || list[0].board.categories[0].clues[0] !== own[0].id) { console.log(`!! importen sparades inte: ${JSON.stringify({ list, own })}`); process.exitCode = 1; }
+  // Samma fil igen: frågan används igen, och namnet får ett nummer.
+  await pickFile(JSON.stringify(shared));
+  expect(tv, 'TV', 'importerad igen', /Kusinkalaset \(2\)/);
+  if (own.length !== 1 || list.length !== 2) { console.log('!! andra importen gjorde en kopia av frågan'); process.exitCode = 1; }
+  // Fel: inte JSON, en annan sorts fil, för stor, och ett fel från servern.
+  await pickFile('{ inte json');
+  expect(tv, 'TV', 'inte json', en ? /The file is not a Frågekampen round\./ : /Filen är inte en omgång från Frågekampen\./);
+  say('inte json');
+  await pickFile('{"format":"annat"}');
+  expect(tv, 'TV', 'annan fil', en ? /The file is not a Frågekampen round\./ : /Filen är inte en omgång från Frågekampen\./);
+  await pickFile('{}', 300 * 1024);
+  expect(tv, 'TV', 'för stor', en ? /The file is too big to be a round\./ : /Filen är för stor för att vara en omgång\./);
+  say('för stor');
+  await pickFile(JSON.stringify({ ...shared, v: 2 }));
+  expect(tv, 'TV', 'nyare', en ? /The file comes from a newer version of Frågekampen/ : /Filen kommer från en nyare version av Frågekampen/);
+  say('nyare');
+  if (list.length !== 2) { console.log('!! en trasig fil ändrade listan'); process.exitCode = 1; }
   // Rutan stängs när spelet lämnar lobbyn.
   g.act({ tv: true }, { type: 'start', seq: S.seq }); feed();
   if (tv.modal.kids.length) { console.log('!! rutan står kvar efter start'); process.exitCode = 1; }

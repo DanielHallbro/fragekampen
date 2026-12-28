@@ -134,7 +134,7 @@ async function openSaved(msg = '') {
   const r = await getJson('/api/sparade');
   if (!dlg || dlg.mode !== 'list') return;
   if (r.error) dlg.err = loc(r.error, r.error_en);
-  else Object.assign(dlg, { items: r.saved, max: r.max, maxName: r.maxName });
+  else Object.assign(dlg, { items: r.saved, max: r.max, maxName: r.maxName, maxImport: r.maxImport });
   renderModal();
 }
 // Ett anrop från rutan. Felet visas i rutan, på enhetens språk. Returnerar svaret, eller null vid fel.
@@ -172,8 +172,12 @@ function savedList() {
       h('div', { class: 'sname' }, h('b', null, x.name), h('small', null, `${x.cats.map((c) => loc(c.name, c.name_en)).join(', ')} · ${t('savedOn', day(x.at))}`)),
       h('button', { class: 'go', onclick: async () => { if (await savedCall('/api/sparade/start', { id: x.id })) closeDlg(); } }, t('chooseSaved')),
       h('button', { class: 'alt', onclick: () => { Object.assign(D, { edit: x.id, editName: x.name, err: '', msg: '' }); renderModal(); } }, t('renameCat')),
+      // Exportera: servern skickar filen som en nedladdning, så sidan står kvar.
+      h('a', { class: 'btn alt', href: `/api/sparade/export?id=${encodeURIComponent(x.id)}`, download: true }, t('exportRound')),
       confirmBtn(`del.${x.id}`, t('delCat'), t('delCatSure'), async () => { if (await savedCall('/api/sparade/delete', { id: x.id })) openSaved(t('deletedRound')); }, renderModal));
   };
+  // Importera: filen läses här och skickas som JSON till servern, som kontrollerar allt.
+  const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: (e) => importFile(e.target) });
   return h('div', { class: 'dialog', role: 'dialog', 'aria-label': t('savedRounds') },
     h('h2', null, items ? t('savedTitle', items.length, D.max) : t('savedRounds')),
     !items && !D.err && h('p', null, t('loading')),
@@ -181,7 +185,23 @@ function savedList() {
     items && items.length > 0 && h('ul', { class: 'savedlist' }, items.map(row)),
     D.msg && h('p', { class: 'ok', role: 'status' }, D.msg),
     D.err && h('p', { class: 'notice', role: 'alert' }, D.err),
-    h('div', { class: 'row' }, h('button', { type: 'button', class: 'alt', onclick: closeDlg }, t('close'))));
+    items && h('p', null, t('shareHint')),
+    h('div', { class: 'row' }, items && file, items && h('button', { type: 'button', class: 'alt', onclick: () => file.click() }, t('importRound')),
+      h('button', { type: 'button', class: 'alt', onclick: closeDlg }, t('close'))));
+}
+async function importFile(input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f || !dlg) return;
+  const fault = (msg) => { if (!dlg) return; dlg.err = msg; dlg.msg = ''; renderModal(); };
+  if (f.size > (dlg.maxImport || 262144)) return fault(t('importTooBig'));
+  let data;
+  try { data = JSON.parse(await f.text()); } catch { return fault(t('importNotRound')); }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return fault(t('importNotRound'));
+  const r = await savedCall('/api/sparade/import', data);
+  if (!r) return undefined;
+  const msg = [t('imported', r.saved.name), r.added > 0 && t('importedOwn', r.added), r.swapped > 0 && t('importedSwapped', r.swapped), r.dropped > 0 && t('importedDropped', r.dropped)];
+  return openSaved(msg.filter(Boolean).join(' '));
 }
 function renderModal() {
   modal.hidden = !dlg;

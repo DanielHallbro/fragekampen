@@ -11,7 +11,7 @@ const { createGame, checkBoards } = require('./game.js');
 const { loadAll, catCounts, boardIds } = require('./bank.js');
 const { upsertOwn, deleteOwn, saveOwn, catMap, upsertCat, deleteCat, MAX_OWN, MAX_OWN_CATS } = require('./egna.js');
 const { createHistory, loadHistory, saveHistory } = require('./history.js');
-const { addSaved, renameSaved, deleteSaved, summary, loadSaved, saveSaved, MAX_SAVED, MAX_SAVED_NAME } = require('./saved.js');
+const { addSaved, renameSaved, deleteSaved, summary, loadSaved, saveSaved, exportRound, exportDisposition, importRound, MAX_SAVED, MAX_SAVED_NAME, MAX_IMPORT_BYTES } = require('./saved.js');
 const { dataPaths, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip } = require('./platform.js');
 
 // Den packade appen (tools/build.js) är en enda fil med Node och spelet i. Då finns sidorna och frågorna inbyggda,
@@ -298,6 +298,35 @@ async function savedApi(url, req, res) {
   return json(res, 200, r.entry ? { ok: true, saved: summary([r.entry])[0] } : { ok: true });
 }
 
+// Importera en exporterad omgång (saved.js): de egna frågorna läggs till, och omgången sparas. Bara från datorn som kör spelet.
+async function importApi(req, res) {
+  if (limited(req.socket.remoteAddress, 10, 'sparade')) return fail(res, 'Vänta en sekund och försök igen.', 'Wait a second and try again.', 429);
+  const tooBig = () => fail(res, 'Filen är för stor för att vara en omgång.', 'The file is too big to be a round.', 413);
+  if (Number(req.headers['content-length']) > MAX_IMPORT_BYTES) return tooBig();
+  let m;
+  try { m = await readJson(req, MAX_IMPORT_BYTES); } catch (e) {
+    if (e.message === 'stor') return undefined; // anslutningen är redan stängd
+    return fail(res, 'Filen är inte en omgång från Frågekampen.', 'The file is not a Frågekampen round.');
+  }
+  const r = importRound(m, {
+    base: BASE, baseCats: BASE_CATS, own: OWN, ownCats: OWN_CATS, saved: SAVED, history: HISTORY.data(), rand: () => crypto.randomInt(2 ** 32) / 2 ** 32,
+    newQid: () => `egen-${crypto.randomBytes(5).toString('hex')}`, newCatId: () => `egen-kat-${crypto.randomBytes(5).toString('hex')}`,
+    newId: () => `sparad-${crypto.randomBytes(5).toString('hex')}`,
+  });
+  if (r.error) return json(res, 400, r);
+  // Först de egna frågorna, sedan omgången som pekar på dem.
+  try { if (r.own !== OWN || r.ownCats !== OWN_CATS) storeOwn(r.own, r.ownCats); } catch (e) {
+    console.error('Kunde inte spara de egna frågorna:', e.message);
+    return fail(res, 'Kunde inte spara filen.', 'Could not save the file.', 500);
+  }
+  try { saveSaved(SAVED_FILE, r.list); } catch (e) {
+    console.error('Kunde inte spara omgångarna:', e.message);
+    return fail(res, 'Kunde inte spara filen.', 'Could not save the file.', 500);
+  }
+  SAVED = r.list;
+  return json(res, 200, { ok: true, saved: summary([r.entry])[0], added: r.added, reused: r.reused, newCats: r.newCats, swapped: r.swapped, dropped: r.dropped });
+}
+
 async function handle(req, res) {
   const ip = req.socket.remoteAddress;
   if (!ALLOWED_HOSTS.has(req.headers.host)) return send(res, 403, 'Fel adress');
@@ -307,7 +336,7 @@ async function handle(req, res) {
 
   if (req.method === 'GET') {
     if (TV_ONLY.has(url) && !ctx.tv) return send(res, 403, 'TV-vyn öppnas bara på datorn som kör spelet.\nThe TV view only opens on the computer running the game.');
-    if (url === '/api/kategorier' || url === '/api/egna' || url === '/api/sparade') return getApi(url, req, res, ctx);
+    if (url === '/api/kategorier' || url === '/api/egna' || url === '/api/sparade' || url === '/api/sparade/export') return getApi(url, req, res, ctx);
     if (/^\/[jv]\/[\w-]{22}$/.test(url)) return send(res, 200, FILES['/'].body, 'text/html');
     if (Object.hasOwn(FILES, url)) return send(res, 200, FILES[url].body, FILES[url].type);
     if (url === '/events') return events(req, res, { ...ctx, tv: ctx.tv && /[?&]tv=1/.test(req.url) });
@@ -347,10 +376,15 @@ async function handle(req, res) {
     if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
     return savedApi(url, req, res);
   }
+  if (url === '/api/sparade/import') {
+    if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
+    return importApi(req, res);
+  }
   return send(res, 404, '');
 }
 // GET /api/kategorier: kategorierna och hur många frågor som finns att ta per nivå och filter (inga frågetexter).
-// GET /api/egna: de egna frågorna och kategorierna och banken, med svar, till redigeraren. Båda bara från datorn som kör spelet.
+// GET /api/egna: de egna frågorna och kategorierna och banken, med svar, till redigeraren.
+// GET /api/sparade och /api/sparade/export?id=: listan med sparade omgångar, och en av dem som fil. Alla bara från datorn som kör spelet.
 function getApi(url, req, res, ctx) {
   if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
   const site = req.headers['sec-fetch-site'];
@@ -359,7 +393,14 @@ function getApi(url, req, res, ctx) {
   if (url === '/api/kategorier') {
     return json(res, 200, { seq: G.seq, phase: G.phase, cats: catCounts({ bank: BANK, history: HISTORY.data() }), own: OWN.length });
   }
-  if (url === '/api/sparade') return json(res, 200, { saved: summary(SAVED), max: MAX_SAVED, maxName: MAX_SAVED_NAME, phase: G.phase });
+  if (url === '/api/sparade') return json(res, 200, { saved: summary(SAVED), max: MAX_SAVED, maxName: MAX_SAVED_NAME, maxImport: MAX_IMPORT_BYTES, phase: G.phase });
+  // En sparad omgång som fil att ladda ned, med de egna frågor den använder. Inga andra egna frågor, ingen historik.
+  if (url === '/api/sparade/export') {
+    const id = new URLSearchParams(req.url.split('?')[1] || '').get('id');
+    const entry = typeof id === 'string' && SAVED.find((x) => x.id === id);
+    if (!entry) return fail(res, 'Omgången finns inte längre. Öppna listan igen.', 'The round no longer exists. Open the list again.', 404);
+    return send(res, 200, `${JSON.stringify(exportRound(entry, { own: OWN, ownCats: OWN_CATS }), null, 1)}\n`, 'application/json', { 'Content-Disposition': exportDisposition(entry.name) });
+  }
   if (url === '/api/egna') {
     return json(res, 200, { cats: BANK.cats, ownCats: OWN_CATS, maxCats: MAX_OWN_CATS, own: OWN, bank: BASE, max: MAX_OWN, curated: OWN.filter((q) => CURATED_IDS.has(q.id)).map((q) => q.id) });
   }
