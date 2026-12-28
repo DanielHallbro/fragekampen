@@ -1,5 +1,7 @@
 'use strict';
 // Spelets regler, utan nätverk. Används av servern och av testerna.
+const { checkText, makeBoard, resolveBoards, boardIds } = require('./bank.js');
+const { createHistory } = require('./history.js');
 const OPEN_MS = 15000;      // tid att buzza
 const ANSWER_MS = 15000;    // tid att säga svaret efter buzzen. Sedan avgör värden, inget händer av sig självt.
 const FINAL_MS = 60000;     // tid att svara på slutfrågan
@@ -96,11 +98,7 @@ function clean(raw, max) {
 function checkBoards(B) {
   const str = (x) => typeof x === 'string' && x.trim() !== '';
   // Valfria fält: accept, fact och de engelska versionerna.
-  const extra = (o, at) => {
-    for (const k of ['accept', 'accept_en']) if (o[k] !== undefined && !alts(o[k]).every(str)) return `${at}: ${k} ska vara text eller en lista med text.`;
-    for (const k of ['fact', 'q_en', 'a_en', 'fact_en', 'cat_en']) if (o[k] !== undefined && !str(o[k])) return `${at}: ${k} ska vara text.`;
-    return null;
-  };
+  const extra = checkText;
   const nameEn = (o, at) => (o.name_en !== undefined && !str(o.name_en) ? `${at}: name_en ska vara text.` : null);
   if (!Array.isArray(B) || !B.length) return 'questions.js ska innehålla en lista med minst en omgång.';
   const names = new Set();
@@ -160,12 +158,17 @@ function ranking(players, tieWinner) {
 
 // same = false betyder att frågefilen har ändrats sedan spelet sparades.
 // now är serverns klocka i millisekunder. Testerna kan styra den.
-function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = true, countdownMs = 3000, finalMs = FINAL_MS, now = () => Date.now() }) {
+// bank är frågebanken ({ cats, questions }) som slumpade omgångar tas ur, och rand är deras slumpkälla (0 <= x < 1).
+// history är gränssnittet mot historiken (history.js): data(), start(ids), record(id, ok) och clear().
+function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = true, countdownMs = 3000, finalMs = FINAL_MS, now = () => Date.now(),
+  bank = { cats: {}, questions: [] }, history = createHistory(), rand = Math.random }) {
   const firstFree = (played) => Math.max(0, boards.findIndex((b) => !played.includes(b.name)));
   // intro = vilken bild i genomgången som visas, practice = övningsfrågan pågår, fresh = första rutan i riktiga spelet.
   // tie = skiljefrågan: vilka som delar förstaplatsen, hur många frågor som är använda och vem som vann.
+  // rnd = den slumpade omgången, med id som i questions.js. Den står sist i listan, efter omgångarna i questions.js.
+  // notice = felet när banken inte räckte till en slumpad omgång.
   let S = { seq: 1, phase: 'lobby', host: null, players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null,
-    intro: null, practice: false, fresh: false, tie: null };
+    intro: null, practice: false, fresh: false, tie: null, rnd: null, notice: null };
   if (saved && same) S = { ...S, ...saved };
   else if (saved) {
     // Behåll spelare och värd, men börja om i lobbyn med de nya frågorna.
@@ -174,10 +177,21 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     S.players = (saved.players || []).map((p) => ({ ...p, score: 0 }));
     S.played = (saved.played || []).filter((n) => boards.some((b) => b.name === n));
     S.board = firstFree(S.played);
+    S.rnd = saved.rnd || null;
   }
-  if (!Number.isInteger(S.board) || !boards[S.board]) S.board = 0;
+  // Den slumpade omgången sparas med id och slås upp i banken. Finns inte frågorna kvar försvinner den.
+  let rndBoard = null;
+  function setRnd(r) {
+    S.rnd = null;
+    rndBoard = null;
+    const x = r && typeof r === 'object' ? resolveBoards([r], bank) : { error: true };
+    if (!x.error && x.boards[0] && x.boards[0].categories.length) { S.rnd = r; rndBoard = x.boards[0]; }
+  }
+  setRnd(S.rnd);
+  const all = () => (rndBoard ? [...boards, rndBoard] : boards);
+  if (!Number.isInteger(S.board) || !all()[S.board]) S.board = 0;
   const SLIDES = slides(countdownMs, finalMs);
-  const tieList = () => [...(boards[S.board].tiebreak || []), ...TIEBREAK];
+  const tieList = () => [...(all()[S.board].tiebreak || []), ...TIEBREAK];
   // Sparat spel från en äldre version saknar fälten för buzzarna. Omstart mitt i en öppning börjar om från frågan.
   if (S.clue) S.clue = { early: [], race: [], late: [], prev: null, opening: 0, at: 0, ...S.clue, cands: [], openAt: null };
   if (S.clue && S.clue.tb && !(S.tie && Number.isInteger(S.clue.n) && tieList()[S.clue.n])) { S.clue = null; S.phase = 'end'; }
@@ -191,7 +205,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   // from och to är när tiden för läget började och tar slut, i serverns tid. Mobilerna räknar ner mot samma tider.
   let timer = null, collect = null, from = 0, to = 0;
   const player = (id) => S.players.find((p) => p.id === id);
-  const B = () => boards[S.board];
+  const B = () => all()[S.board];
   const total = () => B().categories.length * 5;
   const value = (k) => (k.tb ? 0 : (k.r + 1) * 100 * (k.double ? 2 : 1));
   const practiceOf = () => B().practice || PRACTICE;
@@ -205,6 +219,13 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   const maxBet = (p) => Math.max(p.score, BET_FLOOR);
   const allBet = () => S.players.every((p) => !isOnline(p.id) || has(S.fin.bets, p.id));
   const allJudged = () => S.players.every((p) => !has(S.fin.answers, p.id) || has(S.fin.judged, p.id));
+  // Statistik för frågebanken: en ruta på tavlan är klar. Rätt om någon svarade rätt.
+  // En ruta som hoppas över innan knapparna har öppnats räknas inte.
+  function stat(k) {
+    if (k.practice || k.tb || (k.result === 'skipped' && !k.opening)) return;
+    const o = clueOf(k);
+    if (o && o.id) history.record(o.id, k.result === 'correct');
+  }
 
   function arm() {
     clearTimeout(timer);
@@ -227,6 +248,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       // Någon har buzzat och servern samlar in reaktionstider. decide() avgör snart.
       if (S.clue.cands.length) return;
       S.clue.result = 'timeout';
+      stat(S.clue);
       setPhase('reveal');
     } else if (S.phase === 'final-answer') toJudge();
     else return;
@@ -354,7 +376,11 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     else {
       v.cats = b.categories.map((c) => c.name); v.cats_en = b.categories.map((c) => en(c, 'name'));
       v.used = S.used; v.won = S.won || {}; v.left = total() - S.used.length;
-      if (p === 'lobby') { v.pick = S.board; v.boards = boards.map((x) => ({ name: x.name, name_en: en(x, 'name'), played: S.played.includes(x.name) })); }
+      if (p === 'lobby') {
+        v.pick = S.board;
+        v.boards = all().map((x) => ({ name: x.name, name_en: en(x, 'name'), played: S.played.includes(x.name), ...(x.random ? { random: true } : {}) }));
+        if (S.notice) v.notice = S.notice;
+      }
     }
     if (S.practice) v.practice = true;
     if (p === 'board' && S.fresh) v.fresh = true;
@@ -460,14 +486,30 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     if (!(who.tv || who.host) || m.seq !== S.seq) return false;
     switch (m.type) {
       case 'pick':
-        if (S.phase !== 'lobby' || !Number.isInteger(m.b) || m.b < 0 || m.b >= boards.length) return false;
+        if (S.phase !== 'lobby' || !Number.isInteger(m.b) || m.b < 0 || m.b >= all().length) return false;
         S.board = m.b;
+        S.notice = null;
         return true;
+      case 'random': {
+        // Slumpad omgång ur banken, utan frågor från de senaste omgångarna. Den blir vald i lobbyn.
+        if (S.phase !== 'lobby') return false;
+        const r = makeBoard({ bank, rand, history: history.data() });
+        if (r.error) { S.notice = { error: r.error, error_en: r.error_en }; return true; }
+        S.notice = null;
+        setRnd(r.board);
+        if (!rndBoard) return false;
+        S.played = S.played.filter((n) => n !== rndBoard.name);
+        S.board = boards.length;
+        return true;
+      }
       case 'start':
         if (S.phase !== 'lobby' || !S.host || S.players.length < 2) return false;
         if (m.intro !== undefined && typeof m.intro !== 'boolean') return false;
         reset();
+        S.notice = null;
         if (!S.played.includes(B().name)) S.played.push(B().name);
+        // Historiken: en ny omgång, och alla dess frågor stämplas med den.
+        history.start(boardIds(B()));
         // Med genomgång väljs den som börjar först när riktiga spelet startar.
         if (m.intro) { S.intro = { step: 0 }; setPhase('intro'); return true; }
         S.turn = S.players[randInt(S.players.length)].id;
@@ -514,18 +556,20 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
           if (k.tb) S.tie.winner = p.id;
           else if (!k.practice) { S.won[`${k.c},${k.r}`] = p.id; S.turn = p.id; }
           k.result = 'correct';
+          stat(k);
           setPhase('reveal');
           return true;
         }
         k.locked.push(p.id);
         k.buzz = null;
-        if (field(k).every((id) => k.locked.includes(id))) { k.result = 'nobody'; setPhase('reveal'); } else countdown(true);
+        if (field(k).every((id) => k.locked.includes(id))) { k.result = 'nobody'; stat(k); setPhase('reveal'); } else countdown(true);
         return true;
       }
       case 'reveal':
         if (!['clue', 'countdown', 'open', 'buzzed'].includes(S.phase)) return false;
         k.buzz = null;
         k.result = 'skipped';
+        stat(k);
         setPhase('reveal');
         return true;
       case 'next':
@@ -605,13 +649,17 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         return true;
       case 'wipe':
         // Börja om helt: inga spelare, inga poäng, inga spelade omgångar. Värden blir kvar.
-        Object.assign(S, { players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null, intro: null, practice: false, fresh: false, tie: null });
+        // Historiken glöms också, men statistiken finns kvar.
+        Object.assign(S, { players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null, intro: null, practice: false, fresh: false, tie: null, notice: null });
+        setRnd(null);
+        history.clear();
         setPhase('lobby');
         return true;
       case 'unplay':
-        // Glömmer vilka omgångar som är spelade. Spelarna blir kvar.
+        // Glömmer vilka omgångar som är spelade, och historiken. Spelarna och statistiken blir kvar.
         if (S.phase !== 'lobby' || !S.played.length) return false;
         S.played = [];
+        history.clear();
         return true;
       case 'kick':
         if (S.phase !== 'lobby' || typeof m.id !== 'string') return false;

@@ -37,6 +37,9 @@ const T = {
   lostTv: { sv: 'Tappade kontakten med spelet', en: 'Lost contact with the game' },
   someone: { sv: 'Någon', en: 'Someone' },
   played: { sv: 'spelad', en: 'played' },
+  // Slumpad omgång ur frågebanken. Namnet på själva omgången kommer från servern.
+  randomRound: { sv: 'Slumpad omgång', en: 'Random round' },
+  randomAgain: { sv: 'Slumpa en ny omgång', en: 'Make a new random round' },
   offline: { sv: 'frånkopplad', en: 'disconnected' },
   next: { sv: 'Nästa', en: 'Next' },
   right: { sv: 'Rätt', en: 'Right' },

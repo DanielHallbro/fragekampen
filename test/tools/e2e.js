@@ -8,10 +8,16 @@ const SOURCE = path.resolve(__dirname, '..', '..');
 const SCRATCH = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mdk-e2e-'));
 // Frozen copy, so edits to the question files during the run (another agent edits them) can't change the boards between restarts.
 const PROJECT = path.join(SCRATCH, `snap-${Date.now()}`);
-fs.cpSync(SOURCE, PROJECT, { recursive: true, filter: (f) => !/(^|\/)(state\.json|\.git)$/.test(f) });
+fs.cpSync(SOURCE, PROJECT, { recursive: true, filter: (f) => !/(^|\/)(state\.json|history\.json|\.git)$/.test(f) });
 const STATE = path.join(SCRATCH, `state-${Date.now()}.json`);
+const HISTORY = path.join(SCRATCH, `history-${Date.now()}.json`);
 const PORT = 3999;
-const Q = require(path.join(PROJECT, 'questions.js'));
+// The boards as the server sees them: ids in questions.js looked up in the bank.
+const LOADED = require(path.join(PROJECT, 'bank.js')).loadAll(PROJECT);
+if (LOADED.error) throw new Error(LOADED.error);
+const Q = LOADED.boards, BANK = LOADED.bank;
+const RANDOM = require(path.join(PROJECT, 'bank.js')).RANDOM_NAME;
+const readHistory = () => JSON.parse(fs.readFileSync(HISTORY, 'utf8'));
 const { EARLY_LOCK_MS, COLLECT_MS, OPEN_MS } = require(path.join(PROJECT, 'game.js'));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,7 +28,7 @@ function check(cond, msg) { if (cond) { passed++; } else { failures.push(msg); c
 let srv = null, LAN = null;
 function startServer() {
   return new Promise((resolve, reject) => {
-    srv = spawn(process.execPath, ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, COUNTDOWN: '1' } });
+    srv = spawn(process.execPath, ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, HISTORY_FILE: HISTORY, COUNTDOWN: '1' } });
     let out = '';
     const t = setTimeout(() => reject(new Error('server did not start: ' + out)), 8000);
     srv.stdout.on('data', (d) => {
@@ -136,7 +142,9 @@ const PLAYER_FIN_KEYS = new Set(['cat', 'cat_en', 'q', 'q_en', 'max', 'myBet', '
 const TV_FIN_KEYS_PRE = new Set(['cat', 'cat_en', 'q', 'q_en', 'betIds', 'ready', 'answered']);
 const SECRET_ANSWERS = {}; // pid -> unique answer text
 function audit(clients, players, tv, hostC) {
-  const allClues = Q.flatMap((b) => [...b.categories.flatMap((c) => c.clues), ...(b.tiebreak || [])]).concat(require(path.join(PROJECT, 'game.js')).TIEBREAK);
+  // Every question the game can show: the boards, the whole bank (random rounds) and the built-in tiebreakers.
+  const allClues = Q.flatMap((b) => [...b.categories.flatMap((c) => c.clues), ...(b.tiebreak || [])])
+    .concat(BANK.questions.filter((q) => q.kind !== 'final'), require(path.join(PROJECT, 'game.js')).TIEBREAK);
   const CLUE_KEYS = new Set(['cat', 'cat_en', 'value', 'double', 'locked', 'buzz', 'result', 'at', 'opening', 'openAt', 'openMs', 'earlyMs', 'race', 'practice', 'tb', 'early', 'myRt']);
   for (const c of [...players, tv, hostC]) for (const { v, raw } of c.msgs) {
     check(!raw.includes('"doubles"') && !raw.includes('"cands"') && !raw.includes('"sids"') && !raw.includes('Token'), `${c.name} got internal state (${v.phase})`);
@@ -185,18 +193,18 @@ function audit(clients, players, tv, hostC) {
       }
       for (const [pid, text] of Object.entries(SECRET_ANSWERS)) if (pid !== v.me && raw.includes(text)) check(false, `${pc.name} saw another player's answer ${text} in ${v.phase}`);
       check(!('ranks' in v) || v.phase === 'end', `${pc.name} ranks outside end`);
-      check(!('cats' in v) && !('hostLink' in v) && !('playLink' in v), `${pc.name} got TV/host-only fields`);
+      check(!('cats' in v) && !('hostLink' in v) && !('playLink' in v) && !('boards' in v) && !('notice' in v), `${pc.name} got TV/host-only fields`);
+      check(!/"(id|src|tags|level|kind|rnd)":/.test(raw.replace(/"id":"[\w-]{12}"/g, '')), `${pc.name} got bank metadata (${v.phase})`);
     }
   }
   for (const { v, raw } of tv.msgs) {
-    const b = board(v.round);
     if (v.clue) {
-      const k = Object.values(b.categories).find((c) => c.name === v.clue.cat);
       check(v.clue.q !== undefined, 'tv should get clue q');
       if (v.phase !== 'reveal') check(!('a' in v.clue) && !('fact' in v.clue), `tv got clue a outside reveal (${v.phase})`);
       check(!('accept' in v.clue), 'tv got accept');
-      if (v.phase !== 'reveal' && k) for (const c of k.clues) if (c.q === v.clue.q) check(!raw.includes(`"${c.a}"`), `tv raw contains answer ${c.a} in ${v.phase}`);
+      if (v.phase !== 'reveal') for (const c of allClues) if (c.q === v.clue.q) check(!raw.includes(`"${c.a}"`), `tv raw contains answer ${c.a} in ${v.phase}`);
     }
+    check(!/"(src|tags|kind|level|rnd|stats)":/.test(raw), `tv got bank metadata or history (${v.phase})`);
     if (v.fin) {
       if (v.phase !== 'final-reveal') {
         for (const key of Object.keys(v.fin)) check(TV_FIN_KEYS_PRE.has(key), `tv got fin.${key} in ${v.phase}`);
@@ -687,6 +695,74 @@ async function main() {
   check(tv.st.clue.q === B4.categories[5].clues[0].q, 'board 4 clue text');
   await tv.act('reveal');
   await tv.waitFor((s) => s.phase === 'reveal' && s.clue.a === B4.categories[5].clues[0].a, 'board 4 reveal a');
+
+  // --- history: three rounds started, every bank question on them stamped ---
+  let H = readHistory();
+  check((fs.statSync(HISTORY).mode & 0o777) === 0o600, 'history.json is 0600');
+  const ids = (b) => [...b.categories.flatMap((c) => c.clues), b.final, ...(b.tiebreak || [])].map((x) => x.id).filter(Boolean);
+  check(H.round === 3, `history round ${H.round} after three started rounds`);
+  check(ids(Q[0]).every((id) => H.used[id] === 1) && ids(Q[1]).every((id) => H.used[id] === 2) && ids(B4).every((id) => H.used[id] === 3), 'history stamps per round');
+  check(Object.values(H.stats).some((x) => x.asked > 0 && x.correct > 0), 'history has statistics');
+  const recentIds = new Set([...ids(Q[1]), ...ids(B4)]);
+
+  // --- random round: finish board 4 (everyone tied at 0, share the win), then roll one in the lobby ---
+  check((await hostC.act('next')).ok, 'b4 next');
+  await hostC.waitFor((s) => s.phase === 'board', 'b4 board');
+  check((await hostC.act('finish')).ok, 'b4 finish');
+  await hostC.waitFor((s) => s.phase === 'final-bet', 'b4 final');
+  check((await hostC.act('fq', { force: true })).ok, 'b4 fq');
+  await hostC.waitFor((s) => s.phase === 'final-answer', 'b4 fa');
+  check((await hostC.act('fstop')).ok, 'b4 fstop');
+  await hostC.waitFor((s) => s.phase === 'final-judge', 'b4 fj');
+  check((await hostC.act('freveal')).ok, 'b4 freveal');
+  await tv.waitFor((s) => s.phase === 'final-reveal', 'b4 fr');
+  for (let i = 0; i < 8 && tv.st.phase === 'final-reveal'; i++) { const sq = tv.st.seq; check((await tv.act('fnext')).ok, 'b4 fnext'); await tv.waitFor((s) => s.seq > sq, 'b4 fnext'); }
+  if (tv.st.phase === 'tiebreak') check((await tv.act('tieshare')).ok, 'b4 shared win');
+  await tv.waitFor((s) => s.phase === 'end', 'b4 end');
+  check((await tv.act('newgame')).ok, 'newgame random');
+  await Promise.all([tv, hostC].map((c) => c.waitFor((s) => s.phase === 'lobby', 'lobby random')));
+  check((await P[0].act('random')).ok === false, 'player cannot roll a random round');
+  check((await hostC.act('random')).ok, 'host rolls a random round');
+  await Promise.all([tv, hostC].map((c) => c.waitFor((s) => s.boards && s.boards.length === Q.length + 1, 'random board in the list')));
+  const last = tv.st.boards.at(-1);
+  check(last.random === true && last.name === RANDOM.name && last.name_en === RANDOM.name_en && !last.played, 'random board listed');
+  check(tv.st.pick === Q.length && hostC.st.pick === Q.length, 'random board preselected');
+  check(!('boards' in P[0].st), 'players get no board list');
+  check((await tv.act('start')).ok, 'start random round');
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'board' && s.round === RANDOM.name, 'random board')));
+  const catNames = Object.values(BANK.cats).map((c) => c.sv);
+  check(tv.st.cats.length >= 1 && tv.st.cats.length <= 6 && tv.st.cats.every((c) => catNames.includes(c)), `random categories ${tv.st.cats}`);
+  check(tv.st.cats.length === 6, 'the real bank fills six categories');
+  H = readHistory();
+  check(H.round === 4, 'random round stamps history');
+  const usedNow = Object.keys(H.used).filter((id) => H.used[id] === 4);
+  check(usedNow.length >= tv.st.cats.length * 5 + 1 && usedNow.every((id) => !recentIds.has(id)), 'random round uses nothing from the last two rounds');
+  // Play a clue: Anna right.
+  await hostC.act('select', { c: 0, r: 2 });
+  await hostC.waitFor((s) => s.phase === 'clue' && s.clue.q, 'random clue');
+  const rq = BANK.questions.find((q) => q.q === hostC.st.clue.q && q.kind === 'clue');
+  check(!!rq && usedNow.includes(rq.id), 'random clue comes from the bank and this round');
+  check(hostC.st.clue.value === 300 || hostC.st.clue.value === 600, 'random clue value');
+  check(!('q' in P[0].st.clue) && !('a' in P[0].st.clue), 'player gets no random clue q/a');
+  const before = (H.stats[rq.id] || { asked: 0, correct: 0 });
+  check((await hostC.act('open')).ok, 'open random clue');
+  openAt = await lightUp(P[0]);
+  check((await buzzRt(P[0], openAt, 200)).ok, 'Anna buzzes random clue');
+  await hostC.waitFor((s) => s.phase === 'buzzed' && s.clue.buzz === pid.Anna, 'random buzzed');
+  check((await hostC.act('judge', { ok: true })).ok, 'Anna right on random clue');
+  await tv.waitFor((s) => s.phase === 'reveal' && s.clue.a === rq.a, 'random reveal a');
+  H = readHistory();
+  check(H.stats[rq.id].asked === before.asked + 1 && H.stats[rq.id].correct === before.correct + 1, 'random clue counted in statistics');
+
+  // --- restart with the random round on screen ---
+  const catsBefore = tv.st.cats.join('|');
+  console.log('restarting server on a random round');
+  await stopServer(); await sleep(300); await startServer();
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'reveal' && s.role !== 'guest' && s.round === RANDOM.name, 'resume random', 6000)));
+  check(tv.st.cats.join('|') === catsBefore && tv.st.clue.a === rq.a && hostC.st.clue.q === rq.q, 'random round resumed after restart');
+  check(readHistory().stats[rq.id].asked === before.asked + 1, 'restart does not count the clue twice');
+  check((await hostC.act('next')).ok, 'random next');
+  await tv.waitFor((s) => s.phase === 'board' && s.used.length === 1, 'random board after restart');
 
   audit(null, P, tv, hostC);
   const counts = [tv, hostC, ...P].map((c) => `${c.name}:${c.msgs.length}`).join(' ');

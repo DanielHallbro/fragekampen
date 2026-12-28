@@ -8,12 +8,16 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { createGame, checkBoards } = require('./game.js');
+const { loadAll } = require('./bank.js');
+const { createHistory, loadHistory, saveHistory } = require('./history.js');
 
-let QUESTIONS;
-try { QUESTIONS = require('./questions.js'); } catch (e) {
-  console.error(`Kunde inte läsa questions.js: ${e.message}`);
+// Frågebanken (bank/*.js) och omgångarna (questions.js). Id i omgångarna slås upp i banken.
+const loaded = loadAll(__dirname);
+if (loaded.error) {
+  console.error(`${loaded.error}\nRätta filen och starta igen. Se README.md och HANDOFF.md för hur den ska se ut.`);
   process.exit(1);
 }
+const { bank: BANK, boards: QUESTIONS } = loaded;
 const problem = checkBoards(QUESTIONS);
 if (problem) {
   console.error(`Fel i questions.js: ${problem}\nRätta filen och starta igen. Se README.md för hur den ska se ut.`);
@@ -24,6 +28,8 @@ const PORT = Number(process.env.PORT) || 3000;
 // Nedräkning i sekunder innan knapparna öppnas, 1 till 10.
 const COUNTDOWN = Math.min(10, Math.max(1, Number(process.env.COUNTDOWN) || 3));
 const STATE_FILE = process.env.STATE_FILE || path.join(__dirname, 'state.json');
+// Vilka frågor som använts i vilken omgång, och statistiken per fråga.
+const HISTORY_FILE = process.env.HISTORY_FILE || path.join(__dirname, 'history.json');
 // Bara en privat adress används, så servern lyssnar inte på t.ex. VPN.
 function lanIp() {
   if (process.env.HOST_IP) return process.env.HOST_IP;
@@ -47,7 +53,8 @@ const ALLOWED_HOSTS = new Set([LOCAL_HOST, LAN_HOST]);
 
 const rnd = (n = 16) => crypto.randomBytes(n).toString('base64url');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const boardHash = sha('v3' + JSON.stringify(QUESTIONS));
+// Banken räknas med, så att en sparad slumpad omgång bara fortsätter med samma frågor.
+const boardHash = sha('v4' + JSON.stringify({ boards: QUESTIONS, bank: BANK.questions, cats: BANK.cats }));
 
 // Sparat läge: spelet, sessioner (hashade) och koderna i QR-länkarna.
 // Har frågorna ändrats behålls spelarna och värden, men spelet börjar om i lobbyn.
@@ -69,6 +76,8 @@ const D = load();
 const clients = new Set();
 const game = createGame({
   boards: QUESTIONS, randInt: (n) => crypto.randomInt(n), newId: () => rnd(9), saved: D.game, same, countdownMs: COUNTDOWN * 1000,
+  bank: BANK, rand: () => crypto.randomInt(2 ** 32) / 2 ** 32,
+  history: createHistory({ data: loadHistory(HISTORY_FILE), save: (H) => saveHistory(HISTORY_FILE, H) }),
   isOnline: (id) => [...clients].some((c) => (id === 'host' ? isHost(c.sid) : c.pid === id)),
   onChange: commit,
 });

@@ -48,6 +48,8 @@ function page(file, cls, lang = 'sv', pathname = '/', route) {
 // Språkknappen i engelskt läge heter "Svenska" och har en svensk etikett, med flit.
 const { PRACTICE, TIEBREAK } = require(path.join(ROOT, 'game.js'));
 const CONTENT = new Set(['Anna', 'Bert', 'Cilla', 'Slutsvar ett', 'Gissning', 'Mellandagskampen', 'Byt språk till svenska', PRACTICE.cat, PRACTICE.q, PRACTICE.fact]);
+// Namnet på den slumpade omgången är innehåll, som omgångarnas namn. TV:n på engelska visar det svenska smått.
+CONTENT.add(require(path.join(ROOT, 'bank.js')).RANDOM_NAME.name);
 for (const x of TIEBREAK) for (const y of [x.q, x.a, x.fact, ...[].concat(x.accept || [])]) CONTENT.add(y);
 for (const b of BOARDS) {
   CONTENT.add(b.name);
@@ -267,7 +269,27 @@ function endScreen(lang, scores, label) {
   if (bad.length) { console.log(`!! ${label}: ${bad.join('; ')}`); process.exitCode = 1; }
   if (lang === 'en') leftovers(tv, 'TV', `slut ${label}`);
 }
+// Lobbyn med en slumpad omgång ur testbanken, och felet när banken är tom.
+function randomLobby(lang) {
+  let n = 0;
+  const bank = require(path.join(ROOT, 'test/fixture-bank.js'));
+  for (const [b, label] of [[bank, 'slumpad'], [{ cats: bank.cats, questions: [] }, 'tom bank']]) {
+    const g = createGame({ boards: BOARDS, bank: b, rand: () => 0.5, randInt: () => 0, newId: () => `p${++n}`, isOnline: () => true, onChange: () => {} });
+    const S = g.state(); ['Anna', 'Bert'].forEach((x) => g.join(x)); S.host = 'h';
+    if (!g.act({ tv: true }, { type: 'random', seq: S.seq })) { console.log(`!! ${label}: random avvisades`); process.exitCode = 1; }
+    const tv = page('tv.js', 'tv', lang), host = page('player.js', 'phone', lang, '/', null);
+    for (const [pg, who, v] of [[tv, 'TV', g.view({ tv: true })], [host, 'VÄRD', g.view({ host: true })]]) {
+      try { pg.feed(v); } catch (e) { console.log(`!! ${label} ${who}: FEL ${e.stack}`); process.exitCode = 1; continue; }
+      console.log(`LOBBY ${lang} ${label} ${who}: ${pg.text()}`.slice(0, 400));
+      if (label === 'slumpad') expect(pg, who, label, lang === 'en' ? /Random round.*Make a new random round/ : /Slumpad omgång.*Slumpa en ny omgång/);
+      else expect(pg, who, label, lang === 'en' ? /too small for a random round/ : /räcker inte till en slumpad omgång/);
+      if (lang === 'en') { checked++; leftovers(pg, who, `lobby ${label}`); }
+    }
+  }
+}
 (async () => {
+  randomLobby('sv');
+  randomLobby('en');
   await flow('sv', 1);
   await flow('sv', 0);
   await flow('en', 0);

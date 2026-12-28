@@ -1614,3 +1614,337 @@ test('Glöm spelade omgångar tar bara bort markeringarna', () => {
   assert.equal(s.S.players.length, 3, 'spelarna är kvar');
   assert.equal(s.run(TV, 'unplay'), false, 'inget att glömma');
 });
+
+// ---- Frågebanken, slumpade omgångar och historiken ----
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const { loadAll, checkBank, resolveBoards, effLevel, makeBoard, boardIds, RECENT_ROUNDS, STAT_MIN_ASKED, HARD_RATE, EASY_RATE } = require('../bank.js');
+const { createHistory, loadHistory, saveHistory } = require('../history.js');
+const BANK = require('./fixture-bank.js');
+const ROOT = path.join(__dirname, '..');
+// Slump som går att upprepa.
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const byId = new Map(BANK.questions.map((q) => [q.id, q]));
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+test('flytten till banken: varje omgång är exakt som före flytten', () => {
+  const r = loadAll(ROOT);
+  assert.equal(r.error, undefined);
+  assert.equal(checkBoards(r.boards), null);
+  // Id följer med till spelet men fanns inte före flytten.
+  const strip = (b) => JSON.parse(JSON.stringify(b, (k, v) => (k === 'id' ? undefined : v)));
+  assert.deepStrictEqual(strip(r.boards), require('./fixtures/boards-before.json'));
+  // Omgång 1–5 kommer ur banken, med rätt nivå per rad. Extraomgången ligger kvar utanför banken.
+  const bank = new Map(r.bank.questions.map((q) => [q.id, q]));
+  for (const b of r.boards.slice(0, 5)) {
+    b.categories.forEach((c) => c.clues.forEach((k, i) => assert.equal(bank.get(k.id).level, i + 1, k.id)));
+    assert.equal(bank.get(b.final.id).kind, 'final');
+    for (const x of b.tiebreak) assert.equal(bank.get(x.id).kind, 'tiebreak');
+  }
+  assert.deepEqual(boardIds(r.boards[5]), []);
+  assert.equal(r.bank.questions.length, 5 * 34);
+  assert.ok(r.bank.questions.every((q) => q.src), 'varje fråga har en källa');
+});
+
+test('checkBank godkänner banken och hittar fel', () => {
+  assert.equal(checkBank(BANK), null);
+  const bad = (fix, re) => {
+    const b = clone(BANK);
+    fix(b.questions, b);
+    assert.match(checkBank(b), re);
+  };
+  bad((q) => { q[1].id = q[0].id; }, /geo-11: id finns redan/);
+  bad((q) => { q[0].id = 'Stora bokstäver'; }, /id ska vara text/);
+  bad((q) => { q[0].cats = ['geo', 'nope']; }, /kategorin "nope" finns inte/);
+  bad((q) => { q[0].cats = []; }, /cats ska vara en lista/);
+  bad((q) => { q[0].kind = 'quiz'; }, /kind ska vara/);
+  bad((q) => { q[0].level = 6; }, /level ska vara 1 till 5/);
+  bad((q) => { delete q[0].level; }, /level ska vara 1 till 5/);
+  bad((q) => { q.find((x) => x.kind === 'final').level = 3; }, /bara vanliga frågor har level/);
+  bad((q) => { q[0].tags = ['ung', 'alla']; }, /tags ska ha precis en/);
+  bad((q) => { q[0].tags = ['expat']; }, /tags ska ha precis en/);
+  bad((q) => { q[0].a = ''; }, /q och a ska vara text/);
+  bad((q) => { q[0].accept_en = ['ok', 3]; }, /geo-11: accept_en ska vara text eller en lista/);
+  bad((q) => { q[0].fact_en = ''; }, /fact_en ska vara text/);
+  bad((q) => { q[0].cat = 'Rubrik'; }, /bara slutfrågor har cat/);
+  bad((q) => { q[0].qq = 'stavfel'; }, /okänt fält qq/);
+  bad((q) => { delete q[0].src; }, /src ska vara en kontrollerad källa/);
+  bad((q) => { q[0].src = ['https://a.se', 'inte en länk']; }, /src ska vara/);
+  bad((q, b) => { b.cats.geo = { sv: 'Geografi' }; }, /categories.js: kategorin "geo"/);
+  // Egna frågor behöver ingen källa.
+  const own = clone(BANK);
+  own.questions[0].tags = ['alla', 'egen'];
+  delete own.questions[0].src;
+  assert.equal(checkBank(own), null);
+  // Felet säger vilken fil frågan kommer från.
+  const f = clone(BANK);
+  f.files = f.questions.map(() => 'bank/test.js');
+  f.questions[2].level = 0;
+  assert.match(checkBank(f), /^bank\/test\.js, geo-21: level/);
+});
+
+test('omgångar som pekar på banken slås upp, och fel id ger ett tydligt fel', () => {
+  const raw = [{ name: 'Test', categories: [{ name: 'G', clues: ['geo-11', 'geo-21', 'geo-31', 'geo-41', { q: 'direkt', a: 'svar' }] }], final: 'fin-3', tiebreak: ['tie-1'] }];
+  const r = resolveBoards(raw, BANK);
+  assert.deepEqual(r.boards[0].categories[0].clues[0], { id: 'geo-11', q: 'geo fråga 11', a: 'geo svar 11', q_en: 'geo question 11', a_en: 'geo answer 11' });
+  assert.deepEqual(r.boards[0].categories[0].clues[4], { q: 'direkt', a: 'svar' });
+  assert.equal(r.boards[0].final.cat, 'Egen rubrik');
+  // Slutfrågan utan egen rubrik får namnet på sin första kategori.
+  assert.equal(resolveBoards([{ ...raw[0], final: 'fin-1' }], BANK).boards[0].final.cat_en, 'Geography');
+  assert.equal(checkBoards(r.boards), null);
+  assert.match(resolveBoards([{ ...raw[0], final: 'fin-9' }], BANK).error, /Test, slutfrågan: id "fin-9" finns inte/);
+  assert.match(resolveBoards([{ ...raw[0], tiebreak: ['geo-11'] }], BANK).error, /skiljefråga 1: "geo-11" är inte en skiljefråga/);
+  const wrong = clone(raw);
+  wrong[0].categories[0].clues[1] = 'fin-1';
+  assert.match(resolveBoards(wrong, BANK).error, /Test, G, fråga 2: "fin-1" är inte en vanlig fråga/);
+});
+
+test('effektiv nivå flyttas efter statistiken, med namngivna gränser', () => {
+  const q = { level: 3 };
+  assert.equal(effLevel(q), 3);
+  assert.equal(effLevel(q, { asked: STAT_MIN_ASKED - 1, correct: 0 }), 3, 'för få gånger');
+  assert.equal(effLevel(q, { asked: 4, correct: Math.floor(4 * HARD_RATE) }), 4, 'sällan rätt blir svårare');
+  assert.equal(effLevel(q, { asked: 10, correct: Math.ceil(10 * EASY_RATE) }), 2, 'nästan alltid rätt blir lättare');
+  assert.equal(effLevel(q, { asked: 10, correct: 5 }), 3);
+  assert.equal(effLevel({ level: 5 }, { asked: 3, correct: 0 }), 5, 'aldrig över 5');
+  assert.equal(effLevel({ level: 1 }, { asked: 3, correct: 3 }), 1, 'aldrig under 1');
+});
+
+test('slumpad tavla: sex kategorier, nivå 1 till 5, inga dubbletter, och samma slump ger samma tavla', () => {
+  const { board, missing } = makeBoard({ bank: BANK, rand: seeded(1) });
+  assert.deepEqual(missing, []);
+  assert.equal(board.name, 'Slumpad omgång');
+  assert.equal(board.name_en, 'Random round');
+  assert.equal(board.categories.length, 6);
+  const ids = boardIds(board);
+  assert.equal(new Set(ids).size, ids.length, 'ingen fråga två gånger, inte heller de med två kategorier');
+  for (const c of board.categories) {
+    assert.deepEqual(c.clues.map((id) => byId.get(id).level), [1, 2, 3, 4, 5]);
+    assert.ok(c.clues.every((id) => byId.get(id).cats.includes(c.cat)));
+    assert.equal(c.name, BANK.cats[c.cat].sv);
+    assert.equal(c.name_en, BANK.cats[c.cat].en);
+  }
+  assert.equal(byId.get(board.final).kind, 'final');
+  assert.equal(board.tiebreak.length, 3);
+  assert.ok(board.tiebreak.every((id) => byId.get(id).kind === 'tiebreak'));
+  assert.ok(!board.categories.some((c) => c.cat === 'tom'), 'en kategori utan frågor väljs aldrig');
+  assert.deepEqual(makeBoard({ bank: BANK, rand: seeded(1) }), makeBoard({ bank: BANK, rand: seeded(1) }));
+  assert.notDeepEqual(makeBoard({ bank: BANK, rand: seeded(1) }).board, makeBoard({ bank: BANK, rand: seeded(2) }).board);
+  // Den slumpade tavlan går att slå upp och klarar samma kontroll som questions.js.
+  assert.equal(checkBoards(resolveBoards([board], BANK).boards), null);
+});
+
+test('slumpad tavla: valda kategorier först, taggfilter och blandad publik', () => {
+  const { board } = makeBoard({ bank: BANK, cats: ['djur', 'mus'], rand: seeded(3) });
+  assert.deepEqual(board.categories.slice(0, 2).map((c) => c.cat), ['djur', 'mus']);
+  assert.deepEqual(makeBoard({ bank: BANK, cats: ['tom'], rand: seeded(3) }).missing, ['tom']);
+  const only = makeBoard({ bank: BANK, tagFilter: ['ung', 'alla'], rand: seeded(4) }).board;
+  assert.ok(boardIds(only).filter((id) => byId.get(id).kind === 'clue').every((id) => !byId.get(id).tags.includes('äldre')));
+  const fn = makeBoard({ bank: BANK, tagFilter: (q) => q.cats.includes('geo') || q.kind !== 'clue', rand: seeded(4) }).board;
+  assert.deepEqual(fn.categories.map((c) => c.cat), ['geo']);
+  // Ung och äldre blir ungefär lika många, fast slumpen styr.
+  for (let s = 1; s <= 20; s++) {
+    const tags = boardIds(makeBoard({ bank: BANK, rand: seeded(s) }).board).map((id) => byId.get(id)).filter((q) => q.kind === 'clue').map((q) => q.tags[0]);
+    const ung = tags.filter((t) => t === 'ung').length, äldre = tags.filter((t) => t === 'äldre').length;
+    assert.ok(Math.abs(ung - äldre) <= 2, `ung ${ung}, äldre ${äldre}`);
+  }
+});
+
+test(`slumpad tavla: inga frågor från de senaste ${RECENT_ROUNDS} omgångarna`, () => {
+  const H = createHistory();
+  const a = makeBoard({ bank: BANK, rand: seeded(5), history: H.data() }).board;
+  H.start(boardIds(a));
+  const b = makeBoard({ bank: BANK, rand: seeded(6), history: H.data() }).board;
+  const aClues = new Set(a.categories.flatMap((c) => c.clues));
+  assert.ok(b.categories.flatMap((c) => c.clues).every((id) => !aClues.has(id)), 'inget från förra omgången');
+  assert.notEqual(b.final, a.final, 'ny slutfråga när det finns fler');
+  H.start(boardIds(b));
+  // 70 frågor och 60 använda de två senaste omgångarna: bara det som är kvar går att använda.
+  const c = makeBoard({ bank: BANK, rand: seeded(7), history: H.data() }).board;
+  const recent = new Set([...aClues, ...b.categories.flatMap((x) => x.clues)]);
+  assert.ok(c.categories.length >= 1 && c.categories.length < 6, `${c.categories.length} kategorier`);
+  assert.ok(c.categories.flatMap((x) => x.clues).every((id) => !recent.has(id)));
+  // En tredje omgång senare får frågorna från den första komma tillbaka.
+  H.start(boardIds(c));
+  const d = makeBoard({ bank: BANK, rand: seeded(8), history: H.data() }).board;
+  assert.ok(d.categories.flatMap((x) => x.clues).some((id) => aClues.has(id)));
+});
+
+test('slumpad tavla: tunn bank ger så många kategorier som går, tom bank ger ett fel', () => {
+  const thin = { cats: BANK.cats, questions: BANK.questions.filter((q) => q.kind !== 'clue' || ['geo', 'mus'].includes(q.cats[0])) };
+  const { board } = makeBoard({ bank: thin, rand: seeded(9) });
+  assert.deepEqual(board.categories.map((c) => c.cat).sort(), ['geo', 'mus']);
+  const hole = { cats: BANK.cats, questions: thin.questions.filter((q) => !(q.cats[0] === 'mus' && q.level === 4)) };
+  assert.deepEqual(makeBoard({ bank: hole, rand: seeded(9) }).board.categories.map((c) => c.cat), ['geo']);
+  const none = makeBoard({ bank: { cats: BANK.cats, questions: BANK.questions.filter((q) => q.kind !== 'clue') }, rand: seeded(9) });
+  assert.match(none.error, /räcker inte/);
+  assert.match(none.error_en, /too small/);
+  assert.match(makeBoard({ bank: { cats: BANK.cats, questions: BANK.questions.filter((q) => q.kind === 'clue') }, rand: seeded(9) }).error, /slutfråga/);
+  // Statistiken flyttar en fråga till en annan nivå. Utan någon kvar på nivå 1 kan Geografi inte vara med.
+  const stats = { 'geo-11': { asked: 3, correct: 0 }, 'geo-12': { asked: 3, correct: 0 } };
+  assert.deepEqual(makeBoard({ bank: thin, rand: seeded(9), history: { round: 0, used: {}, stats } }).board.categories.map((c) => c.cat), ['mus']);
+});
+
+// Ett spel med testbanken och en historik i minnet.
+function bankGame({ saved, same, bank = BANK, history = createHistory(), rand = seeded(11) } = {}) {
+  const raw = [{ name: 'Kurerad', categories: ['geo', 'mus'].map((c) => ({ name: c, clues: [1, 2, 3, 4, 5].map((l) => `${c}-${l}1`) })), final: 'fin-1', tiebreak: ['tie-1'] }];
+  let n = 0;
+  const g = createGame({ boards: resolveBoards(raw, bank).boards, bank, history, rand, saved, same, randInt: () => 0, newId: () => `p${++n}`, isOnline: () => true, onChange: () => {} });
+  const S = g.state();
+  if (!saved) { g.join('Anna'); g.join('Bert'); S.host = 'h'; }
+  const run = (who, type, extra) => g.act(who, { type, seq: S.seq, ...extra });
+  return { g, S, run, history };
+}
+
+test('historiken: kurerade omgångar stämplas, rutorna räknas och nollställning behåller statistiken', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = bankGame();
+  const H = s.history.data();
+  assert.ok(s.run(TV, 'start'));
+  assert.equal(H.round, 1);
+  assert.equal(H.used['geo-11'], 1);
+  assert.equal(H.used['fin-1'], 1);
+  assert.equal(H.used['tie-1'], 1);
+  assert.equal(Object.keys(H.used).length, 12);
+  const [a, b] = s.S.players.map((p) => p.id);
+  // Rätt svar.
+  s.run(HOST, 'select', { c: 0, r: 0 }); s.run(HOST, 'open'); t.mock.timers.tick(3000);
+  press(t, s.g, a); s.run(HOST, 'judge', { ok: true });
+  assert.deepEqual(H.stats['geo-11'], { asked: 1, correct: 1 });
+  s.run(HOST, 'next');
+  // Alla svarar fel.
+  s.run(HOST, 'select', { c: 0, r: 1 }); s.run(HOST, 'open'); t.mock.timers.tick(3000);
+  press(t, s.g, a); s.run(HOST, 'judge', { ok: false }); t.mock.timers.tick(3000);
+  press(t, s.g, b); s.run(HOST, 'judge', { ok: false });
+  assert.equal(s.S.phase, 'reveal');
+  assert.deepEqual(H.stats['geo-21'], { asked: 1, correct: 0 });
+  s.run(HOST, 'next');
+  // Tiden tar slut.
+  s.run(HOST, 'select', { c: 0, r: 2 }); s.run(HOST, 'open'); t.mock.timers.tick(3000 + OPEN_MS);
+  assert.equal(s.S.clue.result, 'timeout');
+  assert.deepEqual(H.stats['geo-31'], { asked: 1, correct: 0 });
+  s.run(HOST, 'next');
+  // Överhoppad innan knapparna öppnats räknas inte.
+  s.run(HOST, 'select', { c: 0, r: 3 }); s.run(HOST, 'reveal');
+  assert.equal(H.stats['geo-41'], undefined);
+  s.run(HOST, 'next');
+  s.run(TV, 'finish');
+  s.S.phase = 'end';
+  s.run(TV, 'newgame');
+  assert.ok(s.run(TV, 'unplay'));
+  assert.equal(H.round, 0);
+  assert.deepEqual(H.used, {});
+  assert.deepEqual(H.stats['geo-11'], { asked: 1, correct: 1 }, 'statistiken är kvar');
+  s.run(TV, 'start');
+  assert.equal(s.history.data().round, 1);
+  s.S.phase = 'lobby';
+  assert.ok(s.run(TV, 'wipe'));
+  assert.equal(s.history.data().round, 0);
+  assert.deepEqual(s.history.data().used, {});
+  assert.equal(s.history.data().stats['geo-21'].asked, 1);
+});
+
+test('historiken sparas i en egen fil med läsrätt bara för ägaren', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-hist-')), file = path.join(dir, 'history.json');
+  assert.deepEqual(loadHistory(file), { v: 1, round: 0, used: {}, stats: {} });
+  const H = createHistory({ save: (x) => saveHistory(file, x) });
+  H.start(['a', 'b']);
+  H.record('a', true);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.deepEqual(loadHistory(file), { v: 1, round: 1, used: { a: 1, b: 1 }, stats: { a: { asked: 1, correct: 1 } } });
+  fs.writeFileSync(file, '{ trasig');
+  assert.equal(loadHistory(file).round, 0, 'en trasig fil stoppar inte spelet');
+  fs.writeFileSync(file, JSON.stringify({ round: 2, used: { a: 5, b: 2 }, stats: { a: { asked: 1, correct: 4 } } }));
+  assert.deepEqual(loadHistory(file), { v: 1, round: 2, used: { b: 2 }, stats: {} }, 'orimliga värden tas bort');
+});
+
+test('Slumpad omgång i lobbyn: väljs, startas, stämplas och fortsätter efter omstart', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = bankGame();
+  assert.ok(s.run(HOST, 'random'));
+  let v = s.g.view(TV);
+  assert.equal(v.boards.length, 2);
+  assert.deepEqual(v.boards[1], { name: 'Slumpad omgång', name_en: 'Random round', played: false, random: true });
+  assert.equal(v.pick, 1);
+  assert.equal(s.g.view(P(s.S.players[0].id)).boards, undefined, 'spelarna får ingen lista');
+  const first = s.S.rnd;
+  assert.equal(first.categories.length, 6);
+  // En ny slumpning byter ut den förra.
+  assert.ok(s.run(TV, 'random'));
+  assert.notDeepEqual(s.S.rnd, first);
+  assert.equal(s.g.view(TV).boards.length, 2);
+  assert.ok(s.run(TV, 'pick', { b: 0 }));
+  assert.ok(s.run(TV, 'pick', { b: 1 }));
+  assert.equal(s.run(TV, 'pick', { b: 2 }), false);
+  assert.ok(s.run(TV, 'start'));
+  const H = s.history.data();
+  assert.equal(H.round, 1);
+  assert.deepEqual(Object.keys(H.used).sort(), boardIds(s.S.rnd).sort());
+  // Spela en ruta.
+  assert.ok(s.run(HOST, 'select', { c: 2, r: 4 }));
+  const want = byId.get(s.S.rnd.categories[2].clues[4]);
+  const hv = s.g.view(HOST);
+  assert.equal(hv.clue.q, want.q);
+  assert.equal(hv.clue.cat, BANK.cats[s.S.rnd.categories[2].cat].sv);
+  assert.equal(hv.clue.value, 500);
+  const pv = s.g.view(P(s.S.players[0].id));
+  assert.equal(pv.clue.q, undefined); assert.equal(pv.clue.a, undefined);
+  assert.ok(!JSON.stringify(pv).includes(want.a), 'svaret läcker inte till spelaren');
+  // Omstart mitt i rutan: samma tavla och samma fråga, ur banken.
+  const saved = JSON.parse(JSON.stringify(s.S));
+  const r = bankGame({ saved, history: s.history });
+  assert.equal(r.S.phase, 'clue');
+  assert.equal(r.g.view(HOST).clue.q, want.q);
+  assert.deepEqual(r.g.view(TV).cats, s.g.view(TV).cats);
+  assert.equal(r.g.view(TV).round, 'Slumpad omgång');
+  // Slutfrågan och skiljefrågan kommer också från den slumpade tavlan.
+  r.S.clue = null; r.S.phase = 'board';
+  assert.ok(r.run(TV, 'finish'));
+  assert.equal(r.g.view(HOST).fin.q, byId.get(r.S.rnd.final).q);
+  // Den spelade slumpade omgången står som spelad, och en ny slumpning tar bort markeringen.
+  r.S.phase = 'end';
+  assert.ok(r.run(TV, 'newgame'));
+  v = r.g.view(TV);
+  assert.equal(v.boards[1].played, true);
+  assert.equal(v.pick, 0, 'nytt spel väljer första ospelade kurerade omgången');
+  assert.ok(r.run(TV, 'random'));
+  assert.equal(r.g.view(TV).boards[1].played, false);
+  const again = new Set(boardIds(r.S.rnd).filter((id) => byId.get(id).kind === 'clue'));
+  assert.ok(saved.rnd.categories.flatMap((c) => c.clues).every((id) => !again.has(id)), 'nya rutor efter förra omgången');
+  // Börja om helt tar bort den slumpade omgången.
+  assert.ok(r.run(TV, 'wipe'));
+  assert.equal(r.S.rnd, null);
+  assert.equal(r.g.view(TV).boards.length, 1);
+});
+
+test('Slumpad omgång: tunn bank ger färre kategorier, slut på frågor ger ett meddelande, okända id i sparat spel försvinner', () => {
+  const s = bankGame({ bank: { cats: BANK.cats, questions: BANK.questions.filter((q) => q.kind !== 'clue' || ['geo', 'mus'].includes(q.cats[0])) } });
+  assert.ok(s.run(TV, 'random'));
+  assert.equal(s.S.rnd.categories.length, 2);
+  // En sparad slumpad omgång med ett id som inte finns i banken längre tas bort, och den kurerade väljs.
+  const saved = clone(s.S);
+  saved.rnd.categories[0].clues[0] = 'borta-1';
+  const r = bankGame({ saved });
+  assert.equal(r.S.rnd, null);
+  assert.equal(r.S.board, 0);
+  assert.equal(r.g.view(TV).boards.length, 1);
+  // Banken har bara den kurerade omgångens frågor. Efter den är allt använt nyss.
+  const only = { cats: BANK.cats, questions: BANK.questions.filter((q) => /^(geo|mus)-\d1$|^fin-1$|^tie-1$/.test(q.id)) };
+  const t = bankGame({ bank: only });
+  t.run(TV, 'start');
+  t.S.phase = 'lobby';
+  assert.ok(t.run(TV, 'random'));
+  assert.equal(t.S.rnd, null);
+  assert.match(t.g.view(TV).notice.error, /räcker inte/);
+  assert.match(t.g.view(HOST).notice.error_en, /too small/);
+  assert.equal(t.g.view(P(t.S.players[0].id)).notice, undefined, 'spelarna får inget');
+  assert.ok(t.run(TV, 'pick', { b: 0 }));
+  assert.equal(t.g.view(TV).notice, undefined);
+  // Slumpning och start går bara i lobbyn.
+  t.run(TV, 'start');
+  assert.equal(t.run(TV, 'random'), false);
+});

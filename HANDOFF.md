@@ -2,12 +2,12 @@
 
 Read this first when picking the project up in a new chat. README.md is the player/host guide (Swedish). This file is for whoever develops the game next.
 
-Last updated: 2026-12-27.
+Last updated: 2026-12-28 (question bank phase (a) done).
 
 ## What it is
 A Swedish family quiz game. The TV (the computer's browser, `http://localhost:3000/tv`) shows a category board. A host phone reads the questions and judges, and 2–8 player phones are buzzers. Everyone joins via QR codes. Zero npm dependencies, Node 22.
 
-Start it: `NO_OPEN=1 caffeinate -d node server.js` (see README for env vars). Game state persists in `state.json`.
+Start it: `NO_OPEN=1 caffeinate -d node server.js` (see README for env vars). Game state persists in `state.json`, question history in `history.json` (both gitignored, mode 0600).
 
 ## Who plays (this drives every question decision)
 - 5 players, usually as 2 teams: 3 are about 35 years old and 2 are 65+. They are allmänbildade (they watch På spåret), not quiz nerds, and not technical.
@@ -33,33 +33,37 @@ Start it: `NO_OPEN=1 caffeinate -d node server.js` (see README for env vars). Ga
   - at most about 20 words;
   - one clear answer, with variants in `accept`;
   - a true, fun `fact`;
-  - a `// källa:` URL that was actually checked;
+  - a source URL that was actually checked, in `src` (it used to be a `// källa:` comment);
   - no answer repeated anywhere across the boards.
 
 ## Boards (status)
-| Board | File | Status |
+| Board | Questions in | Status |
 |---|---|---|
-| Omgång 1 | questions.js | played (worked well) |
-| Omgång 2 | questions.js | played (too hard, see above) |
-| Omgång 3 | questions-omgang3.js | reviewed, not played. Estimate about 23–25/30 |
-| Omgång 4 | questions-omgang4.js | reviewed, not played. Estimate about 25–27/30 |
-| Omgång 5 | questions-omgang5.js | reviewed, not played. Estimate about 25–27/30 (city category easy) |
-| Extra: Nya i Sverige | questions-expat.js | for expats and Swedes playing together, not played |
+| Omgång 1 | bank/omgang1.js (ids o1-01…o1-34) | played (worked well) |
+| Omgång 2 | bank/omgang2.js | played (too hard, see above) |
+| Omgång 3 | bank/omgang3.js | reviewed, not played. Estimate about 23–25/30 |
+| Omgång 4 | bank/omgang4.js | reviewed, not played. Estimate about 25–27/30 |
+| Omgång 5 | bank/omgang5.js | reviewed, not played. Estimate about 25–27/30 (city category easy) |
+| Extra: Nya i Sverige | questions-expat.js (inline, NOT in the bank) | for expats and Swedes playing together, not played |
+| Slumpad omgång | generated from the bank in the lobby | new |
 
-`questions.js` exports the array and `require`s the other files. Each board has:
+`questions.js` is still the entry point. It exports the board list: Omgång 1–5 as curated boards that reference bank ids, then `require('./questions-expat.js')`. `bank.js` `loadAll()` reads the bank and questions.js and resolves the ids. Each board has:
 - `name`/`name_en`;
-- 6 `categories` × 5 clues (100→500);
+- 1–8 (6 fits the TV) `categories`, each `{ name, name_en, clues: [5 entries] }` (100→500);
 - a `final`;
-- an optional `practice` question;
+- an optional `practice` question (inline only);
 - an optional `tiebreak` array.
 
-Clue fields:
+Every clue, final and tiebreak entry is either a bank id (string) or an inline question object, mixed freely. Resolved questions carry their `id` (inline ones have none).
+
+Question text fields:
 - `q`, `a`: required;
 - `accept`: optional, a string or a list;
 - `fact`: optional;
-- `q_en`, `a_en`, `accept_en`, `fact_en`: optional.
+- `q_en`, `a_en`, `accept_en`, `fact_en`: optional;
+- finals also `cat`, `cat_en`.
 
-`checkBoards()` in game.js validates all of it at startup.
+At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks that every id exists and has the right kind, and `checkBoards()` (game.js) validates the resolved boards. Any error is printed in Swedish and the server exits.
 
 ## Architecture
 - **`game.js`:** all rules, pure, with no network. `createGame({ boards, now, ... })` returns `view(who)` and `act(who, msg)`.
@@ -72,6 +76,9 @@ Clue fields:
     - Early presses lock until `openAt` + 1000 ms.
     - Late presses are recorded for display only.
   - **Answer timer** (15 s) is display only; the host judges.
+- **`bank.js`:** pure functions for the question bank: `loadBank`/`loadAll` (the only ones that touch files), `checkBank`, `resolveBoards`, `effLevel`, `makeBoard`, `boardIds`.
+- **`history.js`:** `createHistory({ data, save })` is the interface game.js gets (`data()`, `start(ids)`, `record(id, ok)`, `clear()`); `loadHistory`/`saveHistory` do the file (atomic tmp+rename, 0600). Tests use it in memory.
+- **`createGame` extras:** `bank`, `history` and `rand` (0 ≤ x < 1) are injected. Lobby action `random` (TV or host, with `seq`) calls `makeBoard`, stores the board in id form as `S.rnd` (so state.json resumes it) and selects it. It is shown last in the lobby list with `random: true`. If the bank can't fill even one category, `S.notice` (sv+en) is shown to TV and host only.
 - **`server.js`:** HTTP and SSE, QR tokens, sessions (HttpOnly cookie, hashed), Host/Origin checks, strict CSP, rate limits. It listens only on localhost and the LAN IP, and `/tv` is localhost only.
 - **`public/`:**
   - `tv.js` (TV), `player.js` (host and player phones);
@@ -81,12 +88,13 @@ Clue fields:
 - **Language** is per device (localStorage `sprak`). The TV in English shows English big and Swedish small. The host phone always shows both.
 
 ## Tests
-- `node --test test/*.test.js`: unit tests for game.js (51 at last count). Must pass.
+- `node --test test/*.test.js`: unit tests for game.js, bank.js and history.js (63 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. `test/fixture-bank.js` is a small bank for generator tests.
 - `node test/tools/dom-smoke.js`: renders every phase of tv.js and player.js against a fake DOM, in sv and en, and flags Swedish text left in English mode.
 - `node test/tools/music-sim-final.js`: simulates the final track's timing.
 - `node test/tools/e2e.js`: a full game against a real server on port 3999, using a temp copy of the project. It checks:
-  - every SSE payload for leaks;
-  - buzz fairness, the tiebreak, doubles and restarts.
+  - every SSE payload for leaks (also bank answers and bank metadata);
+  - buzz fairness, the tiebreak, doubles and restarts;
+  - history.json stamps, a random round (roll, start, play a clue, statistics) and a restart on it.
 
   **It needs the sandbox off**, because the sandbox blocks binding ports.
 - Not testable here: the real phones and the TV layout (there's no headless browser on the machine). The user tests in Brave and on phones.
@@ -97,7 +105,7 @@ Clue fields:
 - **Friction** goes in `/Users/daniel1337/kod/CLAUDE_SESSION_LOG.md` (in Swedish).
 
 ## Backlog / next steps
-1. **Question bank, random boards, category picker and editor.** Spec decided, see below. Build in phases: (a) bank format + migration + generator + history; (b) picker + editor pages; (c) fill the bank.
+1. **Question bank, random boards, category picker and editor.** Spec decided, see below. Build in phases: (a) bank format + migration + generator + history (**done 2026-12-28**, see "Phase (a): as built"); (b) picker + editor pages; (c) fill the bank.
 2. **Custom boards.** Let people make their own board, possibly as a separate file the packaged app can read.
 3. **Packaging**, decided but done LAST:
    - a Node 22 single executable, one double-click file each for Mac and Windows, built from the Mac;
@@ -175,3 +183,16 @@ Clue fields:
 ### Filling the bank
 - Writer agents add questions per category (aim for 10–15 or more per category per level band), and reviewer or fact-check agents follow.
 - Same question rules as above (the "Question rules learned from real play" section), plus a `tags` audience value on every question and correct `cats`/`level`.
+
+### Phase (a): as built (2026-12-28)
+- **Files:** `bank/categories.js`, `bank/omgang1.js` … `bank/omgang5.js` (170 questions: 150 clues, 5 finals, 15 tiebreaks), `bank.js`, `history.js`, `tools/migrate-to-bank.js` (the one-off migration, kept for reference; it refuses to run again), `test/fixtures/boards-before.json`, `test/fixture-bank.js`. `questions-omgang3.js` … `questions-omgang5.js` are gone.
+- **Ids:** migrated questions are `o<board>-<nn>` in board order (30 clues by category and row, then the final, then the tiebreaks). New questions can use any unique lowercase id (`a-z0-9-`), e.g. `geo-014`.
+- **`src`:** a string when one URL was checked, a list of strings when the old comment had several ("URL och URL", 19 questions). Required for bank/*.js; questions tagged `egen` may omit it.
+- **Finals** keep their `cat`/`cat_en` heading (e.g. "Almanackan"), since the board shows it. A final without `cat` gets its first category's name. Random rounds take a random final with its own heading.
+- **`cats`:** the first id follows the curated heading where it fits. The mixed headings "Mat och resor" and "Historia och natur" got the part that fits each question (e.g. Pisa → `stader`, Bologna → `mat-dryck`). No category ids were added.
+- **`tags`:** judged by hand for 35-year-olds versus 65+: 130 `alla`, 23 `äldre`, 17 `ung`.
+- **History (`history.json`):** `{ v, round, used: { id: lastRound }, stats: { id: { asked, correct } } }`. `start` (any board, curated or random) bumps `round` and stamps every bank id on the board (clues, final, tiebreaks). A board clue is recorded when it reaches reveal: correct = judged right; nobody, timeout or a skip after the buttons opened = asked but not correct; a skip before opening is not counted. Practice and tiebreak questions are not counted. `wipe` and `unplay` clear `round`/`used` but keep `stats`.
+- **Effective level** (`effLevel`): after `STAT_MIN_ASKED` = 3 plays, correct rate ≤ `HARD_RATE` 0.25 moves up a level, ≥ `EASY_RATE` 0.85 moves down (clamped 1–5). The generator uses it.
+- **Generator** `makeBoard({ bank, cats, tagFilter, rand, history, size = 6 })` returns `{ board, missing }` or `{ error, error_en }`. `cats` are wanted categories placed first (phase (b) picker), `tagFilter` is a tag list (any match) or a predicate, `missing` lists wanted categories that couldn't be filled. It excludes questions used in the last `RECENT_ROUNDS` = 2 rounds, uses a multi-category question once per board, tries `ATTEMPTS` = 40 category orders and keeps the fullest (minimum 1 category), balances `ung`/`äldre` softly (picks the least represented, never fails because of it), and picks a final and 3 tiebreaks, preferring unused ones. Doubles are placed by `reset()` as on curated boards.
+- **Not yet:** the picker and editor pages (phase (b)); `bank/egna.json`; filling the bank (phase (c)). With today's bank every category has at least one clue per level except `historia` (no level 2 as a main or extra category); many cells have only 1, so a second random round right after a first one is thin. See the gap table in the phase (a) report.
+

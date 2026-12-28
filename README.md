@@ -16,7 +16,7 @@ Kräver Node 20 eller senare. Inget behöver installeras.
 1. Skärmdela till TV:n och tryck på Helskärm.
 2. Värden skannar den gula värdkoden. Den fungerar bara en gång och försvinner sedan.
 3. Spelarna skannar spelarkoden och skriver sitt namn.
-4. Välj omgång på TV:n eller värdens mobil. Första omgången som inte är spelad är förvald. Spelade omgångar står som "spelad".
+4. Välj omgång på TV:n eller värdens mobil. Första omgången som inte är spelad är förvald. Spelade omgångar står som "spelad". "Slumpad omgång" gör en ny tavla ur frågebanken, med frågor som inte varit med de två senaste omgångarna. Den hamnar sist i listan och blir vald. Tryck igen för en ny.
 5. Tryck "Starta med genomgång". TV:n visar reglerna på fyra bilder, och värden kan läsa dem högt från mobilen. Sedan kommer en övningsfråga där poängen inte räknas. Efter den nollas poängen och spelet börjar på riktigt. Båda delarna går att hoppa över, och "Starta utan genomgång" går direkt till tavlan.
 6. Värden väljer ruta, läser frågan från sin mobil och öppnar sedan knapparna. Då räknar TV:n och mobilerna ner från 3, och knapparna tänds samtidigt överallt.
 7. Snabbast reaktion får svara, och har 15 sekunder på sig. Klockan syns på TV:n, hos den som svarar och hos värden. När tiden är ute avgör värden ändå. Rätt ger poäng, fel ger minus och de andra får chansen.
@@ -63,13 +63,16 @@ TV:n och varje mobil har en egen språkknapp, "English" eller "Svenska". Den fin
 - Fel nätverk väljs: `HOST_IP=192.168.x.x node server.js`
 - Längre nedräkning: `COUNTDOWN=5 caffeinate -d node server.js`
 - Porten är upptagen: `PORT=3001 node server.js`
-- Servern stängdes: starta igen. Spelet är sparat i `state.json`. Börja om helt gör du med knappen längst ner på värdens mobil, eller genom att ta bort filen.
+- Servern stängdes: starta igen. Spelet är sparat i `state.json`, också en slumpad omgång. Börja om helt gör du med knappen längst ner på värdens mobil, eller genom att ta bort filen.
+- Vilka frågor som har varit med, och hur ofta de besvarats rätt, sparas i `history.json`. "Börja om helt" och "Glöm spelade omgångar" glömmer vilka frågor som varit med, men inte hur ofta de besvarats rätt. Filen går att ta bort. En annan plats: `HISTORY_FILE=/sökväg/history.json node server.js`
 - Värdens mobil dog: om någon just svarar kan du trycka Rätt eller Fel på datorn. Tryck sedan Visa svaret och Nästa, därefter Byt värdmobil och skanna den nya koden. Under slutfrågan finns Byt värdmobil direkt.
 - Servern startade om mitt i slutfrågan: insatser och svar finns kvar, och svarstiden börjar om på 60 sekunder.
 
 ## Egna frågor
 
-Frågorna ligger i `questions.js`. Den innehåller alla svar, så visa den inte för spelarna. Filen kontrolleras när servern startar, och fel skrivs ut.
+Alla frågor i Omgång 1–5 ligger i frågebanken, `bank/*.js`, och `questions.js` pekar på dem med deras id. Banken och `questions.js` innehåller alla svar, så visa dem inte för spelarna. Allt kontrolleras när servern startar, och fel skrivs ut. Hur banken ser ut står i HANDOFF.md.
+
+En omgång kan också skrivas med hela frågorna direkt i `questions.js`, som Extra: Nya i Sverige (`questions-expat.js`). Det går att blanda: en ruta är antingen ett id ur banken, som `'o1-04'`, eller en hel fråga. Slutfrågan och skiljefrågorna likaså.
 
     module.exports = [
       { name: 'Omgång 1',

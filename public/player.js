@@ -213,7 +213,9 @@ function hostView() {
       h('ul', { class: 'names' }, st.players.map((x) => h('li', { class: `c${x.color}` }, x.name))),
       h('p', { class: 'note' }, t('whichRound')),
       h('div', { class: 'pick' }, st.boards.map((b, i) => h('button', { class: i === st.pick ? 'on' : '', 'aria-pressed': String(i === st.pick),
-        onclick: () => act('pick', { b: i }) }, loc(b.name, b.name_en), b.played && h('small', null, t('played'))))),
+        onclick: () => act('pick', { b: i }) }, loc(b.name, b.name_en), b.played && h('small', null, t('played')))),
+        h('button', { class: 'dice', onclick: () => act('random') }, t(st.boards.some((b) => b.random) ? 'randomAgain' : 'randomRound'))),
+      st.notice && h('p', { class: 'note notice' }, loc(st.notice.error, st.notice.error_en)),
       h('div', { class: 'foot' }, n >= 2 ? [big(t('startWith', loc(chosen.name, chosen.name_en)), 'go', () => act('start', { intro: true })),
         h('button', { class: 'wide', onclick: () => act('start') }, t('startWithout'))] : h('p', { class: 'note' }, t('needTwoDot'))));
   } else if (p === 'intro') {
