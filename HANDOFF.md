@@ -4,7 +4,9 @@ README.md is for players and hosts; this file is for developers (and AI assistan
 
 Read this first when picking the project up in a new chat. This file is for whoever develops the game next. The game was called Mellandagskampen until it was renamed for the public repo (2026-12-28).
 
-Last updated: 2026-12-28, evening (end of the long first chat).
+Last updated: 2026-12-28, late evening (after the second real game: a picked board and a random board).
+- Gameplay screenshots are in the README (`docs/screenshots/`), cropped and with metadata stripped.
+- Tied buzzes now re-race, similar categories are kept apart on random boards, and questions were tuned from play (see below).
 - The bank (436 questions), the picker, the editor and own categories are done.
 - Renamed to Frågekampen.
 - Packaged for Mac and Windows; Mac arm64 verified on a real machine, including Gatekeeper.
@@ -34,6 +36,12 @@ Start it: `NO_OPEN=1 caffeinate -d node server.js` (see README for env vars). Ga
   - 500 may be hard (the user is fine with that), but not obscure.
 - **Writers overestimate difficulty.** Independent reviewers moved about 20–40 % of new bank questions DOWN a level, mostly 500s that gave the answer away. Write 500s genuinely harder (no giveaway hint words) and expect the review to lower some.
 - **The 100s must be easy for everyone.** Avoid weird trivia (a tree's age was "weird").
+- **Learned from the second game (picked and random boards):**
+  - If the answer is a full name, say so in the question ("Vi vill ha båda namnen"); otherwise a half answer starts an argument.
+  - Don't give hints that rule out the alternatives ("neither Zürich nor Geneva"); that made a 400 trivial.
+  - Tiebreakers need real (medium) difficulty; "the sea between Europe and Africa" was too easy.
+  - In a "what do these share" final, don't include the one everybody knows (Pippi gave away red hair).
+  - Moved after play: Indian flag 300→400 (Wales 400→300 on Omgång 4), Ferrero Rocher 200→400, Saltsjöbaden 500→400 and Scener ur ett äktenskap 400→500 (it took Saltsjöbaden's place as the 500 on Omgång 2). Taekwondo at 400 was judged a perfect fit.
 - **Finals** are answered with a word or name that is easy to type and can be reasoned out in 60 s. Each final must be a different kind from the others.
 - **Every question:**
   - Swedish plus English fields;
@@ -52,7 +60,8 @@ Start it: `NO_OPEN=1 caffeinate -d node server.js` (see README for env vars). Ga
 | Omgång 4 | bank/omgang4.js | reviewed, not played. Estimate about 25–27/30 |
 | Omgång 5 | bank/omgang5.js | reviewed, not played. Estimate about 25–27/30 (city category easy) |
 | Extra: Nya i Sverige | questions-expat.js (inline, NOT in the bank) | for expats and Swedes playing together, not played |
-| Slumpad omgång | generated from the bank in the lobby | new |
+| Slumpad omgång | generated from the bank in the lobby | played once, worked |
+| Picked board ("Vald omgång") | built in the category picker | played once, worked |
 
 `questions.js` is still the entry point. It exports the board list: Omgång 1–5 as curated boards that reference bank ids, then `require('./questions-expat.js')`. `bank.js` `loadAll()` reads the bank and questions.js and resolves the ids. Each board has:
 - `name`/`name_en`;
@@ -82,8 +91,10 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
     - The lowest reaction within a 275 ms window (`COLLECT_MS`) wins.
     - Early presses lock until `openAt` + 1000 ms.
     - Late presses are recorded for display only.
+    - **Ties re-race:** if the fastest presses round to the same hundredth (`hundredths()` in game.js, `Math.round(ms / 10)`, the same rounding the TV uses via `common.js`; dom-smoke checks they agree for 0–20000 ms), nobody wins. `decide()` sets `clue.rerace` to the tied ids and calls `countdown(true)` with a 5 s countdown (`RERACE_MS`, `reraceMs` option). `field()` then only lets those ids buzz; a repeat tie repeats. Works in clues, doubles, practice and the tiebreaker, and survives restore (the host reopens; still only the tied players). The TV shows "Lika snabba!" with the tied times on the "Förra:" line; others' phones show "Inte med".
   - **Answer timer** (15 s) is display only; the host judges.
 - **`bank.js`:** pure functions for the question bank: `loadBank`/`loadAll` (the only ones that touch files), `checkBank`, `resolveBoards`, `effLevel`, `makeBoard`, `boardIds`.
+  - `OVERLAP` lists category groups that must not share a random board: film-tv/svensk-film-tv, historia/svensk-historia, mat-dryck/godis, and geografi/europa/varlden/stader. Categories the user picks are always kept; the random fill skips a category whose group is already on the board.
 - **`egna.js`:** own questions and own categories (`bank/egna.json`). Pure: `normalizeOwn`, `upsertOwn`, `deleteOwn`, `sameAnswer`, `catMap`, `normalizeCat`, `upsertCat`, `deleteCat`; file: `loadOwn`, `saveOwn` (atomic tmp+rename, 0600). Caps: `MAX_OWN` 2000 questions, text lengths in `MAX`, 12 accepts, 5 sources, 5 categories per question, `MAX_OWN_CATS` 200 own categories, `MAX_CAT_NAME` 40 characters.
 - **`history.js`:** `createHistory({ data, save })` is the interface game.js gets (`data()`, `start(ids)`, `record(id, ok)`, `clear()`); `loadHistory`/`saveHistory` do the file (atomic tmp+rename, 0600). Tests use it in memory.
 - **`createGame` extras:** `bank`, `history` and `rand` (0 ≤ x < 1) are injected. Lobby action `random` (TV or host, with `seq`) calls `makeBoard`, stores the board in id form as `S.rnd` (so state.json resumes it) and selects it. It is shown last in the lobby list with `random: true`. If the bank can't fill even one category, `S.notice` (sv+en) is shown to TV and host only.
@@ -99,7 +110,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Language** is per device (localStorage `sprak`). The TV in English shows English big and Swedish small. The host phone always shows both.
 
 ## Tests
-- `node --test test/*.test.js`: unit tests for game.js, bank.js, egna.js, history.js and platform.js (88 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. `test/fixture-bank.js` is a small bank for generator tests.
+- `node --test test/*.test.js`: unit tests for game.js, bank.js, egna.js, history.js and platform.js (99 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. When a curated question is deliberately changed, patch the snapshot by hand (keep its key order and 1-space indent) rather than regenerating it, so the diff shows only the change. A curated question's `level` must match its row. `test/fixture-bank.js` is a small bank for generator tests.
 - `node test/tools/dom-smoke.js`: renders every phase of tv.js and player.js, plus the picker and the editor (search, pick, "Slumpa resten", an unfillable build, a real build, save with the duplicate-answer warning, language switch keeping the draft, delete; own categories: the "Egen" marker and counts in the picker, "Slumpa resten" with "Bara egna frågor", a build from an own category, and the editor's category section with add, duplicate name, rename, delete refused while in use, delete), against a fake DOM, in sv and en, and flags Swedish text left in English mode.
 - `node test/tools/music-sim-final.js`: simulates the final track's timing.
 - `node test/tools/e2e.js`: a full game against a real server on port 3999, using a temp copy of the project (without `dist/`). It checks:
@@ -118,7 +129,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Friction:** the maintainer keeps a separate friction log outside the repo.
 
 ## GitHub status (2026-12-28)
-- The repo is **https://github.com/DanielHallbro/fragekampen**, currently **PRIVATE**. It will be made public after more screenshots are added (only `docs/screenshots/lobby.png` exists so far; the user takes more at a game).
+- The repo is **https://github.com/DanielHallbro/fragekampen**, currently **PRIVATE**. The screenshots are in, so the next step is the checklist below.
 - **Release `v1.0.0`:** the three zips plus SHA256SUMS.txt, built locally with `node tools/build.js` from commit a7f5ff0. Its SHA256SUMS.txt also lists the bare binaries, which aren't on the release (so `shasum -c` needs `--ignore-missing`). It has no attestation.
 - **What has been verified:**
   - **CI** is green on GitHub, on Node 22 and current, in about 1 minute per push.
@@ -128,7 +139,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - From the next release on, releases are built by CI (see "CI and releases"). Pushing and `gh` need the sandbox off.
 
 ### Before going public (checklist)
-1. Add more screenshots to README in `docs/screenshots/`: the board, a question with reaction times, the host phone, a buzzer phone, and the end screen with bars. The lobby is done. To get a clean lobby shot, start with a temporary `STATE_FILE`/`HISTORY_FILE` so no host or players are connected.
+1. ~~Add screenshots~~ **done 2026-12-28** (lobby, board, question with reaction times, double answer, final, winner, three phones, picker, editor). Phone shots were cropped with `sips` (status bar, address bar with the LAN IP, nav bar) and all PNG metadata chunks (eXIf, iTXt) stripped. Do the same for any future screenshot.
 2. Flip visibility: `gh repo edit --visibility public --accept-visibility-change-consequences`.
 3. Check that the CI workflow is green on main after the flip.
 4. Cut **v1.0.1 from CI** (`git tag v1.0.1 && git push origin v1.0.1`), so the binaries have build-provenance attestations. Then check one: `gh attestation verify Fragekampen-mac-arm64.zip --repo DanielHallbro/fragekampen`. Consider marking v1.0.1 as the latest release and noting in v1.0.0's notes that it was built locally.
@@ -162,13 +173,14 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
    - Open idea: save a picked or random board under a name, so it can be replayed or shared as a file.
 3. **Bank top-up (small).** Two cells are still under 3 clues: godis L5 (1) and uppfinningar L5 (2). The user hasn't decided whether to fill them.
 4. **Next session:** play Omgång 3 + 4, or try random and picked boards.
-   - **Feedback still pending:** the difficulty of Omgång 3–5, the new reaction-time list, the final's 1 tick/s, the new answer-timer tick-tock in the last 5 s (tv.js `answerClock`, a square-wave tone of 2500/1800 Hz; adjust if it sounds harsh), the negative bars, the double splash, the tiebreak, and the picker/editor pages in Brave.
+   - **Seen working in real play (2026-12-28):** the reaction-time list including "för tidigt", the double splash, the tiebreak and its winner screen, the category picker, random boards.
+   - **Feedback still pending:** the difficulty of Omgång 3–5, the final's 1 tick/s, the answer-timer tick-tock in the last 5 s (tv.js `answerClock`, a square-wave tone of 2500/1800 Hz; adjust if it sounds harsh), the negative bars, the editor page, and the new tie re-race on real phones.
    - **After a session:** the statistics in history.json start adjusting levels after 3 plays of a question.
 5. **Packaging:** built 2026-12-28, see "Packaging" below. v1.0.0 is on GitHub Releases. CI builds and attests releases from now on ("CI and releases"), and Homebrew is an alternative route ("Homebrew"). Still open: test on Windows and an Intel Mac, and the "Before going public" checklist.
 6. **Maybe later:** a catch-up rule in the final when one team leads hugely. In Omgång 2 the leader couldn't lose before the final even started.
 7. **Real-device checks** still pending:
    - sync and lighting on iPhone after sleep;
-   - whether the reaction-time list is readable from the sofa;
+   - the tie re-race ("Lika snabba!", 5 s countdown, "Inte med" on the others' phones);
    - the final's ticking, and the answer timer's last-5-seconds tick;
    - the negative bars on the end screen;
    - the picker's column alignment, fixed twice from screenshots (a fixed 19em name column); confirm it looks right.
