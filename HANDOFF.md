@@ -15,10 +15,10 @@ A Swedish family quiz game. The TV (the computer's browser, `http://localhost:30
 
 Start it: `NO_OPEN=1 caffeinate -d node server.js` (see README for env vars). Game state persists in `state.json`, question history in `history.json`, own questions in `bank/egna.json` (all gitignored, mode 0600).
 
-## Who plays (this drives every question decision)
-- 5 players, usually as 2 teams: 3 are about 35 years old and 2 are 65+. They are allmänbildade (they watch På spåret), not quiz nerds, and not technical.
-- Lean slightly toward the 35-year-olds, but stay fair for the 65+ players.
-- Some expats sometimes play: that is the "Extra" board, and why the UI is bilingual.
+## Target audience (this drives every question decision)
+- A mixed-age group, from young adults to retirees. They are allmänbildade (think På spåret viewers), not quiz nerds, and not technical.
+- Every question should be fair across the generations. The audience tags `ung`, `äldre` and `alla` help balance a board.
+- The "Extra" board is for newcomers to Sweden playing together with Swedes, which is also why the UI is bilingual.
 
 ### Question rules learned from real play
 - **No year or number as an answer, and no question that needs an exact year.** This was the first test-play feedback; year finals were "impossible".
@@ -123,7 +123,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **What has been verified:**
   - **CI** is green on GitHub, on Node 22 and current, in about 1 minute per push.
   - **The release pipeline** ran end to end on tag `v1.0.1-rc.1` in about 2.5 minutes: build, checksums, e2e against the packaged Mac app, publish. The test release and tag were then deleted, and suffixed tags now become pre-releases. Attestation was skipped, since the repo is private.
-  - **The user's Mac test:** downloaded from the release, the macOS 15+ Gatekeeper flow worked (Klar → Systeminställningar → Integritet och säkerhet → Öppna ändå → double-click again → Öppna ändå), with the host phone connecting over wifi. No firewall prompt appeared on that Mac. The user felt the warning looks unsafe for a security student's project, which is why the README has an "Is this safe?" section and the verification route; Apple notarization (about 99 USD/year) was not chosen.
+  - **The user's Mac test:** downloaded from the release, the macOS 15+ Gatekeeper flow worked (Klar → Systeminställningar → Integritet och säkerhet → Öppna ändå → double-click again → Öppna ändå), with the host phone connecting over wifi. No firewall prompt appeared on that Mac. The warning looks alarming for a security-minded project, which is why the README has an "Is this safe?" section and the verification route; Apple notarization (about 99 USD/year) was not chosen.
 - **GitHub Actions minutes:** while private, macOS minutes count ×10 against the free 2,000/month (a release costs about 25). Everything is free once public.
 - From the next release on, releases are built by CI (see "CI and releases"). Pushing and `gh` need the sandbox off.
 
@@ -244,7 +244,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **`src`:** a string when one URL was checked, a list of strings when the old comment had several ("URL och URL", 19 questions). Required for bank/*.js; questions tagged `egen` may omit it.
 - **Finals** keep their `cat`/`cat_en` heading (e.g. "Almanackan"), since the board shows it. A final without `cat` gets its first category's name. Random rounds take a random final with its own heading.
 - **`cats`:** the first id follows the curated heading where it fits. The mixed headings "Mat och resor" and "Historia och natur" got the part that fits each question (e.g. Pisa → `stader`, Bologna → `mat-dryck`). No category ids were added.
-- **`tags`:** judged by hand for 35-year-olds versus 65+: 130 `alla`, 23 `äldre`, 17 `ung`.
+- **`tags`:** judged by hand for younger versus older players: 130 `alla`, 23 `äldre`, 17 `ung`.
 - **History (`history.json`):** `{ v, round, used: { id: lastRound }, stats: { id: { asked, correct } } }`. `start` (any board, curated or random) bumps `round` and stamps every bank id on the board (clues, final, tiebreaks). A board clue is recorded when it reaches reveal: correct = judged right; nobody, timeout or a skip after the buttons opened = asked but not correct; a skip before opening is not counted. Practice and tiebreak questions are not counted. `wipe` and `unplay` clear `round`/`used` but keep `stats`.
 - **Effective level** (`effLevel`): after `STAT_MIN_ASKED` = 3 plays, correct rate ≤ `HARD_RATE` 0.25 moves up a level, ≥ `EASY_RATE` 0.85 moves down (clamped 1–5). The generator uses it.
 - **Generator** `makeBoard({ bank, cats, tagFilter, rand, history, size = 6 })` returns `{ board, missing }` or `{ error, error_en }`. `cats` are wanted categories placed first (phase (b) picker), `tagFilter` is a tag list (any match) or a predicate, `missing` lists wanted categories that couldn't be filled. It excludes questions used in the last `RECENT_ROUNDS` = 2 rounds, uses a multi-category question once per board, tries `ATTEMPTS` = 40 category orders and keeps the fullest (minimum 1 category), balances `ung`/`äldre` softly (picks the least represented, never fails because of it), and picks a final and 3 tiebreaks, preferring unused ones. Doubles are placed by `reset()` as on curated boards.
