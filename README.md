@@ -20,7 +20,45 @@ The UI is in Swedish and English, with a language toggle on every device, so one
 
 *The TV lobby (in English mode): the host scans the yellow code, players scan the other one, then you pick a round.*
 
-<!-- TODO: add the board, a question with reaction times, the host phone and a buzzer phone. -->
+![The board mid-game: answered squares take the colour of the team that won them](docs/screenshots/board.png)
+
+*The board mid-game. A square takes the colour of whoever won it, and the highlighted score shows whose turn it is to pick.*
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/question.png" alt="A question on the TV with the answer timer and each team's reaction time, one marked as too early"></td>
+<td width="50%"><img src="docs/screenshots/answer.png" alt="A double-points question with the answer, a short fact and the reaction times"></td>
+</tr>
+<tr>
+<td>Someone buzzed: the answer timer runs, and the TV shows everyone's reaction time. Press before the buzzers light up and you're locked out for the first second.</td>
+<td>A double-points square after the answer is revealed, with a short fact about it.</td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/final.png" alt="The final: only the category is shown while the teams bet in secret"></td>
+<td><img src="docs/screenshots/winner.png" alt="The end screen with a bar per team, decided by a tiebreaker"></td>
+</tr>
+<tr>
+<td>The final: you only see the category, then bet in secret on your phone.</td>
+<td>The end screen (in English). This game was tied and settled by a tiebreaker.</td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="33%"><img src="docs/screenshots/phone-host.png" alt="The host phone showing the question, the answer and a fact"></td>
+<td width="33%"><img src="docs/screenshots/phone-buzzer.png" alt="A player phone with a big buzzer button"></td>
+<td width="33%"><img src="docs/screenshots/phone-early.png" alt="A player phone after pressing too early"></td>
+</tr>
+<tr>
+<td>The host phone: the question, the answer and a fact to read out.</td>
+<td>A player's phone is one big buzzer.</td>
+<td>Pressed too early, so the other team got there first.</td>
+</tr>
+</table>
+
+![The category picker: choose six categories, with the number of unused questions per level](docs/screenshots/picker.png)
+
+*Build your own round: pick six categories and see how many unused questions each has per level.*
 
 ## Download and play
 
