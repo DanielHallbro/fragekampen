@@ -112,6 +112,15 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **How the work was run:** the main chat orchestrates and audits, and subagents do the subtasks. For questions the steps are: a writer agent, then an independent reviewer or fact-checker agent, then the orchestrator spot-checks and commits. Code agents get disjoint files; questions go in separate files while code is being edited.
 - **Friction:** the maintainer keeps a separate friction log outside the repo.
 
+## GitHub status (2026-12-28)
+- The repo is **https://github.com/DanielHallbro/fragekampen**, currently **PRIVATE**. It will be made public after screenshots are added.
+- **Release `v1.0.0`:** the three zips plus SHA256SUMS.txt, built with `node tools/build.js` from commit a7f5ff0.
+- **To publish:**
+  1. add the screenshots to README (the "Screenshots" TODO), e.g. in `docs/screenshots/`;
+  2. run `gh repo edit --visibility public --accept-visibility-change-consequences`;
+  3. test the download and warning flow from the release page on a clean Mac and on Windows.
+- **For a new release:** rebuild, then `gh release create vX.Y.Z dist/*.zip dist/SHA256SUMS.txt`. Pushing and `gh` need the sandbox off.
+
 ## Backlog / next steps
 1. **Question bank, random boards, category picker and editor.** Spec decided, see below. Build in phases: (a) bank format + migration + generator + history (**done 2026-12-28**, see "Phase (a): as built"); (b) picker + editor pages (**done 2026-12-28**, see "Phase (b): as built"); (c) fill the bank (**done 2026-12-28**, see "Phase (c): as built"). Own categories also **done 2026-12-28**.
 2. **Custom boards:** mostly covered now by the category picker, own questions and own categories.
