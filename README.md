@@ -60,6 +60,10 @@ The UI is in Swedish and English, with a language toggle on every device, so one
 
 *Build your own round: pick six categories and see how many unused questions each has per level.*
 
+![The question editor: your own categories, a form for a new question, and the built-in bank to browse](docs/screenshots/editor.png)
+
+*My questions: add your own categories and questions, and browse the built-in bank. Your questions show up in the picker and in random rounds.*
+
 ## Download and play
 
 Three ways to get the game: **download the app** if you just want to play, **Homebrew** if you're on a Mac and already use it (no security warning), or **run from source** if you have Node and like to see the code. Open the one you want.
