@@ -38,7 +38,7 @@ function check(cond, msg) { if (cond) { passed++; } else { failures.push(msg); c
 let srv = null, LAN = null;
 function startServer() {
   return new Promise((resolve, reject) => {
-    srv = spawn(BIN || process.execPath, BIN ? [] : ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, HISTORY_FILE: HISTORY, EGNA_FILE: EGNA, SAVED_FILE: SAVED, COUNTDOWN: '1', ...(BIN ? { HOME: SCRATCH } : {}) } });
+    srv = spawn(BIN || process.execPath, BIN ? [] : ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, HISTORY_FILE: HISTORY, EGNA_FILE: EGNA, SAVED_FILE: SAVED, COUNTDOWN: '1', ...(BIN ? { HOME: SCRATCH, FRAGEKAMPEN_APP: '0' } : {}) } });
     let out = '';
     const t = setTimeout(() => reject(new Error('server did not start: ' + out)), 8000);
     srv.stdout.on('data', (d) => {
@@ -58,13 +58,14 @@ function stopServer() {
 class Client {
   constructor(name, kind) { // kind: 'tv' | 'phone'
     this.name = name; this.kind = kind; this.cookie = null; this.msgs = []; this.st = null; this.req = null; this.closed = false; this.waiters = [];
+    this.port = PORT;
     this.host = kind === 'tv' ? `localhost:${PORT}` : LAN;
     this.addr = kind === 'tv' ? '127.0.0.1' : PHONE_ADDR || LAN.split(':')[0];
   }
   headers(extra = {}) { const h = { Host: this.host, ...extra }; if (this.cookie) h.Cookie = `sid=${this.cookie}`; return h; }
   connect() {
     const p = this.kind === 'tv' ? '/events?tv=1' : '/events';
-    const req = http.get({ host: this.addr, port: PORT, path: p, headers: this.headers({ Accept: 'text/event-stream' }) }, (res) => {
+    const req = http.get({ host: this.addr, port: this.port, path: p, headers: this.headers({ Accept: 'text/event-stream' }) }, (res) => {
       let buf = '';
       res.setEncoding('utf8');
       res.on('data', (d) => {
@@ -101,7 +102,7 @@ class Client {
   post(url, body, { origin, ctype = 'application/json' } = {}) {
     return new Promise((resolve, reject) => {
       const data = JSON.stringify(body);
-      const req = http.request({ host: this.addr, port: PORT, path: url, method: 'POST',
+      const req = http.request({ host: this.addr, port: this.port, path: url, method: 'POST',
         headers: this.headers({ Origin: origin === undefined ? `http://${this.host}` : origin, 'Content-Type': ctype, 'Content-Length': Buffer.byteLength(data) }) }, (res) => {
         let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; });
         res.on('end', () => {
@@ -118,7 +119,7 @@ class Client {
   // A raw body, for files that are not JSON or too big.
   postRaw(url, data, extra = {}) {
     return new Promise((resolve, reject) => {
-      const req = http.request({ host: this.addr, port: PORT, path: url, method: 'POST',
+      const req = http.request({ host: this.addr, port: this.port, path: url, method: 'POST',
         headers: this.headers({ Origin: `http://${this.host}`, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data), ...extra }) }, (res) => {
         let b = ''; res.setEncoding('utf8'); res.on('data', (d) => { b += d; });
         res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { /* text */ } resolve({ status: res.statusCode, body: j, text: b }); });
@@ -129,7 +130,7 @@ class Client {
   }
   get(url, host = this.host, extra = {}) {
     return new Promise((resolve, reject) => {
-      http.get({ host: this.addr, port: PORT, path: url, headers: { ...this.headers(), Host: host, ...extra } }, (res) => {
+      http.get({ host: this.addr, port: this.port, path: url, headers: { ...this.headers(), Host: host, ...extra } }, (res) => {
         let b = ''; res.on('data', (d) => { b += d; });
         res.on('end', () => { let j = null; try { j = JSON.parse(b); } catch { /* text */ } resolve({ status: res.statusCode, text: b, body: j, headers: res.headers }); });
       }).on('error', reject);
@@ -817,11 +818,180 @@ async function main() {
   await ownCategories(tv, hostC, P, pid);
   await savedRounds(tv, hostC, P);
   await savedShare(tv, hostC, P);
+  await quitRefusals(tv, hostC, P);
 
   audit(null, P, tv, hostC);
   const counts = [tv, hostC, ...P].map((c) => `${c.name}:${c.msgs.length}`).join(' ');
   console.log('messages audited', counts);
   for (const c of [tv, hostC, ...P]) c.close();
+  // Sist: Stäng av spelet på riktigt, och Mac-appens läge mot egna servrar.
+  await quitForReal(tv);
+  await appMode();
+}
+
+// Stäng av spelet (POST /api/quit): bara från datorn som kör spelet, med samma kontroller som de andra.
+async function quitRefusals(tv, hostC, P) {
+  const lanTv = new Client('lan-tv', 'tv'); lanTv.host = LAN;
+  await sleep(1100);
+  check((await hostC.post('/api/quit', {})).status === 403, 'phone POST /api/quit refused');
+  check((await P[0].post('/api/quit', {})).status === 403, 'player POST /api/quit refused');
+  check((await lanTv.post('/api/quit', {})).status === 403, 'POST /api/quit with the LAN Host refused');
+  check((await tv.post('/api/quit', {}, { origin: 'http://evil.example' })).status === 403, 'POST /api/quit bad Origin refused');
+  check((await tv.post('/api/quit', {}, { origin: null })).status === 403, 'POST /api/quit missing Origin refused');
+  check((await tv.post('/api/quit', {}, { ctype: 'text/plain' })).status === 415, 'POST /api/quit wrong content-type refused');
+  check((await tv.post('/api/quit', [1])).status === 400, 'POST /api/quit with a non-object body refused');
+  let big = null;
+  try { big = await tv.postRaw('/api/quit', JSON.stringify({ pad: 'x'.repeat(4000) })); } catch { /* anslutningen stängdes */ }
+  check(!big || big.status !== 200, 'POST /api/quit over the size limit refused');
+  check((await tv.get('/api/quit')).status === 404, 'GET /api/quit is not served');
+  check(srv.exitCode === null, 'the server still runs after the refused quits');
+}
+const waitExit = (p, ms) => new Promise((r) => { if (p.exitCode !== null) return r(p.exitCode); const t = setTimeout(() => r('timeout'), ms); p.once('exit', (c) => { clearTimeout(t); r(c); }); return undefined; });
+async function quitForReal(tv) {
+  const before = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+  const watch = new Client('quit-tv', 'tv');
+  watch.connect();
+  await watch.waitFor((s) => s.role === 'tv', 'a TV before quitting');
+  await sleep(1100);
+  const r = await tv.post('/api/quit', {});
+  check(r.status === 200 && r.body.ok === true, `quit: ${r.text}`);
+  await watch.waitFor((s) => s.shutdown === 'quit', 'the other TV page is told the game was shut down', 2000).catch((e) => check(false, e.message));
+  watch.close();
+  const code = await waitExit(srv, 4000);
+  check(code === 0, `the server exits cleanly after quit (${code})`);
+  const after = JSON.parse(fs.readFileSync(STATE, 'utf8'));
+  check(after.boardHash === before.boardHash && after.playToken === before.playToken && JSON.stringify(after.game.players.map((x) => [x.id, x.score])) === JSON.stringify(before.game.players.map((x) => [x.id, x.score])) && after.game.players.length >= 2,
+    'state.json is intact after quit (same players, scores and codes)');
+  check((fs.statSync(STATE).mode & 0o777) === 0o600 && !fs.existsSync(`${STATE}.tmp`), 'state.json stays 0600, no tmp file left');
+}
+
+// Mac-appens läge (FRAGEKAMPEN_APP=1), som Fragekampen.app: inget textfönster, allt i loggen i datamappen, startaren
+// slutar direkt och servern kör som egen process. Testas med egna portar och datamappar.
+async function appMode() {
+  const LAN_IP = LAN.split(':')[0];
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(STATE_FILE|HISTORY_FILE|EGNA_FILE|SAVED_FILE|LOG_FILE|FRAGEKAMPEN_\w+|HOST_IP|PORT)$/.test(k)));
+  const home = (name) => { const h = path.join(SCRATCH, `app-${name}-${Date.now()}`); fs.mkdirSync(h); return h; };
+  const launchApp = (h, port, extra = {}) => new Promise((resolve) => {
+    const p = spawn(BIN || process.execPath, BIN ? [] : ['server.js'], { cwd: PROJECT, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...clean, HOME: h, FRAGEKAMPEN_HOME: path.join(h, 'Frågekampen'), FRAGEKAMPEN_APP: '1', NO_OPEN: '1', NO_DIALOG: '1', PORT: String(port), COUNTDOWN: '1', ...extra } });
+    let out = '';
+    p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+    const t = setTimeout(() => { p.kill(); resolve({ code: 'timeout', out }); }, 8000);
+    p.on('exit', (code) => { clearTimeout(t); resolve({ code, out }); });
+  });
+  const logOf = (h) => { try { return fs.readFileSync(path.join(h, 'Frågekampen', 'fragekampen.log'), 'utf8'); } catch { return ''; } };
+  const until = async (fn, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (fn()) return true; await sleep(100); } return !!fn(); };
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const childPid = (h) => Number((/Startade servern \(process (\d+)\)/.exec(logOf(h)) || [])[1]);
+  const tvOn = (port) => { const c = new Client(`app-tv-${port}`, 'tv'); c.port = port; c.host = `localhost:${port}`; return c; };
+
+  // 1. Start: startaren slutar direkt utan utdata, servern skriver i loggen (0600) i datamappen (0700).
+  const A = home('a'), APORT = PORT - 2;
+  let r = await launchApp(A, APORT);
+  check(r.code === 0 && r.out === '', `app mode: the launcher exits 0 with no output (${r.code}: ${r.out.slice(0, 200)})`);
+  check(await until(() => /Mobiler:/.test(logOf(A))), `app mode: the server writes its address to the log: ${logOf(A).slice(0, 300)}`);
+  const pidA = childPid(A);
+  check(pidA > 0 && alive(pidA), 'app mode: the server runs as its own process');
+  check(/Frågekampen är igång \(Mac-appen\)/.test(logOf(A)) && /Stäng av: knappen Stäng av spelet på TV:n/.test(logOf(A)) && !/Låt det här fönstret/.test(logOf(A)), 'app mode: the log has the app text, not the window text');
+  check((fs.statSync(path.join(A, 'Frågekampen', 'fragekampen.log')).mode & 0o777) === 0o600, 'app mode: the log is 0600');
+  check((fs.statSync(path.join(A, 'Frågekampen')).mode & 0o777) === 0o700, 'app mode: the data folder is 0700');
+  const tvA = tvOn(APORT);
+  check((await tvA.get('/tv')).status === 200, 'app mode: the TV page loads');
+  // 2. Dubbelklick igen: spelet är igång, så bara TV-vyn öppnas. Ingen ny server.
+  r = await launchApp(A, APORT);
+  check(r.code === 0 && r.out === '', `app mode: a second launch exits 0 (${r.code})`);
+  check(await until(() => /Frågekampen är redan igång\. Öppnar http:\/\/localhost:\d+\/tv\./.test(logOf(A)), 3000), 'app mode: the second launch opens the TV view of the running game');
+  await sleep(300);
+  check((logOf(A).match(/Frågekampen är igång \(Mac-appen\)/g) || []).length === 1 && (logOf(A).match(/Startade servern/g) || []).length === 1, 'app mode: no second server');
+  // 3. En spelare går med, Stäng av spelet nekas från mobilen och LAN-adressen, och fungerar från TV:n.
+  tvA.connect();
+  await tvA.waitFor((s) => s.role === 'tv' && s.playLink, 'app TV links');
+  const phone = new Client('app-phone', 'phone'); phone.port = APORT; phone.host = `${LAN_IP}:${APORT}`;
+  r = await phone.post('/api/join', { token: new URL(tvA.st.playLink).pathname.split('/')[2], name: 'Appa' });
+  check(r.status === 200 && r.body.ok, `app mode: a player joins: ${r.text}`);
+  check((await phone.post('/api/quit', {})).status === 403, 'app mode: phone POST /api/quit refused');
+  const lanA = tvOn(APORT); lanA.host = `${LAN_IP}:${APORT}`;
+  check((await lanA.post('/api/quit', {})).status === 403, 'app mode: /api/quit with the LAN Host refused');
+  check((await tvA.post('/api/quit', {}, { origin: 'http://evil.example' })).status === 403, 'app mode: /api/quit bad Origin refused');
+  r = await tvA.post('/api/quit', {});
+  check(r.status === 200 && r.body.ok, `app mode: quit: ${r.text}`);
+  check(await until(() => !alive(pidA), 4000), 'app mode: the server process ends after quit');
+  tvA.close();
+  const stA = JSON.parse(fs.readFileSync(path.join(A, 'Frågekampen', 'state.json'), 'utf8'));
+  check(stA.game.players.some((x) => x.name === 'Appa') && (fs.statSync(path.join(A, 'Frågekampen', 'state.json')).mode & 0o777) === 0o600, 'app mode: state.json in the data folder keeps the player');
+  check(/Spelet stängdes av från TV:n\./.test(logOf(A)), 'app mode: the log says the game was shut down from the TV');
+  // Nästa start fortsätter samma spel.
+  r = await launchApp(A, APORT);
+  check(await until(() => (logOf(A).match(/Mobiler:/g) || []).length === 2), 'app mode: starts again');
+  check(/Fortsätter det sparade spelet/.test(logOf(A)), 'app mode: the saved game resumes after quit');
+  const pidA2 = Number([...logOf(A).matchAll(/Startade servern \(process (\d+)\)/g)].pop()[1]);
+  const tvA2 = tvOn(APORT);
+  await sleep(1100);
+  await tvA2.post('/api/quit', {});
+  check(await until(() => !alive(pidA2), 4000), 'app mode: the resumed server quits too');
+
+  // 4. Av sig själv: ingen TV-sida ansluten i FRAGEKAMPEN_IDLE_TV_MS.
+  const B = home('b'), BPORT = PORT - 4;
+  r = await launchApp(B, BPORT, { FRAGEKAMPEN_IDLE_TV_MS: '2500', FRAGEKAMPEN_IDLE_ACTIVITY_MS: '600000' });
+  check(await until(() => /Mobiler:/.test(logOf(B))), 'idle: the server starts');
+  const pidB = childPid(B);
+  const tvB = tvOn(BPORT);
+  tvB.connect();
+  await tvB.waitFor((s) => s.role === 'tv', 'idle TV');
+  // Med TV:n ansluten händer inget, längre än gränsen.
+  await sleep(3000);
+  check(alive(pidB), 'idle: no shutdown while a TV page is connected');
+  // En omladdning inom tiden avbryter.
+  tvB.close(); await sleep(700); tvB.closed = false; tvB.connect(); await sleep(1200);
+  check(alive(pidB), 'idle: reconnecting within the window cancels the shutdown');
+  tvB.close();
+  check(await until(() => !alive(pidB), 5000), 'idle: shuts down after the TV page has been gone for FRAGEKAMPEN_IDLE_TV_MS');
+  check(/Spelet stängdes av eftersom ingen TV-sida har varit öppen på \d+ sekunder\./.test(logOf(B)), `idle: the log says why: ${logOf(B).split('\n').slice(-3).join(' | ')}`);
+  check(fs.existsSync(path.join(B, 'Frågekampen', 'state.json')), 'idle: state.json was written');
+
+  // 5. Ingen spelaktivitet alls i FRAGEKAMPEN_IDLE_ACTIVITY_MS: av, även med TV:n ansluten, och TV:n får veta varför.
+  const C = home('c'), CPORT = PORT - 5;
+  r = await launchApp(C, CPORT, { FRAGEKAMPEN_IDLE_TV_MS: '600000', FRAGEKAMPEN_IDLE_ACTIVITY_MS: '3000' });
+  check(await until(() => /Mobiler:/.test(logOf(C))), 'no activity: the server starts');
+  const pidC = childPid(C);
+  const tvC = tvOn(CPORT);
+  tvC.connect();
+  await tvC.waitFor((s) => s.role === 'tv', 'no-activity TV');
+  // En spelhändelse skjuter upp det.
+  await sleep(2000);
+  check((await tvC.act('pick', { b: 0 })).ok !== undefined, 'no activity: a TV action');
+  await sleep(1500);
+  check(alive(pidC), 'no activity: an action resets the timer');
+  const st = await tvC.waitFor((s) => s.shutdown === 'no-activity', 'the TV is told the game was shut down for no activity', 5000).catch((e) => { check(false, e.message); return null; });
+  check(st && st.shutdown === 'no-activity', 'no activity: the TV gets shutdown = no-activity');
+  check(await until(() => !alive(pidC), 3000), 'no activity: the server exits');
+  tvC.close();
+  check(/Spelet stängdes av eftersom ingen har spelat på 3 sekunder\./.test(logOf(C)), 'no activity: the log says why');
+
+  // 6. Porten är upptagen av ett annat program, och loggen är för stor: en ruta (här bara loggen), inget startas.
+  const D = home('d'), DPORT = PORT - 3;
+  fs.mkdirSync(path.join(D, 'Frågekampen'), { mode: 0o700 });
+  const old = 'gammal rad\n'.repeat(110000);
+  fs.writeFileSync(path.join(D, 'Frågekampen', 'fragekampen.log'), old, { mode: 0o600 });
+  const other = http.createServer((q, s2) => s2.end('hej'));
+  await new Promise((ok) => other.listen(DPORT, '127.0.0.1', ok));
+  r = await launchApp(D, DPORT);
+  check(r.code === 0, `busy port: the launcher exits 0 (${r.code})`);
+  check(await until(() => /Port \d+ används redan av ett annat program/.test(logOf(D)) && /is already used by another program/.test(logOf(D))), `busy port: the log has the message: ${logOf(D).slice(0, 400)}`);
+  const pidD = childPid(D);
+  check(await until(() => !alive(pidD), 4000), 'busy port: the server gives up');
+  check(fs.readFileSync(path.join(D, 'Frågekampen', 'fragekampen.log.1'), 'utf8') === old && logOf(D).length < 20000, 'busy port: the big log was moved to fragekampen.log.1');
+  check((fs.statSync(path.join(D, 'Frågekampen', 'fragekampen.log.1')).mode & 0o777) === 0o600, 'the old log stays 0600');
+  await new Promise((ok) => other.close(ok));
+
+  // 7. En trasig fil i datamappen: felet på båda språken i loggen, och servern slutar.
+  const E = home('e'), EPORT = PORT - 6;
+  fs.mkdirSync(path.join(E, 'Frågekampen'), { mode: 0o700 });
+  fs.writeFileSync(path.join(E, 'Frågekampen', 'saved-boards.json'), '{ trasig');
+  r = await launchApp(E, EPORT);
+  check(await until(() => /Rätta eller flytta filen/.test(logOf(E)) && /A file could not be read/.test(logOf(E))), `broken file: the log has the message: ${logOf(E).slice(0, 300)}`);
+  const pidE = childPid(E);
+  check(await until(() => !alive(pidE), 3000), 'broken file: the server stops');
 }
 
 // From a board to the lobby: final with no bets or answers, a shared win if tied, then a new game.

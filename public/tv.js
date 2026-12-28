@@ -2,12 +2,25 @@
 const app = document.querySelector('.tv .app');
 const bar = document.querySelector('.tv .bar');
 let st = null, prev = null, showQr = false, confirming = null, counted = '';
+// stopped: spelet är avstängt, med knappen (true eller 'quit') eller av Mac-appen själv ('no-activity'). quitErr: felet om knappen inte gick.
+let stopped = false, quitErr = '';
 const byId = (id) => st.players.find((p) => p.id === id);
 const act = (type, extra) => post('/api/action', { type, seq: st.seq, ...extra });
 const offline = document.querySelector('.tv .offline');
 // TV:n på svenska visar bara svenskan. På engelska visas svenskan mindre under, om den skiljer sig.
 const tw = (tag, cls, sv, en) => twin(tag, cls, sv, en, true);
 const lang = () => langBtn(() => { offline.textContent = t('lostTv'); render(); renderModal(); });
+// Stäng av spelet: servern sparar och slutar. Sedan visar TV:n att fönstret kan stängas, i stället för att kontakten tappats.
+async function quitGame() {
+  quitErr = '';
+  const r = await post('/api/quit', {});
+  if (r && r.ok) { stopped = true; offline.hidden = true; } else quitErr = loc(r.error, r.error_en);
+  render();
+}
+function stoppedView() {
+  if (stopped === 'no-activity') return h('div', { class: 'stopped' }, h('h1', null, 'Frågekampen'), h('p', null, t('quitIdle')));
+  return h('div', { class: 'stopped' }, h('h1', null, 'Frågekampen'), h('p', null, t('quitDone')), h('p', { class: 'meta' }, t('quitAgain')));
+}
 offline.textContent = t('lostTv');
 
 // Ljud
@@ -243,6 +256,7 @@ function lobby() {
       // En slumpad eller vald omgång som är vald och inte redan sparad kan sparas.
       chosen.random && !chosen.saved && h('button', { class: 'dice save', onclick: openSave }, t('saveRound'))),
     st.notice && h('p', { class: 'notice' }, loc(st.notice.error, st.notice.error_en)),
+    quitErr && h('p', { class: 'notice' }, quitErr),
     h('div', { class: 'starts' },
       h('button', { class: 'go', disabled: !ready, onclick: () => act('start', { intro: true }) }, ready ? t('startWith', loc(chosen.name, chosen.name_en)) : st.hasHost ? t('needTwo') : t('needHost')),
       ready && h('button', { class: 'alt', onclick: () => act('start') }, t('startWithout'))),
@@ -251,7 +265,9 @@ function lobby() {
       // Byt värd mellan spel: den gamla värdmobilen släpps och en ny värd-QR visas i lobbyn.
       st.hasHost && confirmBtn('host', t('swapHost'), t('swapHostSure'), () => act('newhost')),
       st.boards.some((b) => b.played) && confirmBtn('unplay', t('unplay'), t('unplaySure'), () => act('unplay')),
-      confirmBtn('wipe', t('wipe'), t('wipeSure'), () => act('wipe'))),
+      confirmBtn('wipe', t('wipe'), t('wipeSure'), () => act('wipe')),
+      // Stänger av servern (sparar först). Mac-appen har inget fönster att stänga, så det är så man slutar.
+      confirmBtn('quit', t('quitGame'), t('quitSure'), quitGame)),
     musicBtn(), lang());
 }
 // Genomgången: en bild i taget, stor text.
@@ -493,6 +509,7 @@ function controls() {
 const VIEWS = { lobby, end, intro, practice, tiebreak, 'final-bet': finalBet, 'final-answer': finalAnswer, 'final-judge': finalJudge, 'final-reveal': finalReveal,
   board: () => (showQr ? joinCards(false) : board()) };
 function render() {
+  if (stopped) { if (dlg) closeDlg(); bar.hidden = true; app.replaceChildren(stoppedView()); return; }
   if (!st || st.role !== 'tv') return;
   const p = st.phase;
   if (p !== 'board') showQr = false;
@@ -521,5 +538,5 @@ function render() {
     h('b', null, score(x.score)), h('span', null, p === 'board' && x.turn ? t('picks', x.name) : x.name)))), controls());
 }
 clock.onChange = render;
-connect('/events?tv=1', (s) => { prev = st; st = s; st.at = Date.now(); if (prev && prev.seq !== s.seq) confirming = null; sounds(prev, s); updateMusic(); render(); },
-  (ok) => { offline.hidden = ok; });
+connect('/events?tv=1', (s) => { if (s.shutdown && !stopped) { stopped = s.shutdown; offline.hidden = true; } prev = st; st = s; st.at = Date.now(); if (prev && prev.seq !== s.seq) confirming = null; sounds(prev, s); updateMusic(); render(); },
+  (ok) => { offline.hidden = ok || stopped; });

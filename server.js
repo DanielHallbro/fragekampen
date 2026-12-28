@@ -12,16 +12,28 @@ const { loadAll, catCounts, boardIds } = require('./bank.js');
 const { upsertOwn, deleteOwn, saveOwn, catMap, upsertCat, deleteCat, MAX_OWN, MAX_OWN_CATS } = require('./egna.js');
 const { createHistory, loadHistory, saveHistory } = require('./history.js');
 const { addSaved, renameSaved, deleteSaved, summary, loadSaved, saveSaved, exportRound, exportDisposition, importRound, MAX_SAVED, MAX_SAVED_NAME, MAX_IMPORT_BYTES } = require('./saved.js');
-const { dataPaths, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip } = require('./platform.js');
+const { dataPaths, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip, appMode, idleLimits, idleAction } = require('./platform.js');
+const { launch, showDialog, probeSettled, openTv } = require('./macapp.js');
 
 // Den packade appen (tools/build.js) är en enda fil med Node och spelet i. Då finns sidorna och frågorna inbyggda,
 // och spelet sparas i ~/Frågekampen. Med node server.js är allt som förut, i projektmappen.
 const SEA = (() => { try { return require('node:sea').isSea(); } catch { return false; } })();
 const EMBEDDED = SEA ? require('fragekampen:embedded') : null;
+// Mac-appen (Fragekampen.app): inget textfönster. Utdata går till loggen och fel visas i en ruta. Se macapp.js.
+// APP_CHILD = servern som startaren har startat (den första processen startar bara den och avslutas).
+const APP = appMode({ sea: SEA, execPath: process.execPath, env: process.env });
+const APP_CHILD = APP && !!process.env.FRAGEKAMPEN_APP_CHILD;
+// Engelska till felen om filerna, som bara finns på svenska. Mac-appen visar dem i en ruta.
+const FILE_EN = 'A file could not be read. Fix or move the file named above, then start Frågekampen again.';
+let LOG_FILE = null;
 // Stoppar servern med ett fel. Den packade appen startas med ett dubbelklick, och fönstret ska inte stängas
-// innan man hunnit läsa felet (på Windows stängs det direkt när programmet slutar).
+// innan man hunnit läsa felet (på Windows stängs det direkt när programmet slutar). Mac-appen visar felet i en ruta.
 function fatal(msg) {
   console.error(msg);
+  if (APP) {
+    showDialog({ text: LOG_FILE ? `${msg}\n\nMer information / More information: ${LOG_FILE}` : msg, icon: 'stop', buttons: ['OK'] });
+    process.exit(1);
+  }
   if (SEA && process.stdin.isTTY) {
     console.error('\nTryck Enter för att stänga. / Press Enter to close.');
     try { fs.readSync(0, Buffer.alloc(64)); } catch { /* inget att vänta på */ }
@@ -35,6 +47,15 @@ if (ARGS.help) { console.log(USAGE); process.exit(0); }
 // Datamappen: projektmappen med node server.js, ~/Frågekampen i den packade appen, eller FRAGEKAMPEN_HOME / --data-dir.
 const PATHS = dataPaths({ sea: SEA, home: os.homedir(), projectDir: __dirname, env: process.env, dataDir: ARGS.dataDir });
 const HOW = SEA ? 'Se instruktionerna, eller README.md på GitHub.' : 'Se README.md och HANDOFF.md för hur den ska se ut.';
+const PORT = Number(process.env.PORT) || 3000;
+LOG_FILE = APP ? PATHS.log : null;
+// Mac-appen, första processen: startaren (macapp.js) visar rutan om appen ligger kvar i skivavbilden, öppnar TV-vyn
+// om spelet redan är igång, och startar annars servern som en egen process. Resten av filen körs då inte här.
+if (APP && !APP_CHILD && !ARGS.check) {
+  const childArgs = SEA ? process.argv.slice(2) : [...process.execArgv, ...process.argv.slice(1)];
+  launch({ paths: PATHS, port: PORT, childArgs, home: os.homedir() });
+  return; // en CommonJS-fil får sluta här, också i den packade appen (tools/sea-runtime.js)
+}
 
 // De egna frågorna och kategorierna från redigeraren. JSON som servern skriver, och som aldrig körs.
 const EGNA_FILE = PATHS.egna;
@@ -49,16 +70,16 @@ if (Q_SOURCE.custom) {
 // Frågebanken (bank/*.js och egna frågor) och omgångarna (questions.js). Id i omgångarna slås upp i banken.
 // Nya filer i bank/ läses när servern startar.
 const loaded = loadAll(__dirname, { egnaFile: EGNA_FILE, questionsFile: Q_SOURCE.custom ? Q_SOURCE.file : undefined, readdir: EMBEDDED ? EMBEDDED.readdir : undefined });
-if (loaded.error) fatal(`${loaded.error}\nRätta filen och starta igen. ${HOW}`);
+if (loaded.error) fatal(`${loaded.error}\nRätta filen och starta igen. ${HOW}${APP ? `\n\n${FILE_EN}` : ''}`);
 const { bank: BANK, boards: QUESTIONS, base: BASE, baseCats: BASE_CATS } = loaded;
 let OWN = loaded.own, OWN_CATS = loaded.ownCats;
 const problem = checkBoards(QUESTIONS);
-if (problem) fatal(`Fel i ${Q_NAME}: ${problem}\nRätta filen och starta igen. ${SEA ? HOW : 'Se README.md för hur den ska se ut.'}`);
+if (problem) fatal(`Fel i ${Q_NAME}: ${problem}\nRätta filen och starta igen. ${SEA ? HOW : 'Se README.md för hur den ska se ut.'}${APP ? `\n\n${FILE_EN}` : ''}`);
 // Sparade omgångar: JSON som servern skriver, och som aldrig körs. En trasig fil stoppar servern, som egna.json,
 // så att den inte skrivs över av misstag.
 const SAVED_FILE = PATHS.saved;
 const savedLoaded = loadSaved(SAVED_FILE);
-if (savedLoaded.error) fatal(`${savedLoaded.error}\nRätta eller flytta filen och starta igen.`);
+if (savedLoaded.error) fatal(`${savedLoaded.error}\nRätta eller flytta filen och starta igen.${APP ? `\n\n${FILE_EN}` : ''}`);
 let SAVED = savedLoaded.list;
 // --check: banken, de egna frågorna och omgångarna gick att läsa. Inget skrivs, och ingen server startas.
 if (ARGS.check) {
@@ -70,10 +91,9 @@ if (PATHS.own) {
   try {
     fs.mkdirSync(PATHS.dir, { recursive: true, mode: 0o700 });
     if (!process.env.EGNA_FILE) fs.mkdirSync(path.dirname(PATHS.egna), { recursive: true, mode: 0o700 });
-  } catch (e) { fatal(`Kunde inte skapa mappen ${PATHS.dir}: ${e.message}`); }
+  } catch (e) { fatal(`Kunde inte skapa mappen ${PATHS.dir}: ${e.message}${APP ? `\n\nCould not create the folder ${PATHS.dir}.` : ''}`); }
 }
 
-const PORT = Number(process.env.PORT) || 3000;
 // Nedräkning i sekunder innan knapparna öppnas, 1 till 10.
 const COUNTDOWN = Math.min(10, Math.max(1, Number(process.env.COUNTDOWN) || 3));
 const STATE_FILE = PATHS.state;
@@ -82,7 +102,7 @@ const HISTORY_FILE = PATHS.history;
 // Bara en privat adress används, så servern lyssnar inte på t.ex. VPN.
 const LAN = process.env.HOST_IP || pickLan(os.networkInterfaces());
 if (!LAN) {
-  fatal(SEA ? 'Hittar inget wifi. Anslut datorn till samma wifi som mobilerna och starta igen.\nNo wifi found. Connect the computer to the same wifi as the phones and start again.'
+  fatal(SEA || APP ? 'Hittar inget wifi. Anslut datorn till samma wifi som mobilerna och starta igen.\nNo wifi found. Connect the computer to the same wifi as the phones and start again.'
     : 'Hittar inget wifi. Anslut datorn, eller ange adressen: HOST_IP=192.168.x.x node server.js');
 }
 const LOCAL_HOST = `localhost:${PORT}`;
@@ -139,6 +159,8 @@ function push(c) {
   c.pid = w.pid;
   const v = game.view(w);
   if (v.role === 'tv') {
+    // Spelet stängs av (knappen, eller Mac-appen av sig själv): TV:n visar varför.
+    if (SHUTDOWN) v.shutdown = SHUTDOWN;
     v.playLink = `http://${LAN_HOST}/j/${D.playToken}`;
     if (!v.hasHost) v.hostLink = `http://${LAN_HOST}/v/${D.hostToken}`;
   }
@@ -333,6 +355,7 @@ async function handle(req, res) {
   if (limited(ip, 60, 'all')) return send(res, 429, 'Lugn i stormen');
   const url = req.url.split('?')[0];
   const ctx = context(req);
+  if (ACTIVE.has(url)) seenActivity(url, ctx.tv);
 
   if (req.method === 'GET') {
     if (TV_ONLY.has(url) && !ctx.tv) return send(res, 403, 'TV-vyn öppnas bara på datorn som kör spelet.\nThe TV view only opens on the computer running the game.');
@@ -380,6 +403,13 @@ async function handle(req, res) {
     if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
     return importApi(req, res);
   }
+  // Stäng av spelet från TV:n. Bara från datorn som kör spelet.
+  if (url === '/api/quit') {
+    if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
+    if (limited(ip, 5, 'quit')) return fail(res, 'Vänta en sekund och försök igen.', 'Wait a second and try again.', 429);
+    await readJson(req);
+    return quit(res);
+  }
   return send(res, 404, '');
 }
 // GET /api/kategorier: kategorierna och hur många frågor som finns att ta per nivå och filter (inga frågetexter).
@@ -415,11 +445,74 @@ function events(req, res, ctx) {
   const c = { res, tv: ctx.tv, sid: ctx.tv ? null : ctx.sid, pid: null };
   c.pid = who(c).pid;
   clients.add(c);
-  res.on('close', () => { clients.delete(c); broadcast(); });
+  if (c.tv) { tvGoneAt = null; tvEver = true; }
+  res.on('close', () => {
+    clients.delete(c);
+    if (c.tv && ![...clients].some((x) => x.tv)) tvGoneAt = Date.now();
+    broadcast();
+  });
   broadcast();
 }
 setInterval(() => { for (const c of clients) c.res.write('event: ping\ndata: 1\n\n'); }, 8000).unref();
 
+// Stäng av: spelet sparas (det sparas redan efter varje ändring, och alla filer skrivs direkt), TV-sidorna får veta varför,
+// och efter en kort stund stängs anslutningarna och processen slutar. caffeinate stoppas (och slutar annars av sig själv, -w).
+// reason: 'quit' (knappen på TV:n), 'no-tv' eller 'no-activity' (Mac-appen, se idleAction i platform.js).
+const SERVERS = [];
+let SHUTDOWN = null;
+const LIMITS = idleLimits(process.env);
+const span = (ms) => (ms >= 3600000 && ms % 3600000 === 0 ? `${ms / 3600000} timmar` : ms >= 60000 ? `${Math.round(ms / 60000)} minuter` : `${Math.round(ms / 1000)} sekunder`);
+const WHY = {
+  quit: 'Spelet stängdes av från TV:n.',
+  'no-tv': `Spelet stängdes av eftersom ingen TV-sida har varit öppen på ${span(LIMITS.tvMs)}.`,
+  'no-activity': `Spelet stängdes av eftersom ingen har spelat på ${span(LIMITS.activityMs)}.`,
+};
+function shutdown(reason) {
+  if (SHUTDOWN) return;
+  SHUTDOWN = reason;
+  save();
+  console.log(APP ? `${new Date().toISOString()} ${WHY[reason]}` : `\n${WHY[reason]} / The game was shut down from the TV.`);
+  broadcast();
+  setAwake(false);
+  setTimeout(() => {
+    for (const c of clients) c.res.end();
+    for (const s of SERVERS) s.close();
+    process.exit(0);
+  }, 250);
+}
+function quit(res) {
+  shutdown('quit');
+  return json(res, 200, { ok: true });
+}
+
+// Mac-appen: av sig själv när den glömts, och caffeinate bara medan en TV-sida är öppen. Se idleAction i platform.js.
+// Spelhändelser: allt som spelare, värd och TV gör, och väljaren, redigeraren och de sparade omgångarna.
+// /api/time och /events räknas inte (mobilerna synkar klockan hela tiden).
+const ACTIVE = new Set(['/api/join', '/api/action', '/api/kategorier', '/api/egna', '/api/egna/delete', '/api/egna/kategori', '/api/egna/kategori/delete',
+  '/api/sparade', '/api/sparade/rename', '/api/sparade/delete', '/api/sparade/start', '/api/sparade/export', '/api/sparade/import']);
+// Väljaren och redigeraren är egna sidor utan TV-ström, så de räknas också som en öppen TV-sida när de används.
+const DESK = new Set([...ACTIVE].filter((u) => u !== '/api/join' && u !== '/api/action'));
+let tvGoneAt = Date.now(), lastActivity = Date.now(), awakeProc = null, tvEver = false;
+function seenActivity(url, tv) {
+  lastActivity = Date.now();
+  if (tv && DESK.has(url) && tvGoneAt !== null) tvGoneAt = Date.now();
+}
+// Skärmen ska inte somna mitt i spelet: caffeinate så länge servern kör (-w), eller i Mac-appen bara medan en TV-sida är öppen.
+function setAwake(on) {
+  if (process.platform !== 'darwin' || !(SEA || APP)) return;
+  if (on && !awakeProc) {
+    awakeProc = spawn('/usr/bin/caffeinate', ['-dimsu', '-w', String(process.pid)], { stdio: 'ignore' });
+    awakeProc.on('error', () => {}).on('exit', () => { awakeProc = null; });
+    awakeProc.unref();
+  } else if (!on && awakeProc) { awakeProc.kill(); awakeProc = null; }
+}
+function idleTick() {
+  const r = idleAction({ now: Date.now(), tvCount: [...clients].filter((c) => c.tv).length, tvGoneAt, lastActivity, tvEver, ...LIMITS });
+  if (r.quit) return shutdown(r.quit);
+  return setAwake(r.awake);
+}
+
+let portFailed = false;
 function listen(addr) {
   const srv = http.createServer((req, res) => {
     handle(req, res).catch(() => { if (!res.headersSent && !res.destroyed) fail(res, 'Något blev fel.', 'Something went wrong.'); });
@@ -427,8 +520,24 @@ function listen(addr) {
   srv.maxConnections = 100;
   srv.headersTimeout = 10000;
   srv.requestTimeout = 15000;
+  SERVERS.push(srv);
   srv.on('error', (e) => {
     if (e.code !== 'EADDRINUSE') fatal(e.message);
+    if (portFailed) return;
+    portFailed = true;
+    // Mac-appen: är det Frågekampen som redan kör öppnas bara TV-vyn. Annars en ruta om att porten är upptagen.
+    if (APP) {
+      const busy = () => fatal(`Port ${PORT} används redan av ett annat program, så Frågekampen kan inte starta. Stäng det programmet, eller starta om datorn, och öppna Frågekampen igen.\n\n`
+        + `Port ${PORT} is already used by another program, so Frågekampen can't start. Quit that program, or restart the computer, and open Frågekampen again.`);
+      if (addr !== '127.0.0.1') return busy();
+      probeSettled(PORT).then((r) => {
+        if (r !== 'ours') return busy();
+        console.log(`Frågekampen är redan igång. Öppnar http://${LOCAL_HOST}/tv.`);
+        openTv(`http://${LOCAL_HOST}/tv`);
+        return process.exit(0);
+      });
+      return;
+    }
     fatal(SEA ? `Port ${PORT} används redan. Frågekampen är kanske redan igång i ett annat fönster: använd det, eller stäng det och starta igen.\n`
       + `Port ${PORT} is already in use. Frågekampen may already be running in another window.`
       : `Port ${PORT} används redan. Prova: PORT=3001 node server.js`);
@@ -437,21 +546,29 @@ function listen(addr) {
 }
 Promise.all([listen('127.0.0.1'), listen(LAN)]).then(() => {
   const url = `http://${LOCAL_HOST}/tv`;
-  if (!SEA) console.log(`\nFrågekampen är igång!\nTV-vyn:   ${url}\nMobiler:  ${LAN_HOST} (skanna QR-koden)\n${PATHS.own ? `Sparas i: ${PATHS.dir}\n` : ''}Avsluta:  Ctrl+C\n`);
+  if (APP) {
+    console.log([
+      `${new Date().toISOString()} Frågekampen är igång (Mac-appen).`,
+      `TV-vyn:   ${url}`,
+      `Mobiler:  ${LAN_HOST}`,
+      `Sparas i: ${PATHS.dir}`,
+      'Stäng av: knappen Stäng av spelet på TV:n',
+    ].join('\n'));
+  } else if (!SEA) console.log(`\nFrågekampen är igång!\nTV-vyn:   ${url}\nMobiler:  ${LAN_HOST} (skanna QR-koden)\n${PATHS.own ? `Sparas i: ${PATHS.dir}\n` : ''}Avsluta:  Ctrl+C\n`);
   else {
     console.log([
       '', '  Frågekampen är igång!', '',
       `  TV-vyn:   ${url}   (öppnas i webbläsaren)`,
       `  Mobiler:  ${LAN_HOST}   (skanna QR-koden på TV:n, samma wifi som datorn)`, '',
       '  Låt det här fönstret vara öppet medan ni spelar.',
-      '  Stäng fönstret när ni vill sluta spela.', '',
+      '  Stäng fönstret, eller tryck på Stäng av spelet på TV:n, när ni vill sluta spela.', '',
       `  Spelet sparas i ${PATHS.dir}`, '',
       '  ---', '',
       '  Frågekampen is running!', '',
       `  TV view:  ${url}   (opens in the browser)`,
       `  Phones:   scan the QR code on the TV (same wifi as this computer)`, '',
       '  Keep this window open while you play.',
-      '  Close this window to quit.', '',
+      '  Close this window, or press Quit the game on the TV, to quit.', '',
     ].join('\n'));
     // Ligger appen kvar i Hämtade filer, Skrivbord eller Dokument frågar macOS om Terminal får komma åt mappen.
     // Bara ett råd: starten stoppas inte och inget flyttas. Se protectedLocation i platform.js.
@@ -460,8 +577,9 @@ Promise.all([listen('127.0.0.1'), listen(LAN)]).then(() => {
     if (tip) console.log(`${tip}\n`);
   }
   // Webbläsaren öppnas på Mac, och på Windows i den packade appen.
-  const open = !process.env.NO_OPEN && (SEA || process.platform === 'darwin') && openCommand(process.platform, url);
+  const open = !process.env.NO_OPEN && (SEA || APP || process.platform === 'darwin') && openCommand(process.platform, url);
   if (open) spawn(open[0], open[1], { stdio: 'ignore', ...open[2] }).on('error', () => console.log(`Öppna ${url} i webbläsaren.`)).unref();
-  // Skärmen ska inte somna mitt i spelet. caffeinate slutar av sig själv när servern stängs (-w).
-  if (SEA && process.platform === 'darwin') spawn('caffeinate', ['-dimsu', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', () => {}).unref();
+  // Mac-appen kollar varje sekund (eller oftare med korta testtider). Annars är skärmen vaken så länge servern kör.
+  if (APP) setInterval(idleTick, Math.max(50, Math.min(1000, Math.floor(LIMITS.tvMs / 4)))).unref();
+  else setAwake(true);
 });

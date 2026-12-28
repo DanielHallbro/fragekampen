@@ -335,6 +335,51 @@ function randomLobby(lang) {
     }
   }
 }
+// Stäng av spelet: knappen i lobbyn, två steg, sedan sidan som säger att fönstret kan stängas. Och ett fel från servern.
+async function quitLobby(lang) {
+  const en = lang === 'en';
+  for (const ok of [false, true]) {
+    let n = 0;
+    const g = createGame({ boards: BOARDS, randInt: () => 0, newId: () => `p${++n}`, isOnline: () => true, onChange: () => {} });
+    const S = g.state(); ['Anna', 'Bert'].forEach((x) => g.join(x)); S.host = 'h';
+    const route = (u) => (u === '/api/quit' ? (ok ? { ok: true } : { error: 'Bara på datorn', error_en: 'Only on the computer' }) : { ok: true });
+    const tv = page('tv.js', 'tv', lang, '/', route);
+    tv.feed(g.view({ tv: true }));
+    const btn = (label) => tv.app.all().find((e) => e.tag === 'button' && e.textContent.trim() === label);
+    const first = btn(en ? 'Quit the game' : 'Stäng av spelet');
+    if (!first || first.parent.className !== 'resets') { console.log('!! knappen Stäng av spelet saknas bland återställningsknapparna'); process.exitCode = 1; return; }
+    first.click();
+    expect(tv, 'TV', 'stäng av, säker', en ? /Sure\? The game is saved and shut down/ : /Säker\? Spelet sparas och stängs av/);
+    if (tv.posts.some((x) => x.url === '/api/quit')) { console.log('!! stängdes av efter ett klick'); process.exitCode = 1; }
+    if (en) { checked++; leftovers(tv, 'TV', 'stäng av, säker'); }
+    btn(en ? 'Sure? The game is saved and shut down' : 'Säker? Spelet sparas och stängs av').click();
+    await sleep(5);
+    if (!tv.posts.some((x) => x.url === '/api/quit')) { console.log('!! /api/quit anropades inte'); process.exitCode = 1; }
+    console.log(`STÄNG AV ${lang} ${ok ? 'klart' : 'fel'}: ${tv.text()}`.slice(0, 300));
+    if (ok) {
+      expect(tv, 'TV', 'avstängt', en ? /The game is shut down\. You can close this window\./ : /Spelet är avstängt\. Du kan stänga fönstret\./,
+        en ? /Everything is saved\. Open Frågekampen again/ : /Allt är sparat\. Öppna Frågekampen igen/);
+      // Ett nytt läge från servern (eller att kontakten tappas) ritar inte tillbaka lobbyn.
+      tv.feed(g.view({ tv: true }));
+      expect(tv, 'TV', 'avstängt efter nytt läge', en ? /The game is shut down/ : /Spelet är avstängt/);
+      if (!tv.bar.hidden || !tv.off.hidden) { console.log('!! listen eller "Tappade kontakten" syns när spelet är avstängt'); process.exitCode = 1; }
+    } else expect(tv, 'TV', 'stäng av, fel', en ? /Only on the computer/ : /Bara på datorn/, en ? /Quit the game/ : /Stäng av spelet/);
+    if (en) { checked++; leftovers(tv, 'TV', `stäng av ${ok ? 'klart' : 'fel'}`); }
+  }
+  // Mac-appen stänger av sig själv efter lång tid utan spel: servern skickar shutdown till TV:n.
+  for (const why of ['no-activity', 'quit']) {
+    let n = 0;
+    const g = createGame({ boards: BOARDS, randInt: () => 0, newId: () => `p${++n}`, isOnline: () => true, onChange: () => {} });
+    const tv = page('tv.js', 'tv', lang);
+    tv.feed(g.view({ tv: true }));
+    tv.feed({ ...g.view({ tv: true }), shutdown: why });
+    console.log(`AVSTÄNGD ${lang} ${why}: ${tv.text()}`.slice(0, 300));
+    if (why === 'no-activity') expect(tv, 'TV', 'avstängd utan spel', en ? /The game was shut down because nobody has played for a while\. Start Frågekampen again to continue\./ : /Spelet stängdes av eftersom ingen har spelat på ett tag\. Starta Frågekampen igen för att fortsätta\./);
+    else expect(tv, 'TV', 'avstängd från en annan flik', en ? /The game is shut down/ : /Spelet är avstängt/);
+    if (/Stäng av spelet|Quit the game/.test(tv.text())) { console.log('!! lobbyn syns fast spelet är avstängt'); process.exitCode = 1; }
+    if (en) { checked++; leftovers(tv, 'TV', `avstängd ${why}`); }
+  }
+}
 // Kategoriväljaren och redigeraren mot riktiga data från testbanken, med egna frågor.
 const { catCounts } = require(path.join(ROOT, 'bank.js'));
 const { upsertOwn, upsertCat, deleteCat, catMap } = require(path.join(ROOT, 'egna.js'));
@@ -654,6 +699,7 @@ async function savedModal(lang) {
   for (const lang of ['sv', 'en']) { await pickerPage(lang); await editorPage(lang); }
   randomLobby('sv');
   randomLobby('en');
+  for (const lang of ['sv', 'en']) await quitLobby(lang);
   await flow('sv', 1);
   await flow('sv', 0);
   await flow('en', 0);

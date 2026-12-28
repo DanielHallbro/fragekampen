@@ -5,8 +5,8 @@
 #   which nobody else sees until you publish it, and it never touches a release that already exists.
 #   The files are also kept as workflow artifacts for 14 days.
 #
-# Build provenance (actions/attest-build-provenance) lets anyone check that a zip was built here, from a given commit:
-#   gh attestation verify Fragekampen-mac-arm64.zip --repo DanielHallbro/fragekampen
+# Build provenance (actions/attest-build-provenance) lets anyone check that a download was built here, from a given commit:
+#   gh attestation verify Fragekampen-mac-arm64.dmg --repo DanielHallbro/fragekampen
 # On GitHub's free plan attestations only work in public repositories, so that step is skipped while the repo is private.
 # See HANDOFF.md, "CI and releases".
 name: Release
@@ -31,7 +31,8 @@ concurrency:
 jobs:
   build:
     name: Test and build
-    # macOS, because the Mac binaries get an ad-hoc signature with codesign.
+    # macOS, because the Mac app needs codesign (ad-hoc), iconutil and hdiutil (the .dmg).
+    # If the arm64 runners are short of capacity, re-run the job, or use macos-15-intel for one release.
     runs-on: macos-latest
     timeout-minutes: 30
     permissions:
@@ -60,26 +61,43 @@ jobs:
           node --test test/*.test.js
           node test/tools/dom-smoke.js
           node test/tools/music-sim-final.js
-      - name: Build the three apps
+      - name: Build the Mac apps (.dmg) and the Windows zip
         # Downloads Node from nodejs.org (checked against SHASUMS256.txt) and postject from npm into dist/cache/.
+        # The tag becomes the version in the app's Info.plist.
+        env:
+          FRAGEKAMPEN_VERSION: ${{ env.TAG }}
         run: node tools/build.js
       - name: Check the checksums
         working-directory: dist
         run: shasum -a 256 -c SHA256SUMS.txt
-      - name: Play a full game against the packaged Mac app
-        # The runner's own architecture. Phones connect over loopback (with the LAN Host header), so no firewall is involved.
+      - name: Check the disk images
+        # Read-only mount, the app's signature and Info.plist, and the files next to it.
         run: |
-          case "$(uname -m)" in arm64) bin=dist/Fragekampen-mac-arm64 ;; *) bin=dist/Fragekampen-mac-x64 ;; esac
-          E2E_BIN="$bin" E2E_PHONE_ADDR=127.0.0.1 node test/tools/e2e.js
+          for dmg in dist/Fragekampen-mac-*.dmg; do
+            mnt="$(mktemp -d)"
+            hdiutil attach -readonly -nobrowse -mountpoint "$mnt" "$dmg"
+            codesign --verify --deep --strict "$mnt/Fragekampen.app"
+            plutil -lint "$mnt/Fragekampen.app/Contents/Info.plist"
+            test -L "$mnt/Applications" && test -f "$mnt/Instruktioner.txt" && test -f "$mnt/licenses/node-LICENSE.txt"
+            hdiutil detach "$mnt"
+          done
+      - name: Play a full game against the packaged Mac app
+        # The binary inside the .app for the runner's architecture. The full game runs it like the terminal app
+        # (FRAGEKAMPEN_APP=0, set by the test); the app-mode part at the end runs it as the real app (log file, no window).
+        # Phones connect over loopback (with the LAN Host header), so no firewall is involved.
+        run: |
+          case "$(uname -m)" in arm64) arch=mac-arm64 ;; *) arch=mac-x64 ;; esac
+          E2E_BIN="dist/$arch/Fragekampen.app/Contents/MacOS/Fragekampen" E2E_PHONE_ADDR=127.0.0.1 node test/tools/e2e.js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files
           path: |
+            dist/*.dmg
             dist/*.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
-          # The zips are already compressed.
+          # The disk images and the zip are already compressed.
           compression-level: 0
 
   release:
@@ -108,6 +126,7 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
+            release/*.dmg
             release/*.zip
             release/SHA256SUMS.txt
       - name: No attestation while the repo is private
@@ -118,11 +137,11 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          files=(release/*.zip release/SHA256SUMS.txt)
-          notes="Built by GitHub Actions from the source at this tag. Verify a download with:
+          files=(release/*.dmg release/*.zip release/SHA256SUMS.txt)
+          notes="Built by GitHub Actions from the source at this tag. Mac: open the .dmg for your Mac (arm64 = Apple silicon, x64 = Intel) and drag Frågekampen to Applications. Windows: unzip Fragekampen-win-x64.zip. Verify a download with:
           \`\`\`
           shasum -a 256 -c --ignore-missing SHA256SUMS.txt
-          gh attestation verify Fragekampen-mac-arm64.zip --repo ${GH_REPO}
+          gh attestation verify Fragekampen-mac-arm64.dmg --repo ${GH_REPO}
           \`\`\`
           See \"Is this safe?\" in the README."
           if gh release view "$TAG" >/dev/null 2>&1; then

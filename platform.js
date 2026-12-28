@@ -10,7 +10,7 @@ const DATA_DIR_NAME = 'Frågekampen';
 // annars i projektmappen som förut. dataDir (flaggan --data-dir) eller env.FRAGEKAMPEN_HOME väljer en annan datamapp,
 // i båda lägena, med samma innehåll som ~/Frågekampen. Det behövs när koden ligger i en mapp som inte går att skriva i,
 // som när den installeras med Homebrew. Ett ~ först byts mot hemkatalogen.
-// Miljövariablerna STATE_FILE, HISTORY_FILE, EGNA_FILE och SAVED_FILE gäller alltid före.
+// Miljövariablerna STATE_FILE, HISTORY_FILE, EGNA_FILE, SAVED_FILE och LOG_FILE gäller alltid före.
 // own = datamappen är en egen mapp (inte projektmappen), så server.js skapar den.
 // override = där en egen questions.js kan ligga (bara i en egen datamapp, annars null).
 function dataPaths({ sea, home, projectDir, env = {}, platform = process.platform, dataDir }) {
@@ -26,6 +26,8 @@ function dataPaths({ sea, home, projectDir, env = {}, platform = process.platfor
     egna: env.EGNA_FILE || P.join(dir, 'bank', 'egna.json'),
     // Sparade omgångar (saved.js).
     saved: env.SAVED_FILE || P.join(dir, 'saved-boards.json'),
+    // Loggen från Mac-appen (Fragekampen.app), som inte har något textfönster.
+    log: env.LOG_FILE || P.join(dir, 'fragekampen.log'),
     override: own ? P.join(dir, 'questions.js') : null,
   };
 }
@@ -110,6 +112,7 @@ const PROTECTED_DIRS = ['Downloads', 'Desktop', 'Documents'];
 // så att symlänkar inte lurar jämförelsen. Returnerar 'Downloads', 'Desktop', 'Documents', 'translocated' eller null.
 // translocated: macOS App Translocation kör en karantänmärkt app från en slumpad kopia under /private/var/folders/…/AppTranslocation/.
 // Det betyder att appen inte har flyttats från platsen där den laddades ner, så samma råd gäller.
+// volume: appen körs från en monterad skivavbild (.dmg) eller en annan disk under /Volumes/. Ur en .dmg ska den dras till Appar först.
 // Bara macOS. Windows har inga sådana frågor, så där blir det alltid null.
 function protectedLocation(execPath, homedir, platform = process.platform) {
   if (platform !== 'darwin' || !execPath) return null;
@@ -117,6 +120,7 @@ function protectedLocation(execPath, homedir, platform = process.platform) {
   const norm = (p) => p.normalize('NFC').toLowerCase().replace(/\/+$/, '');
   const exe = norm(execPath);
   if (exe.includes('/apptranslocation/')) return 'translocated';
+  if (exe.startsWith('/volumes/')) return 'volume';
   if (!homedir) return null;
   const home = norm(homedir);
   for (const dir of PROTECTED_DIRS) {
@@ -128,8 +132,10 @@ function protectedLocation(execPath, homedir, platform = process.platform) {
 const SV_DIR = { Downloads: 'Hämtade filer', Desktop: 'Skrivbord', Documents: 'Dokument' };
 function protectedLocationTip(kind) {
   if (!kind) return null;
-  const sv = SV_DIR[kind] ? `Då behöver Terminal inte komma åt mappen ${SV_DIR[kind]}.` : 'Då behöver Terminal inte komma åt mappen där den laddades ner.';
-  const en = PROTECTED_DIRS.includes(kind) ? `Then Terminal doesn't need access to your ${kind} folder.` : "Then Terminal doesn't need access to the folder it was downloaded to.";
+  const sv = SV_DIR[kind] ? `Då behöver Terminal inte komma åt mappen ${SV_DIR[kind]}.`
+    : kind === 'volume' ? 'Då fungerar den även när skivavbilden eller disken inte är ansluten.' : 'Då behöver Terminal inte komma åt mappen där den laddades ner.';
+  const en = PROTECTED_DIRS.includes(kind) ? `Then Terminal doesn't need access to your ${kind} folder.`
+    : kind === 'volume' ? 'Then it also works when the disk image or disk is not connected.' : "Then Terminal doesn't need access to the folder it was downloaded to.";
   return [
     '  Tips: Flytta mappen Fragekampen till Appar (Program på äldre Mac) och starta den därifrån.',
     `  ${sv}`,
@@ -138,4 +144,86 @@ function protectedLocationTip(kind) {
   ].join('\n');
 }
 
-module.exports = { dataPaths, expandHome, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip, DATA_DIR_NAME };
+// Mac-appen (Fragekampen.app): den packade filen ligger i Contents/MacOS/ i ett appaket. Då finns inget textfönster:
+// det som skrivs hamnar i loggen, och fel visas i en ruta på skärmen. env.FRAGEKAMPEN_APP=1 eller 0 bestämmer i stället
+// (testerna kör appläget med node server.js, och e2e kör filen i appaketet som vanlig terminalapp).
+function appMode({ sea, execPath = '', env = {} }) {
+  if (env.FRAGEKAMPEN_APP === '1') return true;
+  if (env.FRAGEKAMPEN_APP === '0') return false;
+  return !!sea && /\.app\/Contents\/MacOS\/[^/]+$/.test(execPath);
+}
+
+// Rutan som Mac-appen visar när den körs från skivavbilden eller platsen där den laddades ner (protectedLocation
+// gav 'translocated' eller 'volume'). Först svenska, sedan engelska. Knapparna: avsluta eller fortsätta ändå.
+const MOVE_QUIT = 'Avsluta / Quit';
+const MOVE_GO_ON = 'Fortsätt ändå / Continue anyway';
+function moveAppDialog(kind) {
+  if (kind !== 'translocated' && kind !== 'volume') return null;
+  const where = kind === 'volume' ? ['Frågekampen körs direkt från skivavbilden.', 'Frågekampen is running straight from the disk image.']
+    : ['Frågekampen körs från platsen där den laddades ner.', 'Frågekampen is running from where it was downloaded.'];
+  return {
+    text: [
+      `${where[0]} Flytta den till Appar först:`,
+      'dra Frågekampen till mappen Appar (heter Program på äldre Mac) och öppna den därifrån. Annars kan Macen fråga om lov varje gång.',
+      '',
+      `${where[1]} Move it to Applications first:`,
+      'drag Frågekampen to the Applications folder and open it from there. Otherwise your Mac may ask for permission every time.',
+    ].join('\n'),
+    buttons: [MOVE_QUIT, MOVE_GO_ON],
+    // Avsluta är förvalt, så att Enter inte startar spelet från fel plats.
+    default: MOVE_QUIT,
+  };
+}
+// Argumenten till /usr/bin/osascript för en ruta med text och knappar. Texten skickas som argument (argv),
+// så att citattecken och annat i den aldrig blir AppleScript-kod. Svaret på stdout är "button returned:<knappen>".
+function dialogArgs({ text, buttons = ['OK'], default: def = buttons[buttons.length - 1], icon = 'caution' }) {
+  const list = buttons.map((_, i) => `item ${i + 2} of argv`).join(', ');
+  return [
+    '-e', 'on run argv',
+    '-e', 'activate',
+    '-e', `display dialog (item 1 of argv) with title "Frågekampen" buttons {${list}} default button (item ${buttons.indexOf(def) + 2} of argv) with icon ${icon === 'stop' ? 'stop' : 'caution'}`,
+    '-e', 'end run',
+    '--', text, ...buttons,
+  ];
+}
+// Vilken knapp som trycktes, ur osascripts svar. null om rutan stängdes på annat sätt eller inte gick att visa.
+function dialogAnswer(stdout) {
+  const m = /button returned:(.*)/.exec(String(stdout || ''));
+  return m ? m[1].trim() : null;
+}
+// Om det som svarar på porten är Frågekampen: TV-sidan (GET /tv från datorn själv) har spelets titel och tv.js.
+// Gäller också äldre versioner och Frågekampen från Homebrew eller källkoden.
+function isOurServer(status, body) {
+  const s = String(body || '');
+  return status === 200 && s.includes('<title>Frågekampen</title>') && s.includes('<script src="/tv.js">');
+}
+// Loggen får inte växa för evigt: över max byte flyttas den till <log>.1 (en gammal sparas) när appen startar.
+const LOG_MAX = 1024 * 1024;
+const shouldRotate = (size, max = LOG_MAX) => Number.isFinite(size) && size > max;
+
+// Mac-appen stänger av sig själv om den glöms (bara i appläget; terminalen, Homebrew och källkoden gör som förut).
+// IDLE_TV_MS: ingen TV-sida ansluten så här länge i sträck. IDLE_ACTIVITY_MS: ingen har spelat eller använt väljaren,
+// redigeraren eller de sparade omgångarna så här länge, även om TV:n är öppen. AWAKE_GRACE_MS: caffeinate får vara kvar
+// så här länge efter att sista TV-sidan stängts, så att en omladdning inte startar och stoppar den.
+const IDLE_TV_MS = 15 * 60 * 1000;
+const IDLE_ACTIVITY_MS = 3 * 60 * 60 * 1000;
+const AWAKE_GRACE_MS = 5000;
+// Tiderna, med FRAGEKAMPEN_IDLE_TV_MS och FRAGEKAMPEN_IDLE_ACTIVITY_MS för testerna. Annat än ett positivt heltal ger standardvärdet.
+function idleLimits(env = {}) {
+  const num = (v, d) => (/^[1-9]\d{0,9}$/.test(String(v || '')) ? Number(v) : d);
+  return { tvMs: num(env.FRAGEKAMPEN_IDLE_TV_MS, IDLE_TV_MS), activityMs: num(env.FRAGEKAMPEN_IDLE_ACTIVITY_MS, IDLE_ACTIVITY_MS), graceMs: AWAKE_GRACE_MS };
+}
+// Vad appen ska göra just nu. tvCount = anslutna TV-sidor, tvGoneAt = när den sista stängdes (eller när servern startade,
+// innan någon TV har anslutit; null medan en TV är ansluten), lastActivity = senaste spelhändelsen.
+// tvEver = någon TV-sida har varit ansluten sedan start (innan dess körs inte caffeinate alls).
+// Returnerar { awake, quit }: awake = caffeinate ska köra, quit = null, 'no-tv' eller 'no-activity'.
+// Under ett spel är TV:n ansluten, så 'no-tv' kan inte hända då.
+function idleAction({ now, tvCount, tvGoneAt, lastActivity, tvEver = true, tvMs = IDLE_TV_MS, activityMs = IDLE_ACTIVITY_MS, graceMs = AWAKE_GRACE_MS }) {
+  const gone = tvCount === 0 && Number.isFinite(tvGoneAt) ? now - tvGoneAt : -1;
+  const awake = tvCount > 0 || (tvEver && gone >= 0 && gone < graceMs);
+  if (gone >= tvMs) return { awake, quit: 'no-tv' };
+  if (now - lastActivity >= activityMs) return { awake, quit: 'no-activity' };
+  return { awake, quit: null };
+}
+
+module.exports = { IDLE_TV_MS, IDLE_ACTIVITY_MS, AWAKE_GRACE_MS, idleLimits, idleAction, appMode, moveAppDialog, dialogArgs, dialogAnswer, isOurServer, shouldRotate, LOG_MAX, MOVE_QUIT, MOVE_GO_ON, dataPaths, expandHome, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip, DATA_DIR_NAME };

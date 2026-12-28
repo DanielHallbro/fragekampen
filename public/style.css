@@ -223,6 +223,11 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .lobby .resets { position: absolute; left: 0; bottom: 0; display: flex; gap: 1vh; }
 .lobby .resets button { border: 1px solid var(--line); border-radius: .6vh; padding: 1vh 1.2vw; color: var(--mist); font-size: 1.8vh; }
 .lobby .resets button.warn { color: #ff8580; border-color: #ff8580; }
+/* Spelet är avstängt (Stäng av spelet i lobbyn). */
+.stopped { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; min-height: 80vh; text-align: center; }
+.stopped h1 { font-size: 8.5vh; }
+.stopped p { font-size: 3.4vh; max-width: 40em; }
+.stopped .meta { font-size: 2.4vh; color: var(--mist); }
 
 /* Datorns sidor: kategoriväljaren och redigeraren. Stor nog för TV:n i 1080p, och går att sköta med mus och tangentbord. */
 .desk { font-size: clamp(15px, 2vh, 28px); }

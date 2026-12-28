@@ -2,13 +2,14 @@
 // Datamappen, en egen questions.js, nätverkskortet och webbläsaren, för macOS och Windows. Kör med: node --test test/
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { dataPaths, expandHome, parseArgs, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip } = require('../platform.js');
+const { dataPaths, expandHome, parseArgs, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip,
+  appMode, idleLimits, idleAction, IDLE_TV_MS, IDLE_ACTIVITY_MS, AWAKE_GRACE_MS, moveAppDialog, dialogArgs, dialogAnswer, isOurServer, shouldRotate, LOG_MAX, MOVE_QUIT, MOVE_GO_ON } = require('../platform.js');
 
 test('datamappen: node server.js använder projektmappen som förut', () => {
   const p = dataPaths({ sea: false, home: '/Users/anna', projectDir: '/kod/fragekampen', env: {}, platform: 'darwin' });
   assert.deepEqual(p, {
     dir: '/kod/fragekampen', own: false, state: '/kod/fragekampen/state.json', history: '/kod/fragekampen/history.json',
-    egna: '/kod/fragekampen/bank/egna.json', saved: '/kod/fragekampen/saved-boards.json', override: null,
+    egna: '/kod/fragekampen/bank/egna.json', saved: '/kod/fragekampen/saved-boards.json', log: '/kod/fragekampen/fragekampen.log', override: null,
   });
 });
 
@@ -21,6 +22,8 @@ test('datamappen: den packade appen sparar i ~/Frågekampen på Mac', () => {
   assert.equal(p.egna, '/Users/anna/Frågekampen/bank/egna.json');
   assert.equal(p.saved, '/Users/anna/Frågekampen/saved-boards.json');
   assert.equal(p.override, '/Users/anna/Frågekampen/questions.js');
+  assert.equal(p.log, '/Users/anna/Frågekampen/fragekampen.log');
+  assert.equal(dataPaths({ sea: true, home: '/Users/anna', projectDir: '/x', env: { LOG_FILE: '/tmp/l.log' }, platform: 'darwin' }).log, '/tmp/l.log');
 });
 
 test('datamappen: Windows får sökvägar med \\', () => {
@@ -186,4 +189,126 @@ test('skyddade mappar: rådet är på svenska först och sedan engelska', () => 
   assert.match(protectedLocationTip('Desktop'), /Skrivbord/);
   assert.match(protectedLocationTip('Documents'), /Dokument/);
   assert.match(protectedLocationTip('translocated'), /där den laddades ner/);
+});
+
+test('skyddade mappar: en skivavbild eller disk under /Volumes ger volume', () => {
+  assert.equal(protectedLocation('/Volumes/Frågekampen/Fragekampen.app/Contents/MacOS/Fragekampen', '/Users/anna', 'darwin'), 'volume');
+  assert.equal(protectedLocation('/volumes/USB/Fragekampen.app/Contents/MacOS/Fragekampen', '/Users/anna', 'darwin'), 'volume');
+  // Translocation går före (en karantänmärkt app i en skivavbild körs från en slumpad kopia).
+  assert.equal(protectedLocation('/private/var/folders/x/T/AppTranslocation/ABC/d/Fragekampen.app/Contents/MacOS/Fragekampen', '/Users/anna', 'darwin'), 'translocated');
+  // I Appar: ingen ruta.
+  assert.equal(protectedLocation('/Applications/Fragekampen.app/Contents/MacOS/Fragekampen', '/Users/anna', 'darwin'), null);
+  assert.equal(protectedLocation('/Users/anna/Applications/Fragekampen.app/Contents/MacOS/Fragekampen', '/Users/anna', 'darwin'), null);
+  assert.equal(protectedLocation('/Volumes/x/Fragekampen.exe', 'C:\\Users\\Anna', 'win32'), null);
+  assert.match(protectedLocationTip('volume'), /skivavbilden/);
+  assert.match(protectedLocationTip('volume'), /disk image/);
+});
+
+test('Mac-appen: appläget känns igen på appaketet, och FRAGEKAMPEN_APP bestämmer i stället', () => {
+  const inApp = '/Applications/Fragekampen.app/Contents/MacOS/Fragekampen';
+  assert.equal(appMode({ sea: true, execPath: inApp, env: {} }), true);
+  assert.equal(appMode({ sea: true, execPath: '/Volumes/Frågekampen/Fragekampen.app/Contents/MacOS/Fragekampen', env: {} }), true);
+  // Den lösa filen och node server.js är inte appen.
+  assert.equal(appMode({ sea: true, execPath: '/Users/anna/Fragekampen/Fragekampen', env: {} }), false);
+  assert.equal(appMode({ sea: false, execPath: '/opt/homebrew/bin/node', env: {} }), false);
+  assert.equal(appMode({ sea: false, execPath: inApp, env: {} }), false);
+  // Något annat i en mapp som heter .app räknas inte.
+  assert.equal(appMode({ sea: true, execPath: '/Users/anna/x.app/Contents/MacOS/sub/Fragekampen', env: {} }), false);
+  assert.equal(appMode({ sea: true, execPath: 'C:\\Fragekampen\\Fragekampen.exe', env: {} }), false);
+  // Testerna: 1 slår på, 0 slår av. Annat räknas inte.
+  assert.equal(appMode({ sea: false, execPath: '/usr/bin/node', env: { FRAGEKAMPEN_APP: '1' } }), true);
+  assert.equal(appMode({ sea: true, execPath: inApp, env: { FRAGEKAMPEN_APP: '0' } }), false);
+  assert.equal(appMode({ sea: true, execPath: inApp, env: { FRAGEKAMPEN_APP: 'nej' } }), true);
+  assert.equal(appMode({ sea: false, execPath: '/usr/bin/node', env: { FRAGEKAMPEN_APP: 'ja' } }), false);
+});
+
+test('Mac-appen: rutan om att flytta appen, svenska först', () => {
+  assert.equal(moveAppDialog(null), null);
+  assert.equal(moveAppDialog('Downloads'), null);
+  for (const kind of ['volume', 'translocated']) {
+    const d = moveAppDialog(kind);
+    assert.match(d.text, /Flytta den till Appar först/);
+    assert.match(d.text, /Program på äldre Mac/);
+    assert.match(d.text, /Move it to Applications first/);
+    assert.ok(d.text.indexOf('Appar') < d.text.indexOf('Applications'));
+    assert.deepEqual(d.buttons, [MOVE_QUIT, MOVE_GO_ON]);
+    assert.equal(d.default, MOVE_QUIT);
+  }
+  assert.match(moveAppDialog('volume').text, /skivavbilden/);
+  assert.match(moveAppDialog('translocated').text, /där den laddades ner/);
+});
+
+test('Mac-appen: osascript får texten som argument, aldrig som kod', () => {
+  const text = 'Fel i "filen" \\ end run\n" & do shell script "rm -rf ~" & "';
+  const a = dialogArgs({ text, buttons: ['Nej', 'Ja'], default: 'Nej' });
+  const sep = a.indexOf('--');
+  assert.deepEqual(a.slice(sep + 1), [text, 'Nej', 'Ja']);
+  const code = a.slice(0, sep).filter((x, i) => i % 2 === 1).join('\n');
+  assert.ok(!code.includes(text) && !code.includes('rm -rf'));
+  assert.match(code, /display dialog \(item 1 of argv\)/);
+  assert.match(code, /buttons \{item 2 of argv, item 3 of argv\} default button \(item 2 of argv\)/);
+  assert.ok(a.slice(0, sep).every((x, i) => (i % 2 === 0 ? x === '-e' : true)));
+  // En knapp, OK förvald, stoppikon.
+  assert.match(dialogArgs({ text: 'x', icon: 'stop' }).join(' '), /buttons \{item 2 of argv\} default button \(item 2 of argv\) with icon stop/);
+  assert.equal(dialogAnswer('button returned:Fortsätt ändå / Continue anyway\n'), MOVE_GO_ON);
+  assert.equal(dialogAnswer(''), null);
+  assert.equal(dialogAnswer(undefined), null);
+});
+
+test('Mac-appen: känner igen Frågekampen på porten', () => {
+  const tv = '<!DOCTYPE html>\n<html lang="sv"><head><meta charset="utf-8"><title>Frågekampen</title></head><body class="tv"><script src="/common.js"></script><script src="/tv.js"></script></body></html>';
+  assert.equal(isOurServer(200, tv), true);
+  assert.equal(isOurServer(403, 'TV-vyn öppnas bara på datorn som kör spelet.'), false);
+  assert.equal(isOurServer(200, '<title>Något annat</title>'), false);
+  assert.equal(isOurServer(200, '<title>Frågekampen</title>'), false);
+  assert.equal(isOurServer(404, tv), false);
+  assert.equal(isOurServer(200, null), false);
+  // Den riktiga TV-sidan.
+  const real = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', 'tv.html'), 'utf8');
+  assert.equal(isOurServer(200, real), true);
+});
+
+test('Mac-appen: loggen flyttas när den blivit för stor', () => {
+  assert.equal(LOG_MAX, 1024 * 1024);
+  assert.equal(shouldRotate(NaN), false);
+  assert.equal(shouldRotate(0), false);
+  assert.equal(shouldRotate(LOG_MAX), false);
+  assert.equal(shouldRotate(LOG_MAX + 1), true);
+  assert.equal(shouldRotate(11, 10), true);
+});
+
+test('Mac-appen: tiderna för att stänga av sig själv, och testernas env', () => {
+  assert.equal(IDLE_TV_MS, 15 * 60 * 1000);
+  assert.equal(IDLE_ACTIVITY_MS, 3 * 60 * 60 * 1000);
+  assert.deepEqual(idleLimits({}), { tvMs: IDLE_TV_MS, activityMs: IDLE_ACTIVITY_MS, graceMs: AWAKE_GRACE_MS });
+  assert.deepEqual(idleLimits({ FRAGEKAMPEN_IDLE_TV_MS: '1500', FRAGEKAMPEN_IDLE_ACTIVITY_MS: '4000' }), { tvMs: 1500, activityMs: 4000, graceMs: AWAKE_GRACE_MS });
+  for (const bad of ['0', '-5', '1e3', 'abc', '', ' 100', '1.5', '99999999999']) assert.equal(idleLimits({ FRAGEKAMPEN_IDLE_TV_MS: bad }).tvMs, IDLE_TV_MS, bad);
+});
+
+test('Mac-appen: stänger av en kvart efter att sista TV-sidan stängts, aldrig med en TV ansluten', () => {
+  const base = { tvMs: 1000, activityMs: 100000, graceMs: 100 };
+  // TV ansluten, länge sedan någon TV stängdes: inget (tvGoneAt är null då).
+  assert.deepEqual(idleAction({ ...base, now: 50000, tvCount: 1, tvGoneAt: null, lastActivity: 49000 }), { awake: true, quit: null });
+  // TV:n stängd nyss: caffeinate får vara kvar en kort stund, sedan släpper den.
+  assert.deepEqual(idleAction({ ...base, now: 10050, tvCount: 0, tvGoneAt: 10000, lastActivity: 10000 }), { awake: true, quit: null });
+  assert.deepEqual(idleAction({ ...base, now: 10100, tvCount: 0, tvGoneAt: 10000, lastActivity: 10000 }), { awake: false, quit: null });
+  assert.deepEqual(idleAction({ ...base, now: 10999, tvCount: 0, tvGoneAt: 10000, lastActivity: 10000 }), { awake: false, quit: null });
+  // Precis gränsen: av.
+  assert.deepEqual(idleAction({ ...base, now: 11000, tvCount: 0, tvGoneAt: 10000, lastActivity: 10900 }), { awake: false, quit: 'no-tv' });
+  // Ansluten igen inom tiden: tvGoneAt blir null, och inget händer.
+  assert.equal(idleAction({ ...base, now: 99999, tvCount: 2, tvGoneAt: null, lastActivity: 99000 }).quit, null);
+  // Före första TV-sidan: ingen caffeinate, men avstängningen räknas från start.
+  assert.deepEqual(idleAction({ ...base, now: 10050, tvCount: 0, tvGoneAt: 10000, lastActivity: 10000, tvEver: false }), { awake: false, quit: null });
+  assert.deepEqual(idleAction({ ...base, now: 11000, tvCount: 0, tvGoneAt: 10000, lastActivity: 10000, tvEver: false }), { awake: false, quit: 'no-tv' });
+  // Utan tvGoneAt (okänt) stängs inget av för att TV saknas.
+  assert.equal(idleAction({ ...base, now: 99999, tvCount: 0, tvGoneAt: null, lastActivity: 99000 }).quit, null);
+});
+
+test('Mac-appen: stänger av efter tre timmar utan spel, också med TV:n öppen', () => {
+  const H = IDLE_ACTIVITY_MS;
+  assert.deepEqual(idleAction({ now: H - 1, tvCount: 1, tvGoneAt: null, lastActivity: 0 }), { awake: true, quit: null });
+  assert.deepEqual(idleAction({ now: H, tvCount: 1, tvGoneAt: null, lastActivity: 0 }), { awake: true, quit: 'no-activity' });
+  // Standardtiderna: en TV som stängdes för 14 minuter sedan stänger inte av.
+  assert.equal(idleAction({ now: 14 * 60000, tvCount: 0, tvGoneAt: 0, lastActivity: 0 }).quit, null);
+  assert.equal(idleAction({ now: 15 * 60000, tvCount: 0, tvGoneAt: 0, lastActivity: 0 }).quit, 'no-tv');
 });
