@@ -11,46 +11,61 @@ const { createGame, checkBoards } = require('./game.js');
 const { loadAll, catCounts, boardIds } = require('./bank.js');
 const { upsertOwn, deleteOwn, saveOwn, catMap, upsertCat, deleteCat, MAX_OWN, MAX_OWN_CATS } = require('./egna.js');
 const { createHistory, loadHistory, saveHistory } = require('./history.js');
+const { dataPaths, questionsSource, pickLan, openCommand } = require('./platform.js');
 
-// De egna frågorna och kategorierna från redigeraren. JSON som servern skriver, och som aldrig körs.
-const EGNA_FILE = process.env.EGNA_FILE || path.join(__dirname, 'bank', 'egna.json');
-// Frågebanken (bank/*.js och egna frågor) och omgångarna (questions.js). Id i omgångarna slås upp i banken.
-// Nya filer i bank/ läses när servern startar.
-const loaded = loadAll(__dirname, { egnaFile: EGNA_FILE });
-if (loaded.error) {
-  console.error(`${loaded.error}\nRätta filen och starta igen. Se README.md och HANDOFF.md för hur den ska se ut.`);
+// Den packade appen (tools/build.js) är en enda fil med Node och spelet i. Då finns sidorna och frågorna inbyggda,
+// och spelet sparas i ~/Frågekampen. Med node server.js är allt som förut, i projektmappen.
+const SEA = (() => { try { return require('node:sea').isSea(); } catch { return false; } })();
+const EMBEDDED = SEA ? require('fragekampen:embedded') : null;
+// Stoppar servern med ett fel. Den packade appen startas med ett dubbelklick, och fönstret ska inte stängas
+// innan man hunnit läsa felet (på Windows stängs det direkt när programmet slutar).
+function fatal(msg) {
+  console.error(msg);
+  if (SEA && process.stdin.isTTY) {
+    console.error('\nTryck Enter för att stänga. / Press Enter to close.');
+    try { fs.readSync(0, Buffer.alloc(64)); } catch { /* inget att vänta på */ }
+  }
   process.exit(1);
 }
+const PATHS = dataPaths({ sea: SEA, home: os.homedir(), projectDir: __dirname, env: process.env });
+if (SEA) {
+  try {
+    fs.mkdirSync(PATHS.dir, { recursive: true, mode: 0o700 });
+    if (!process.env.EGNA_FILE) fs.mkdirSync(path.dirname(PATHS.egna), { recursive: true, mode: 0o700 });
+  } catch (e) { fatal(`Kunde inte skapa mappen ${PATHS.dir}: ${e.message}`); }
+}
+const HOW = SEA ? 'Se instruktionerna, eller README.md på GitHub.' : 'Se README.md och HANDOFF.md för hur den ska se ut.';
+
+// De egna frågorna och kategorierna från redigeraren. JSON som servern skriver, och som aldrig körs.
+const EGNA_FILE = PATHS.egna;
+// Omgångarna: en questions.js i ~/Frågekampen går före de inbyggda i den packade appen. Den körs som kod.
+const Q_SOURCE = questionsSource({ override: PATHS.override, builtIn: path.join(__dirname, 'questions.js'), exists: (f) => fs.existsSync(f) });
+const Q_NAME = Q_SOURCE.custom ? Q_SOURCE.file : 'questions.js';
+if (Q_SOURCE.custom) {
+  console.log(`Använder dina egna omgångar från ${Q_SOURCE.file} i stället för de inbyggda.\n`
+    + 'Filen körs som kod, så använd bara en fil som du har skrivit själv eller litar på. Ta bort eller byt namn på den för att få tillbaka de inbyggda omgångarna.\n'
+    + `Using your own rounds from ${Q_SOURCE.file} instead of the built-in ones.`);
+}
+// Frågebanken (bank/*.js och egna frågor) och omgångarna (questions.js). Id i omgångarna slås upp i banken.
+// Nya filer i bank/ läses när servern startar.
+const loaded = loadAll(__dirname, { egnaFile: EGNA_FILE, questionsFile: Q_SOURCE.custom ? Q_SOURCE.file : undefined, readdir: EMBEDDED ? EMBEDDED.readdir : undefined });
+if (loaded.error) fatal(`${loaded.error}\nRätta filen och starta igen. ${HOW}`);
 const { bank: BANK, boards: QUESTIONS, base: BASE, baseCats: BASE_CATS } = loaded;
 let OWN = loaded.own, OWN_CATS = loaded.ownCats;
 const problem = checkBoards(QUESTIONS);
-if (problem) {
-  console.error(`Fel i questions.js: ${problem}\nRätta filen och starta igen. Se README.md för hur den ska se ut.`);
-  process.exit(1);
-}
+if (problem) fatal(`Fel i ${Q_NAME}: ${problem}\nRätta filen och starta igen. ${SEA ? HOW : 'Se README.md för hur den ska se ut.'}`);
 
 const PORT = Number(process.env.PORT) || 3000;
 // Nedräkning i sekunder innan knapparna öppnas, 1 till 10.
 const COUNTDOWN = Math.min(10, Math.max(1, Number(process.env.COUNTDOWN) || 3));
-const STATE_FILE = process.env.STATE_FILE || path.join(__dirname, 'state.json');
+const STATE_FILE = PATHS.state;
 // Vilka frågor som använts i vilken omgång, och statistiken per fråga.
-const HISTORY_FILE = process.env.HISTORY_FILE || path.join(__dirname, 'history.json');
+const HISTORY_FILE = PATHS.history;
 // Bara en privat adress används, så servern lyssnar inte på t.ex. VPN.
-function lanIp() {
-  if (process.env.HOST_IP) return process.env.HOST_IP;
-  const isPrivate = (a) => /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a);
-  const found = [];
-  for (const [name, list] of Object.entries(os.networkInterfaces())) {
-    if (/^(utun|bridge|vmnet|docker|veth|br-|tailscale|vbox)/i.test(name)) continue;
-    for (const i of list) if (i.family === 'IPv4' && !i.internal && isPrivate(i.address)) found.push([name, i.address]);
-  }
-  found.sort((a, b) => /^en\d/.test(b[0]) - /^en\d/.test(a[0]) || a[0].localeCompare(b[0]));
-  return found[0] && found[0][1];
-}
-const LAN = lanIp();
+const LAN = process.env.HOST_IP || pickLan(os.networkInterfaces());
 if (!LAN) {
-  console.error('Hittar inget wifi. Anslut datorn, eller ange adressen: HOST_IP=192.168.x.x node server.js');
-  process.exit(1);
+  fatal(SEA ? 'Hittar inget wifi. Anslut datorn till samma wifi som mobilerna och starta igen.\nNo wifi found. Connect the computer to the same wifi as the phones and start again.'
+    : 'Hittar inget wifi. Anslut datorn, eller ange adressen: HOST_IP=192.168.x.x node server.js');
 }
 const LOCAL_HOST = `localhost:${PORT}`;
 const LAN_HOST = `${LAN}:${PORT}`;
@@ -127,7 +142,7 @@ const STATIC = {
 // Sidor som bara öppnas på datorn som kör spelet.
 const TV_ONLY = new Set(['/tv', '/tv/kategorier', '/tv/egna']);
 const FILES = Object.fromEntries(Object.entries(STATIC).map(([url, [f, type]]) =>
-  [url, { type, body: fs.readFileSync(path.join(__dirname, 'public', f)) }]));
+  [url, { type, body: SEA ? EMBEDDED.asset(`public/${f}`) : fs.readFileSync(path.join(__dirname, 'public', f)) }]));
 const HEADERS = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; img-src 'self' data:; media-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store',
@@ -316,13 +331,35 @@ function listen(addr) {
   srv.headersTimeout = 10000;
   srv.requestTimeout = 15000;
   srv.on('error', (e) => {
-    console.error(e.code === 'EADDRINUSE' ? `Port ${PORT} används redan. Prova: PORT=3001 node server.js` : e.message);
-    process.exit(1);
+    if (e.code !== 'EADDRINUSE') fatal(e.message);
+    fatal(SEA ? `Port ${PORT} används redan. Frågekampen är kanske redan igång i ett annat fönster: använd det, eller stäng det och starta igen.\n`
+      + `Port ${PORT} is already in use. Frågekampen may already be running in another window.`
+      : `Port ${PORT} används redan. Prova: PORT=3001 node server.js`);
   });
   return new Promise((ok) => { srv.listen(PORT, addr, ok); });
 }
 Promise.all([listen('127.0.0.1'), listen(LAN)]).then(() => {
   const url = `http://${LOCAL_HOST}/tv`;
-  console.log(`\nFrågekampen är igång!\nTV-vyn:   ${url}\nMobiler:  ${LAN_HOST} (skanna QR-koden)\nAvsluta:  Ctrl+C\n`);
-  if (process.platform === 'darwin' && !process.env.NO_OPEN) spawn('open', [url], { stdio: 'ignore' });
+  if (!SEA) console.log(`\nFrågekampen är igång!\nTV-vyn:   ${url}\nMobiler:  ${LAN_HOST} (skanna QR-koden)\nAvsluta:  Ctrl+C\n`);
+  else {
+    console.log([
+      '', '  Frågekampen är igång!', '',
+      `  TV-vyn:   ${url}   (öppnas i webbläsaren)`,
+      `  Mobiler:  ${LAN_HOST}   (skanna QR-koden på TV:n, samma wifi som datorn)`, '',
+      '  Låt det här fönstret vara öppet medan ni spelar.',
+      '  Stäng fönstret när ni vill sluta spela.', '',
+      `  Spelet sparas i ${PATHS.dir}`, '',
+      '  ---', '',
+      '  Frågekampen is running!', '',
+      `  TV view:  ${url}   (opens in the browser)`,
+      `  Phones:   scan the QR code on the TV (same wifi as this computer)`, '',
+      '  Keep this window open while you play.',
+      '  Close this window to quit.', '',
+    ].join('\n'));
+  }
+  // Webbläsaren öppnas på Mac, och på Windows i den packade appen.
+  const open = !process.env.NO_OPEN && (SEA || process.platform === 'darwin') && openCommand(process.platform, url);
+  if (open) spawn(open[0], open[1], { stdio: 'ignore', ...open[2] }).on('error', () => console.log(`Öppna ${url} i webbläsaren.`)).unref();
+  // Skärmen ska inte somna mitt i spelet. caffeinate slutar av sig själv när servern stängs (-w).
+  if (SEA && process.platform === 'darwin') spawn('caffeinate', ['-dimsu', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', () => {}).unref();
 });

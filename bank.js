@@ -35,11 +35,12 @@ function checkText(o, at) {
 
 // Läser bank/categories.js och alla andra .js-filer i mappen. Varje fil ska exportera en lista med frågor.
 // files[i] är filen som questions[i] kom från, för felmeddelanden.
-function loadBank(folder) {
+// readdir listar mappen. Den packade appen (tools/build.js) ger en som listar de inbyggda filerna.
+function loadBank(folder, { readdir } = {}) {
   const fs = require('node:fs'), path = require('node:path'), dir = path.resolve(folder);
   const cats = require(path.join(dir, 'categories.js'));
   const questions = [], files = [];
-  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js') && x !== 'categories.js').sort()) {
+  for (const f of (readdir || fs.readdirSync)(dir).filter((x) => x.endsWith('.js') && x !== 'categories.js').sort()) {
     const list = require(path.join(dir, f));
     if (!Array.isArray(list)) throw new Error(`bank/${f} ska exportera en lista med frågor.`);
     for (const q of list) { questions.push(q); files.push(`bank/${f}`); }
@@ -304,10 +305,11 @@ module.exports = { loadBank, checkBank, checkText, resolveBoards, effLevel, make
 // egnaFile: de egna frågorna och kategorierna (bank/egna.json). De läses bara om filen anges och finns. base är frågorna från
 // bank/*.js och own de egna. baseCats är bank/categories.js och ownCats de egna kategorierna ([{ id, sv, en? }]).
 // bank.cats har båda, och en egen kategori har own: true. checkBoards i game.js kontrollerar sedan omgångarna.
-function loadAll(dir, { egnaFile } = {}) {
+// questionsFile: en annan questions.js än projektmappens (användarens egen i den packade appen). readdir: se loadBank.
+function loadAll(dir, { egnaFile, questionsFile, readdir } = {}) {
   const path = require('node:path'), root = path.resolve(dir);
   let bank, raw, own = [], ownCats = [];
-  try { bank = loadBank(path.join(root, 'bank')); } catch (e) { return { error: `Kunde inte läsa frågebanken: ${e.message}` }; }
+  try { bank = loadBank(path.join(root, 'bank'), { readdir }); } catch (e) { return { error: `Kunde inte läsa frågebanken: ${e.message}` }; }
   const reserved = Object.keys(bank.cats || {}).find((id) => OWN_CAT_ID.test(id));
   if (reserved) return { error: `Fel i frågebanken: bank/categories.js: id som "${reserved}" är till för egna kategorier. Välj ett annat id.` };
   const bad = checkBank(bank);
@@ -321,7 +323,8 @@ function loadAll(dir, { egnaFile } = {}) {
     ownCats = r.cats;
     bank = { cats: E.catMap(baseCats, ownCats), questions: [...base, ...own], files: [...bank.files, ...own.map(() => OWN_FILE)] };
   }
-  try { raw = require(path.join(root, 'questions.js')); } catch (e) { return { error: `Kunde inte läsa questions.js: ${e.message}` }; }
+  const qFile = questionsFile || path.join(root, 'questions.js');
+  try { raw = require(qFile); } catch (e) { return { error: `Kunde inte läsa ${questionsFile ? qFile : 'questions.js'}: ${e.message}` }; }
   const r = resolveBoards(raw, bank);
   if (r.error) return { error: `Fel i questions.js: ${r.error}` };
   return { bank, boards: r.boards, base, own, baseCats, ownCats };

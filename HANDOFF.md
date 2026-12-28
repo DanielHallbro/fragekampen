@@ -83,6 +83,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **`egna.js`:** own questions and own categories (`bank/egna.json`). Pure: `normalizeOwn`, `upsertOwn`, `deleteOwn`, `sameAnswer`, `catMap`, `normalizeCat`, `upsertCat`, `deleteCat`; file: `loadOwn`, `saveOwn` (atomic tmp+rename, 0600). Caps: `MAX_OWN` 2000 questions, text lengths in `MAX`, 12 accepts, 5 sources, 5 categories per question, `MAX_OWN_CATS` 200 own categories, `MAX_CAT_NAME` 40 characters.
 - **`history.js`:** `createHistory({ data, save })` is the interface game.js gets (`data()`, `start(ids)`, `record(id, ok)`, `clear()`); `loadHistory`/`saveHistory` do the file (atomic tmp+rename, 0600). Tests use it in memory.
 - **`createGame` extras:** `bank`, `history` and `rand` (0 ≤ x < 1) are injected. Lobby action `random` (TV or host, with `seq`) calls `makeBoard`, stores the board in id form as `S.rnd` (so state.json resumes it) and selects it. It is shown last in the lobby list with `random: true`. If the bank can't fill even one category, `S.notice` (sv+en) is shown to TV and host only.
+- **`platform.js`:** pure helpers for the packaged app and both OSes: `dataPaths` (data folder and file paths, env overrides), `questionsSource` (the questions.js override), `pickLan` (LAN IP, macOS and Windows interface names), `openCommand` (browser). See "Packaging".
 - **`server.js`:** HTTP and SSE, QR tokens, sessions (HttpOnly cookie, hashed), Host/Origin checks, strict CSP, rate limits. It listens only on localhost and the LAN IP. `/tv`, `/tv/kategorier`, `/tv/egna` and the picker/editor API are localhost only (remote 127.0.0.1 and `Host: localhost:PORT`, same rule as the TV).
 - **`public/`:**
   - `tv.js` (TV), `player.js` (host and player phones);
@@ -93,7 +94,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Language** is per device (localStorage `sprak`). The TV in English shows English big and Swedish small. The host phone always shows both.
 
 ## Tests
-- `node --test test/*.test.js`: unit tests for game.js, bank.js, egna.js and history.js (75 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. `test/fixture-bank.js` is a small bank for generator tests.
+- `node --test test/*.test.js`: unit tests for game.js, bank.js, egna.js, history.js and platform.js (84 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. `test/fixture-bank.js` is a small bank for generator tests.
 - `node test/tools/dom-smoke.js`: renders every phase of tv.js and player.js, plus the picker and the editor (search, pick, "Slumpa resten", an unfillable build, a real build, save with the duplicate-answer warning, language switch keeping the draft, delete; own categories: the "Egen" marker and counts in the picker, "Slumpa resten" with "Bara egna frågor", a build from an own category, and the editor's category section with add, duplicate name, rename, delete refused while in use, delete), against a fake DOM, in sv and en, and flags Swedish text left in English mode.
 - `node test/tools/music-sim-final.js`: simulates the final track's timing.
 - `node test/tools/e2e.js`: a full game against a real server on port 3999, using a temp copy of the project. It checks:
@@ -119,11 +120,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 4. **Next session:** play Omgång 3 + 4, or try random and picked boards.
    - **Feedback still pending:** the difficulty of Omgång 3–5, the new reaction-time list, the final's 1 tick/s, the negative bars, the double splash, the tiebreak, and the picker/editor pages in Brave.
    - **After a session:** the statistics in history.json start adjusting levels after 3 plays of a question.
-5. **Packaging**, decided but done LAST:
-   - a Node 22 single executable, one double-click file each for Mac and Windows, built from the Mac;
-   - all boards included;
-   - a `questions.js` next to the file overrides the built-in boards;
-   - a short Swedish instruction sheet covering the unsigned-app warning, the firewall prompt and same wifi.
+5. **Packaging:** built 2026-12-28, see "Packaging" below. Still open: test on Windows and an Intel Mac, and attach the zips to a GitHub Release.
 6. **Maybe later:** a catch-up rule in the final when one team leads hugely. In Omgång 2 the leader couldn't lose before the final even started.
 7. **Real-device checks** still pending:
    - sync and lighting on iPhone after sleep;
@@ -247,3 +244,48 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **API** (same protections as `/api/egna`: localhost only, Host/Origin/content-type, 16 KB, 10/s): `POST /api/egna/kategori` `{ sv, en?, id? }` (create, or rename with `id`) → `{ ok, category }`; `POST /api/egna/kategori/delete` `{ id }` → `{ ok }`. Errors 400 `{ error, error_en }`. `GET /api/egna` also returns `ownCats` and `maxCats`.
 - **Live reload:** `storeOwn` swaps `BANK.cats` and `BANK.questions` and calls `game.bankChanged()`, which now also renames own categories on the saved random/custom board (`renameCats`). A deleted category keeps its old heading on a saved board; its squares are repaired as before. `boardHash` uses `baseCats` (same value as before), so own categories never reset a saved game.
 - **UI:** editor, top of the left column: list (name, how many questions use it, Byt namn, Ta bort in two clicks), two name fields and Lägg till / Spara namnet / Avbryt. Checkboxes for own categories get the "Egen" marker (`.ownmark`, new CSS rules; the picker's `.cat` rules are unchanged). The picker shows the marker in the list and the slots.
+
+## Packaging (built 2026-12-28)
+
+One double-click file per platform, made with Node's Single Executable Applications (SEA). The binaries are not in git: they go in `dist/` (gitignored) and are attached to a GitHub Release.
+
+### Build
+- `node tools/build.js [--targets mac-arm64,mac-x64,win-x64] [--no-zip]`, on a Mac with Node 22. No dependencies are added to the repo.
+- Needs the network: nodejs.org (Node binaries) and registry.npmjs.org (`npx postject`). In Claude Code it ran inside the sandbox with those two hosts allowed. npm's cache is pointed at `dist/cache/npm`, because the sandbox can't write `~/.npm`.
+- Steps:
+  1. validates the bank and boards (`loadAll` + `checkBoards`) and stops on errors;
+  2. builds `bundle.js`: `tools/sea-runtime.js` with the source of every root `*.js` and `bank/*.js` inlined as strings (`bank/egna.json`, `state.json`, `history.json` are never included);
+  3. writes the sea-config with `public/*`, `licenses/*` and `LICENSE` as SEA assets, `useSnapshot: false` and `useCodeCache: false` (so one blob works for every platform), and runs `node --experimental-sea-config`;
+  4. downloads Node for each target in the **same version as the local `node`** (the blob format is tied to it), checks it against `SHASUMS256.txt` and caches it in `dist/cache/<version>/`;
+  5. macOS: `codesign --remove-signature`, `npx postject@1.0.0-alpha.6 … --macho-segment-name NODE_SEA`, then ad-hoc `codesign --sign - --identifier fragekampen` and `codesign --verify`;
+  6. Windows: strips node.exe's Authenticode signature in JS (zeroes the PE certificate table, which would be invalid after injection anyway), then postject. No signing;
+  7. writes `dist/Fragekampen-mac-arm64`, `dist/Fragekampen-mac-x64`, `dist/Fragekampen-win-x64.exe`, a zip of each (folder `Fragekampen/` with the binary, `Instruktioner.txt` made from `docs/INSTALLATION.sv.md`, and `licenses/`), and `dist/SHA256SUMS.txt`. The zips are written by a small zip writer in build.js and keep the exec bit.
+- Sizes (Node 22.24.0): mac-arm64 108 MB (zip 35 MB), mac-x64 111 MB (zip 37 MB), win-x64 84 MB (zip 32 MB).
+
+### How the bundle works
+- Inside a SEA, `require` only loads built-in modules. `tools/sea-runtime.js` gives each embedded file its own `require` that resolves `./x` against a virtual folder (`/fragekampen-inbyggd`, not on disk) and runs the source with `vm.compileFunction` (the usual CommonJS wrapper). So server.js, bank.js and the rest run unchanged, with `__dirname` set to the virtual folder.
+- `require('fragekampen:embedded')` gives server.js `readdir` (lists the embedded `bank/`, passed to `loadAll` as the `readdir` option) and `asset(name)` (`sea.getAsset` as a Buffer, used for `public/`).
+- A path outside the virtual folder is read from disk. That is how the user's `questions.js` override loads. A relative `require` in it that has no file on disk falls back to the embedded file, so `require('./questions-expat.js')` keeps working in a copy of questions.js.
+
+### In the packaged app (`require('node:sea').isSea()`)
+- **Data folder:** `~/Frågekampen/` (macOS and Windows, `os.homedir()`), created with mode 0700, plus `bank/` for `egna.json`. `state.json`, `history.json` and `bank/egna.json` live there. `STATE_FILE`, `HISTORY_FILE`, `EGNA_FILE`, `PORT`, `HOST_IP`, `COUNTDOWN` and `NO_OPEN` still override.
+- **Override:** if `~/Frågekampen/questions.js` exists it replaces the built-in boards, with a Swedish (and English) line at startup and the same validation; errors name the file. It is executed as code with full rights, so only use your own file. Changing it resets a saved game to the lobby (the board hash changes), like editing questions.js does.
+- Opens the browser (`open` on macOS, `cmd /c start "" <url>` on Windows) and on macOS runs `caffeinate -dimsu -w <pid>` so the screen stays awake; it exits with the server.
+- Prints a Swedish and English message: the TV URL, keep this window open, close it to quit, where the game is saved. Fatal errors (no wifi, port busy, a bad questions.js) wait for Enter before exiting, so a double-clicked window doesn't vanish before the message can be read.
+- `node server.js` is unchanged in dev mode, except that the LAN detection now also knows Windows interface names (prefers `en*`, then `Wi-Fi`/`WLAN`, then `Ethernet`; skips WSL/Hyper-V, VirtualBox, VMware, Bluetooth and VPN adapters).
+
+### What happens on double-click
+- **macOS:** Finder opens Terminal, which runs the binary; the text window stays open while the game runs. Closing it asks to terminate the process. First start of a downloaded (quarantined) file: Gatekeeper blocks it. Right-click → Open works on older macOS; on macOS 15 and later the user clicks Done and then System Settings → Privacy & Security → Open Anyway. With the application firewall on, macOS asks to allow incoming connections; until it is allowed, phones can't reach the LAN address (the TV on localhost still works).
+- **Windows:** a console window opens and the browser opens the TV view. SmartScreen shows "Windows protected your PC" first (More info → Run anyway), then Windows Defender Firewall asks to allow access (private networks). Closing the console window quits.
+
+### Tests
+- Unit tests for `platform.js` in `test/platform.test.js`.
+- `E2E_BIN=dist/Fragekampen-mac-arm64 node test/tools/e2e.js` runs the whole e2e against the binary (HOME is set to the scratch folder). `E2E_PHONE_ADDR=127.0.0.1` makes the phones connect over loopback with the LAN Host header, for when the firewall hasn't allowed a fresh build yet. The binary must be built from the same source as the checkout. Sandbox off (it binds ports).
+
+### Known limits
+- Not notarized or signed with a developer certificate, so the warnings above remain. Every rebuild is a new binary, so the macOS firewall asks again.
+- The Intel Mac and Windows builds were only checked structurally on the build Mac (codesign verify, PE headers, the SEA fuse); they have not been run.
+- About 85–110 MB per binary, since each holds a whole Node.
+- `SHASUMS256.txt` is fetched over HTTPS but its GPG signature is not checked.
+- Windows: clicking inside the console window starts QuickEdit "select" mode, which pauses console output until Escape (not checked whether it can also stall the server). Fatal-error "press Enter" waiting is also untested there.
+- New `bank/*.js` files need a rebuild; the bank is fixed inside the binary. Own questions (the editor) and the override work without a rebuild.

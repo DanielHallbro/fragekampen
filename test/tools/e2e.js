@@ -14,6 +14,12 @@ const HISTORY = path.join(SCRATCH, `history-${Date.now()}.json`);
 // De egna frågorna i en egen fil, så att användarens bank/egna.json aldrig rörs.
 const EGNA = path.join(SCRATCH, `egna-${Date.now()}.json`);
 const PORT = 3999;
+// E2E_BIN=dist/Fragekampen-mac-arm64: test the packaged app (tools/build.js) instead of node server.js. It must be built from
+// the same source, since the boards below are read from this copy. HOME points at the scratch folder, so ~/Frågekampen is never touched.
+const BIN = process.env.E2E_BIN ? path.resolve(process.env.E2E_BIN) : null;
+// E2E_PHONE_ADDR=127.0.0.1: phones connect over loopback (still with the LAN Host header), for when the firewall
+// hasn't allowed a freshly built binary on the LAN address yet.
+const PHONE_ADDR = process.env.E2E_PHONE_ADDR || null;
 // The boards as the server sees them: ids in questions.js looked up in the bank.
 const LOADED = require(path.join(PROJECT, 'bank.js')).loadAll(PROJECT);
 if (LOADED.error) throw new Error(LOADED.error);
@@ -30,7 +36,7 @@ function check(cond, msg) { if (cond) { passed++; } else { failures.push(msg); c
 let srv = null, LAN = null;
 function startServer() {
   return new Promise((resolve, reject) => {
-    srv = spawn(process.execPath, ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, HISTORY_FILE: HISTORY, EGNA_FILE: EGNA, COUNTDOWN: '1' } });
+    srv = spawn(BIN || process.execPath, BIN ? [] : ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, HISTORY_FILE: HISTORY, EGNA_FILE: EGNA, COUNTDOWN: '1', ...(BIN ? { HOME: SCRATCH } : {}) } });
     let out = '';
     const t = setTimeout(() => reject(new Error('server did not start: ' + out)), 8000);
     srv.stdout.on('data', (d) => {
@@ -51,7 +57,7 @@ class Client {
   constructor(name, kind) { // kind: 'tv' | 'phone'
     this.name = name; this.kind = kind; this.cookie = null; this.msgs = []; this.st = null; this.req = null; this.closed = false; this.waiters = [];
     this.host = kind === 'tv' ? `localhost:${PORT}` : LAN;
-    this.addr = kind === 'tv' ? '127.0.0.1' : LAN.split(':')[0];
+    this.addr = kind === 'tv' ? '127.0.0.1' : PHONE_ADDR || LAN.split(':')[0];
   }
   headers(extra = {}) { const h = { Host: this.host, ...extra }; if (this.cookie) h.Cookie = `sid=${this.cookie}`; return h; }
   connect() {

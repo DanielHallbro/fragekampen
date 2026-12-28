@@ -20,7 +20,24 @@ The UI is in Swedish and English, with a language toggle on every device, so one
 
 None yet.
 
-## Requirements
+## Download and play
+
+No Node needed: download the file for your computer from the [GitHub Releases](../../releases) page.
+
+| Computer | File |
+|---|---|
+| Mac with Apple silicon (M1 or later) | `Fragekampen-mac-arm64.zip` |
+| Intel Mac | `Fragekampen-mac-x64.zip` |
+| Windows 10/11 (64-bit) | `Fragekampen-win-x64.zip` |
+
+1. Unzip it and double-click **Fragekampen** (Mac) or **Fragekampen.exe** (Windows). A text window opens and the TV view opens in the browser. Keep the window open while you play, and close it to quit.
+2. The app isn't signed by Apple or Microsoft, so the first start shows a warning. **Mac:** right-click the file and choose Open; on newer macOS, click Done, then go to System Settings → Privacy & Security and click Open Anyway. **Windows:** click "More info", then "Run anyway".
+3. Allow incoming connections when the firewall asks, or the phones can't connect.
+4. The computer and all phones must be on the same wifi.
+
+The game, the history and your own questions are saved in a `Frågekampen` folder in your home folder. A `questions.js` placed in that folder replaces the built-in rounds (it is run as code, so only use a file you wrote or trust). A printable Swedish instruction sheet is in [docs/INSTALLATION.sv.md](docs/INSTALLATION.sv.md), and it is also in each zip. To build the files yourself: `node tools/build.js` on a Mac (see HANDOFF.md, "Packaging").
+
+## Requirements (running from source)
 
 - Node 22 or later. There are no npm dependencies.
 - A computer connected to the TV (screen sharing or HDMI) and phones on the same wifi.
@@ -43,7 +60,7 @@ On macOS, `caffeinate -d node server.js` keeps the screen awake during the game.
 | `STATE_FILE=/path/state.json` | Where the running game is saved. |
 | `HISTORY_FILE=/path/history.json` | Where question history and statistics are saved. |
 | `EGNA_FILE=/path/egna.json` | Where your own questions and categories are saved. |
-| `NO_OPEN=1` | Don't open the TV view in the browser at start (macOS). |
+| `NO_OPEN=1` | Don't open the TV view in the browser at start (macOS, and Windows in the packaged app). |
 
 ### Troubleshooting
 
@@ -96,11 +113,11 @@ On macOS, `caffeinate -d node server.js` keeps the screen awake during the game.
 
     node --test test/*.test.js
 
-These are the unit tests for the game rules, the bank, the editor and the history. More tools are in `test/tools/`:
+These are the unit tests for the game rules, the bank, the editor, the history and the platform helpers (data folder, network, browser). More tools are in `test/tools/`:
 
 - `node test/tools/dom-smoke.js` renders every screen against a fake DOM, in Swedish and English.
 - `node test/tools/music-sim-final.js` checks the final's music timing.
-- `node test/tools/e2e.js` plays a full game against a real server. It needs to bind a local port (3999).
+- `node test/tools/e2e.js` plays a full game against a real server. It needs to bind a local port (3999). `E2E_BIN=dist/Fragekampen-mac-arm64` runs it against the packaged app instead.
 
 ## Credits and licenses
 
