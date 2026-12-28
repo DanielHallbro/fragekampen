@@ -2,7 +2,7 @@
 
 Read this first when picking the project up in a new chat. README.md is the player/host guide (Swedish). This file is for whoever develops the game next.
 
-Last updated: 2026-12-28 (question bank phase (b) done: category picker and editor; own categories added).
+Last updated: 2026-12-28 (end of the long first chat). Bank phases (a), (b) and (c) are done, own categories are added, and the bank has 436 fact-checked questions.
 
 ## What it is
 A Swedish family quiz game. The TV (the computer's browser, `http://localhost:3000/tv`) shows a category board. A host phone reads the questions and judges, and 2–8 player phones are buzzers. Everyone joins via QR codes. Zero npm dependencies, Node 22.
@@ -110,19 +110,25 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Friction** goes in `/Users/daniel1337/kod/CLAUDE_SESSION_LOG.md` (in Swedish).
 
 ## Backlog / next steps
-1. **Question bank, random boards, category picker and editor.** Spec decided, see below. Build in phases: (a) bank format + migration + generator + history (**done 2026-12-28**, see "Phase (a): as built"); (b) picker + editor pages (**done 2026-12-28**, see "Phase (b): as built"); (c) fill the bank.
-2. **Custom boards.** Let people make their own board, possibly as a separate file the packaged app can read.
-3. **Packaging**, decided but done LAST:
+1. **Question bank, random boards, category picker and editor.** Spec decided, see below. Build in phases: (a) bank format + migration + generator + history (**done 2026-12-28**, see "Phase (a): as built"); (b) picker + editor pages (**done 2026-12-28**, see "Phase (b): as built"); (c) fill the bank (**done 2026-12-28**, see "Phase (c): as built"). Own categories also **done 2026-12-28**.
+2. **Custom boards:** mostly covered now by the category picker, own questions and own categories.
+   - Open idea: save a picked or random board under a name, so it can be replayed or shared as a file.
+3. **Bank top-up (small).** Two cells are still under 3 clues: godis L5 (1) and uppfinningar L5 (2). The user hasn't decided whether to fill them.
+4. **Next session:** play Omgång 3 + 4, or try random and picked boards.
+   - **Feedback still pending:** the difficulty of Omgång 3–5, the new reaction-time list, the final's 1 tick/s, the negative bars, the double splash, the tiebreak, and the picker/editor pages in Brave.
+   - **After a session:** the statistics in history.json start adjusting levels after 3 plays of a question.
+5. **Packaging**, decided but done LAST:
    - a Node 22 single executable, one double-click file each for Mac and Windows, built from the Mac;
    - all boards included;
    - a `questions.js` next to the file overrides the built-in boards;
    - a short Swedish instruction sheet covering the unsigned-app warning, the firewall prompt and same wifi.
-4. **Maybe later:** a catch-up rule in the final when one team leads hugely. In Omgång 2 the leader couldn't lose before the final even started.
-5. **Real-device checks** still pending:
+6. **Maybe later:** a catch-up rule in the final when one team leads hugely. In Omgång 2 the leader couldn't lose before the final even started.
+7. **Real-device checks** still pending:
    - sync and lighting on iPhone after sleep;
    - whether the reaction-time list is readable from the sofa;
    - the final's ticking;
-   - the negative bars on the end screen.
+   - the negative bars on the end screen;
+   - the picker's column alignment, fixed twice from screenshots (a fixed 19em name column); confirm it looks right.
 
 ## Question bank, random boards and editor: spec (decided with the user 2026-12-27)
 
@@ -217,6 +223,18 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Board hash:** own questions are not in `boardHash`, so editing them doesn't reset a saved game. Instead `repairBoard` fixes a saved random/custom board whose ids are missing: the square gets another clue of the same effective level, preferably in the same category and not recently used; a category that can't be fixed is dropped; a missing final is replaced, missing tiebreaks dropped. If that drops a category of the board being played, the game goes back to the lobby (players kept, scores 0) because the board no longer matches. A missing id from bank/*.js is repaired the same way now (before phase (b) the board was dropped).
 - **Duplicate answers:** warned live in the editor (bank + own, a/a_en against a, a_en and accept) and in the save response. Saving is still allowed.
 - **Known:** the migration test now counts only `bank/omgang*.js` (phase (c) adds `bank/ny-*.js`). The e2e leak audit blanks public category headings and the final question text before looking for answers, since new bank answers ("Sverige", "Harry Potter") also appear in public headings or final questions.
+
+### Phase (c): as built (2026-12-28)
+- **New bank files:** each was written by one agent, then independently fact-checked by another before the commit.
+  - `bank/ny-historia-natur.js` (`nh-`, 60): historia, svensk-historia, vader-natur, uppfinningar, vetenskap-kropp.
+  - `bank/ny-kultur-mat.js` (`km-`, 77): mat-dryck, godis, jul-traditioner, sprak-ord, konst-litteratur, musik.
+  - `bank/ny-varld-folk.js` (`vf-`, 97): varlden, europa, barndom, kandisar, sport-spel, natur-djur, film-tv.
+  - `bank/ny-paafyllning.js` (`pf-`, 32): top-up of thin cells, mainly svensk-film-tv and the 500s.
+- **Totals:** 436 questions in the bank (398 clues, 11 finals, 27 tiebreaks). Every category has ≥3 clues at every level, except godis L5 and uppfinningar L5.
+- **What the fact-checkers fixed:** many unsupported fun facts were rewritten or softened ("sägs"), dead or redirecting sources were replaced, and 20–40 % of levels were lowered (see the lesson in "Question rules"). A political source (a party's motion in the Riksdag) was swapped for Wikipedia, so keep sources neutral.
+- **Coverage snippet** (counts clues per category × level):
+  `node -e "const fs=require('fs');const b=fs.readdirSync('bank').filter(f=>f.endsWith('.js')&&f!=='categories.js').flatMap(f=>require('./bank/'+f));for(const id of Object.keys(require('./bank/categories.js')))console.log(id,[1,2,3,4,5].map(l=>b.filter(q=>q.kind==='clue'&&q.level===l&&q.cats.includes(id)).length).join(' '))"`
+- **Duplicate rule:** no `a` may repeat, case-insensitive, across bank/*.js and questions-expat.js. Accept lists may overlap (e.g. "USA", "Venus").
 
 ### Own categories: as built (2026-12-28)
 - **Storage:** `bank/egna.json` is now `{ v: 2, categories: [{ id, sv, en? }], questions }`. A v1 file (`{ v: 1, questions }` or a bare list) loads with no categories and is written as v2 on the next save. Ids are `egen-kat-<10 hex>` (`OWN_CAT_ID` in bank.js). `loadOwn` returns `{ own, cats }`; `saveOwn(file, own, cats)`.
