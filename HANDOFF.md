@@ -154,7 +154,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 3. ~~Check CI after the flip~~ **done** (green).
 4. ~~Cut v1.0.1 from CI~~ **done**, attestation verified. Original note: cut **v1.0.1 from CI** (`git tag v1.0.1 && git push origin v1.0.1`), so the binaries have build-provenance attestations. Then check one: `gh attestation verify Fragekampen-mac-arm64.zip --repo DanielHallbro/fragekampen`. Consider marking v1.0.1 as the latest release and noting in v1.0.0's notes that it was built locally.
 5. ~~Create the tap repo~~ **done**. Original note: create the tap repo **DanielHallbro/homebrew-tap** and add the formula with v1.0.1's url and sha256 (see "Homebrew").
-6. **Still open (the user):** test the download and warning flow from the release page on a clean Mac and on Windows, and `brew tap danielhallbro/tap && brew install fragekampen` on a Mac.
+6. **Still open (the user):** test the download and warning flow from the release page on a clean Mac and on Windows, and `brew tap danielhallbro/tap && brew trust --formula danielhallbro/tap/fragekampen && brew install fragekampen` (newer Homebrew refuses untrusted taps without the trust step) on a Mac.
 
 ## CI and releases
 - **`.github/workflows/ci.yml`:** on push and pull request to main, on ubuntu-latest, Node 22 and `current` (the newest Node, which the Homebrew formula gets). Runs `node server.js --check`, the unit tests, dom-smoke, music-sim-final and e2e (ports bind fine there; about a minute). Token is `contents: read`.

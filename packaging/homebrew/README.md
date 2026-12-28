@@ -39,6 +39,7 @@ Keep this copy in sync (same `url` and `sha256`) so the two don't drift.
 ## User commands
 
     brew tap danielhallbro/tap
+    brew trust --formula danielhallbro/tap/fragekampen
     brew install fragekampen
     fragekampen
 
