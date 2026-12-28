@@ -44,8 +44,8 @@ The game, the history and your own questions are saved in a `Frågekampen` folde
 
 ## Quick start
 
-    git clone <repo-url>
-    cd <repo-folder>
+    git clone https://github.com/DanielHallbro/fragekampen.git
+    cd fragekampen
     node server.js
 
 On macOS, `caffeinate -d node server.js` keeps the screen awake during the game. The TV view opens in your browser (macOS only; elsewhere open `http://localhost:3000/tv` yourself). Allow incoming connections if the firewall asks. Then put the browser in full screen on the TV, and scan the QR codes with the phones: the yellow host code once, the player code on every player's phone.
