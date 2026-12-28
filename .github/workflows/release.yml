@@ -139,5 +139,7 @@ jobs:
           elif [ "$EVENT" = workflow_dispatch ]; then
             gh release create "$TAG" "${files[@]}" --draft --verify-tag --title "Frågekampen $TAG (test build)" --notes "$notes" --generate-notes
           else
-            gh release create "$TAG" "${files[@]}" --verify-tag --title "Frågekampen $TAG" --notes "$notes" --generate-notes
+            # A tag with a suffix (v1.2.3-rc.1) is a test build: mark it as a pre-release.
+            pre=(); [[ "$TAG" == *-* ]] && pre=(--prerelease)
+            gh release create "$TAG" "${files[@]}" "${pre[@]}" --verify-tag --title "Frågekampen $TAG" --notes "$notes" --generate-notes
           fi
