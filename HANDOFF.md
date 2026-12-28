@@ -26,6 +26,7 @@ Start it: `NO_OPEN=1 caffeinate -d node server.js` (see README for env vars). Ga
   - 100–300 answered right most of the time;
   - 400 about half the time;
   - 500 may be hard (the user is fine with that), but not obscure.
+- **Writers overestimate difficulty.** Independent reviewers moved about 20–40 % of new bank questions DOWN a level, mostly 500s that gave the answer away. Write 500s genuinely harder (no giveaway hint words) and expect the review to lower some.
 - **The 100s must be easy for everyone.** Avoid weird trivia (a tree's age was "weird").
 - **Finals** are answered with a word or name that is easy to type and can be reasoned out in 60 s. Each final must be a different kind from the others.
 - **Every question:**
