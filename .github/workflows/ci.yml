@@ -1,11 +1,14 @@
 # Tests on every push and pull request to main. No secrets and a read-only token.
 name: CI
 
+# Commits that only touch documentation (Markdown files, docs/) skip the tests.
 on:
   push:
     branches: [main]
+    paths-ignore: ["**/*.md", "*.md", "docs/**", "LICENSE", "licenses/**"]
   pull_request:
     branches: [main]
+    paths-ignore: ["**/*.md", "*.md", "docs/**", "LICENSE", "licenses/**"]
 
 permissions:
   contents: read
