@@ -1,6 +1,7 @@
 'use strict';
 // Kategoriväljaren, på datorn som kör spelet: välj upp till sex kategorier, slumpa resten och skapa en omgång.
 // Omgången skapas av spelet (åtgärden build) och blir vald i lobbyn. Sidan får bara namn och antal, inga frågor.
+// Egna kategorier (own: true) står sist och märks med Egen. De fungerar som de andra.
 const app = document.querySelector('.desk .app');
 const SLOTS = 6;
 const AUDS = [['', 'audAny'], ['alla', 'audAlla'], ['ung', 'audUng'], ['äldre', 'audOld']];
@@ -66,7 +67,7 @@ function item(c) {
   const n = counts(c), gap = gapsOf(c), on = chosen.includes(c.id), [main, other] = both(c.sv, c.en);
   return h('li', null, h('button', { class: `cat${gap.length ? ' thin' : ''}${on ? ' on' : ''}`, 'aria-pressed': String(on),
     onclick: () => (on ? remove(c.id) : add(c.id)) },
-  h('span', { class: 'cname' }, main, other && h('small', null, other)),
+  h('span', { class: 'cname' }, main, c.own && h('em', { class: 'ownmark' }, t('ownMark')), other && h('small', null, other)),
   h('span', { class: 'lv' }, n.map((x, i) => h('b', { class: x ? '' : 'zero', 'aria-label': `${(i + 1) * 100}: ${x}` }, String(x)))),
   h('small', { class: 'state' }, gap.length ? t('catMissing', gap.join(', ')) : `${t('catReady')}, ${t('nQuestions', n.reduce((a, b) => a + b, 0))}`)));
 }
@@ -81,7 +82,7 @@ function renderSide() {
     const c = catOf(id), gap = gapsOf(c);
     return h('li', { class: `slot${gap.length ? ' thin' : ''}` },
       h('button', { class: 'take', 'aria-label': t('remove', nameOf(c)), onclick: () => remove(id) },
-        h('span', null, nameOf(c)), gap.length > 0 && h('small', null, t('catMissing', gap.join(', '))), h('i', { 'aria-hidden': 'true' }, '×')),
+        h('span', null, nameOf(c), c.own && h('em', { class: 'ownmark' }, t('ownMark'))), gap.length > 0 && h('small', null, t('catMissing', gap.join(', '))), h('i', { 'aria-hidden': 'true' }, '×')),
       i > 0 && h('button', { class: 'up', 'aria-label': t('moveUp', nameOf(c)), onclick: () => moveUp(i) }, '▲'));
   };
   // replaceChildren tar inte bort false och null som h() gör.

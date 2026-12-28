@@ -2,7 +2,7 @@
 
 Read this first when picking the project up in a new chat. README.md is the player/host guide (Swedish). This file is for whoever develops the game next.
 
-Last updated: 2026-12-28 (question bank phase (b) done: category picker and editor).
+Last updated: 2026-12-28 (question bank phase (b) done: category picker and editor; own categories added).
 
 ## What it is
 A Swedish family quiz game. The TV (the computer's browser, `http://localhost:3000/tv`) shows a category board. A host phone reads the questions and judges, and 2–8 player phones are buzzers. Everyone joins via QR codes. Zero npm dependencies, Node 22.
@@ -77,7 +77,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
     - Late presses are recorded for display only.
   - **Answer timer** (15 s) is display only; the host judges.
 - **`bank.js`:** pure functions for the question bank: `loadBank`/`loadAll` (the only ones that touch files), `checkBank`, `resolveBoards`, `effLevel`, `makeBoard`, `boardIds`.
-- **`egna.js`:** own questions (`bank/egna.json`). Pure: `normalizeOwn`, `upsertOwn`, `deleteOwn`, `sameAnswer`; file: `loadOwn`, `saveOwn` (atomic tmp+rename, 0600). Caps: `MAX_OWN` 2000 questions, text lengths in `MAX`, 12 accepts, 5 sources, 5 categories.
+- **`egna.js`:** own questions and own categories (`bank/egna.json`). Pure: `normalizeOwn`, `upsertOwn`, `deleteOwn`, `sameAnswer`, `catMap`, `normalizeCat`, `upsertCat`, `deleteCat`; file: `loadOwn`, `saveOwn` (atomic tmp+rename, 0600). Caps: `MAX_OWN` 2000 questions, text lengths in `MAX`, 12 accepts, 5 sources, 5 categories per question, `MAX_OWN_CATS` 200 own categories, `MAX_CAT_NAME` 40 characters.
 - **`history.js`:** `createHistory({ data, save })` is the interface game.js gets (`data()`, `start(ids)`, `record(id, ok)`, `clear()`); `loadHistory`/`saveHistory` do the file (atomic tmp+rename, 0600). Tests use it in memory.
 - **`createGame` extras:** `bank`, `history` and `rand` (0 ≤ x < 1) are injected. Lobby action `random` (TV or host, with `seq`) calls `makeBoard`, stores the board in id form as `S.rnd` (so state.json resumes it) and selects it. It is shown last in the lobby list with `random: true`. If the bank can't fill even one category, `S.notice` (sv+en) is shown to TV and host only.
 - **`server.js`:** HTTP and SSE, QR tokens, sessions (HttpOnly cookie, hashed), Host/Origin checks, strict CSP, rate limits. It listens only on localhost and the LAN IP. `/tv`, `/tv/kategorier`, `/tv/egna` and the picker/editor API are localhost only (remote 127.0.0.1 and `Host: localhost:PORT`, same rule as the TV).
@@ -90,14 +90,15 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Language** is per device (localStorage `sprak`). The TV in English shows English big and Swedish small. The host phone always shows both.
 
 ## Tests
-- `node --test test/*.test.js`: unit tests for game.js, bank.js, egna.js and history.js (70 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. `test/fixture-bank.js` is a small bank for generator tests.
-- `node test/tools/dom-smoke.js`: renders every phase of tv.js and player.js, plus the picker and the editor (search, pick, "Slumpa resten", an unfillable build, a real build, save with the duplicate-answer warning, language switch keeping the draft, delete), against a fake DOM, in sv and en, and flags Swedish text left in English mode.
+- `node --test test/*.test.js`: unit tests for game.js, bank.js, egna.js and history.js (75 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. `test/fixture-bank.js` is a small bank for generator tests.
+- `node test/tools/dom-smoke.js`: renders every phase of tv.js and player.js, plus the picker and the editor (search, pick, "Slumpa resten", an unfillable build, a real build, save with the duplicate-answer warning, language switch keeping the draft, delete; own categories: the "Egen" marker and counts in the picker, "Slumpa resten" with "Bara egna frågor", a build from an own category, and the editor's category section with add, duplicate name, rename, delete refused while in use, delete), against a fake DOM, in sv and en, and flags Swedish text left in English mode.
 - `node test/tools/music-sim-final.js`: simulates the final track's timing.
 - `node test/tools/e2e.js`: a full game against a real server on port 3999, using a temp copy of the project. It checks:
   - every SSE payload for leaks (also bank answers and bank metadata);
   - buzz fairness, the tiebreak, doubles and restarts;
   - history.json stamps, a random round (roll, start, play a clue, statistics) and a restart on it;
   - phase (b): phones and the LAN Host refused on the pages and the API, Origin/content-type/size/rate checks, create/edit/duplicate warning/delete through the API (temp `EGNA_FILE`, 0600), picker counts without question text, an unfillable build message, a board built from an own-questions category, playing an own clue, deleting an own question the running board uses, and a restart that resumes it.
+  - own categories: the same refusals on `/api/egna/kategori` and `/kategori/delete` (phone, player, LAN Host, Origin, content-type), bad names, create, five questions at levels 1–5 in it, picker counts with `own: true`, build and play a clue, rename while the board runs (the TV heading follows), delete refused while in use, delete after its questions are gone, and a restart that resumes the board.
 
   **It needs the sandbox off**, because the sandbox blocks binding ports.
 - Not testable here: the real phones and the TV layout (there's no headless browser on the machine). The user tests in Brave and on phones.
@@ -216,3 +217,12 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Duplicate answers:** warned live in the editor (bank + own, a/a_en against a, a_en and accept) and in the save response. Saving is still allowed.
 - **Known:** the migration test now counts only `bank/omgang*.js` (phase (c) adds `bank/ny-*.js`). The e2e leak audit blanks public category headings and the final question text before looking for answers, since new bank answers ("Sverige", "Harry Potter") also appear in public headings or final questions.
 
+### Own categories: as built (2026-12-28)
+- **Storage:** `bank/egna.json` is now `{ v: 2, categories: [{ id, sv, en? }], questions }`. A v1 file (`{ v: 1, questions }` or a bare list) loads with no categories and is written as v2 on the next save. Ids are `egen-kat-<10 hex>` (`OWN_CAT_ID` in bank.js). `loadOwn` returns `{ own, cats }`; `saveOwn(file, own, cats)`.
+- **Validation (`normalizeCat`):** only `id`, `sv`, `en`; `sv` required, cleaned like other text (NFC, no control characters), 1–40 characters; `en` optional (empty is dropped). Neither name may equal, case-insensitively (`toLocaleLowerCase('sv')`), the sv or en name of a built-in category or of another own category. Cap 200. `loadOwn` runs the same checks on the file, and an id must not already exist.
+- **In the game:** `catMap(baseCats, ownCats)` gives `bank.cats` with own entries as `{ sv, en: en || sv, own: true }`. `loadAll` returns `baseCats` (bank/categories.js, untouched) and `ownCats` too. Everything that reads `bank.cats` (picker counts, `build`, `makeBoard`, `repairBoard`) works with own categories unchanged, so "Slumpa resten" and "Slumpad omgång" can pick an own category when it can be filled at all five levels. `catCounts` adds `own: true`.
+- **Bank rule:** `checkBank` allows an own category id only for questions whose `files[i]` is `bank/egna.json` (`OWN_FILE`); the `egen` tag alone is not enough. `normalizeOwn` and `loadOwn` pass `files`. `loadAll` checks bank/*.js against the built-in categories before the own file is read, and refuses a `bank/categories.js` id that looks like `egen-kat-…`.
+- **Delete:** refused while any own question uses the category (bank questions can't). Chosen over "move the questions first" because it is simpler and can never leave a question without a category; the editor says so and disables the button with a hint (the server refuses anyway).
+- **API** (same protections as `/api/egna`: localhost only, Host/Origin/content-type, 16 KB, 10/s): `POST /api/egna/kategori` `{ sv, en?, id? }` (create, or rename with `id`) → `{ ok, category }`; `POST /api/egna/kategori/delete` `{ id }` → `{ ok }`. Errors 400 `{ error, error_en }`. `GET /api/egna` also returns `ownCats` and `maxCats`.
+- **Live reload:** `storeOwn` swaps `BANK.cats` and `BANK.questions` and calls `game.bankChanged()`, which now also renames own categories on the saved random/custom board (`renameCats`). A deleted category keeps its old heading on a saved board; its squares are repaired as before. `boardHash` uses `baseCats` (same value as before), so own categories never reset a saved game.
+- **UI:** editor, top of the left column: list (name, how many questions use it, Byt namn, Ta bort in two clicks), two name fields and Lägg till / Spara namnet / Avbryt. Checkboxes for own categories get the "Egen" marker (`.ownmark`, new CSS rules; the picker's `.cat` rules are unchanged). The picker shows the marker in the list and the slots.

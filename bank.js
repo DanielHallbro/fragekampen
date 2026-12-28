@@ -4,6 +4,9 @@
 const KINDS = ['clue', 'final', 'tiebreak'];
 const AUDIENCE = ['ung', 'äldre', 'alla'];
 const OWN = 'egen';         // taggen på frågor som användaren har skrivit själv
+// Egna kategorier har id som egen-kat-<hex> och finns bara i bank/egna.json. Bara egna frågor får använda dem.
+const OWN_CAT_ID = /^egen-kat-[0-9a-f]+$/;
+const OWN_FILE = 'bank/egna.json';
 // Textfälten i en fråga. Bara de följer med till spelet.
 const TEXT = ['q', 'a', 'accept', 'fact', 'q_en', 'a_en', 'accept_en', 'fact_en', 'cat', 'cat_en'];
 const FIELDS = ['id', 'kind', 'cats', 'tags', 'level', 'src', ...TEXT];
@@ -45,6 +48,7 @@ function loadBank(folder) {
 }
 
 // Kontrollerar banken. Returnerar ett felmeddelande på svenska, eller null om allt är rätt.
+// En egen kategori (OWN_CAT_ID) får bara användas av frågor från bank/egna.json, alltså där files[i] är OWN_FILE.
 function checkBank(bank) {
   const { cats, questions, files = [] } = bank || {};
   if (!cats || typeof cats !== 'object' || Array.isArray(cats)) return 'bank/categories.js ska exportera ett objekt med kategorier.';
@@ -62,7 +66,10 @@ function checkBank(bank) {
     if (odd) return `${at}: okänt fält ${odd}.`;
     if (!KINDS.includes(q.kind)) return `${at}: kind ska vara ${KINDS.join(', ')}.`;
     if (!Array.isArray(q.cats) || !q.cats.length) return `${at}: cats ska vara en lista med minst en kategori.`;
-    for (const c of q.cats) if (typeof c !== 'string' || !Object.hasOwn(cats, c)) return `${at}: kategorin "${c}" finns inte i bank/categories.js.`;
+    for (const c of q.cats) {
+      if (typeof c !== 'string' || !Object.hasOwn(cats, c)) return `${at}: kategorin "${c}" finns inte i ${OWN_CAT_ID.test(c) ? 'de egna kategorierna' : 'bank/categories.js'}.`;
+      if (OWN_CAT_ID.test(c) && files[i] !== OWN_FILE) return `${at}: "${c}" är en egen kategori. Den får bara användas av egna frågor i ${OWN_FILE}.`;
+    }
     if (new Set(q.cats).size !== q.cats.length) return `${at}: samma kategori står två gånger i cats.`;
     if (!Array.isArray(q.tags) || q.tags.some((t) => ![...AUDIENCE, OWN].includes(t)) || q.tags.filter((t) => AUDIENCE.includes(t)).length !== 1
       || new Set(q.tags).size !== q.tags.length) return `${at}: tags ska ha precis en av ${AUDIENCE.join(', ')}, och kanske ${OWN}.`;
@@ -164,9 +171,10 @@ function available({ bank, tagFilter, history }) {
 }
 
 // Hur många frågor som finns att ta per kategori och nivå, för varje filter i väljaren.
-// Returnerar [{ id, sv, en, n: { 'aud|own': [nivå 1, ..., nivå 5] } }], där own är 0 eller 1. Inga frågetexter.
+// Returnerar [{ id, sv, en, own?, n: { 'aud|own': [nivå 1, ..., nivå 5] } }], där own i n är 0 eller 1. own: true är en egen kategori.
+// Inga frågetexter.
 function catCounts({ bank, history }) {
-  const out = Object.entries(bank.cats).map(([id, c]) => ({ id, sv: c.sv, en: c.en, n: {} }));
+  const out = Object.entries(bank.cats).map(([id, c]) => ({ id, sv: c.sv, en: c.en, ...(c.own ? { own: true } : {}), n: {} }));
   for (const aud of AUD_FILTERS) {
     for (const own of [0, 1]) {
       const index = available({ bank, history, tagFilter: pickFilter({ aud, own: !!own }) });
@@ -290,27 +298,32 @@ function gaps({ bank, cats, tagFilter, history }) {
 }
 
 module.exports = { loadBank, checkBank, checkText, resolveBoards, effLevel, makeBoard, boardIds, recent, available, catCounts, pickFilter, repairBoard, gaps,
-  KINDS, AUDIENCE, AUD_FILTERS, OWN, TEXT, FIELDS, RECENT_ROUNDS, STAT_MIN_ASKED, HARD_RATE, EASY_RATE, BOARD_CATS, TIEBREAKS, RANDOM_NAME };
+  KINDS, AUDIENCE, AUD_FILTERS, OWN, OWN_CAT_ID, OWN_FILE, TEXT, FIELDS, RECENT_ROUNDS, STAT_MIN_ASKED, HARD_RATE, EASY_RATE, BOARD_CATS, TIEBREAKS, RANDOM_NAME };
 
-// Läser banken och questions.js från projektmappen och slår upp id. Returnerar { bank, boards, base, own } eller { error }.
-// egnaFile: de egna frågorna (bank/egna.json). De läses bara om filen anges och finns. base är frågorna från bank/*.js
-// och own de egna. checkBoards i game.js kontrollerar sedan omgångarna.
+// Läser banken och questions.js från projektmappen och slår upp id. Returnerar { bank, boards, base, own, baseCats, ownCats } eller { error }.
+// egnaFile: de egna frågorna och kategorierna (bank/egna.json). De läses bara om filen anges och finns. base är frågorna från
+// bank/*.js och own de egna. baseCats är bank/categories.js och ownCats de egna kategorierna ([{ id, sv, en? }]).
+// bank.cats har båda, och en egen kategori har own: true. checkBoards i game.js kontrollerar sedan omgångarna.
 function loadAll(dir, { egnaFile } = {}) {
   const path = require('node:path'), root = path.resolve(dir);
-  let bank, raw, own = [];
+  let bank, raw, own = [], ownCats = [];
   try { bank = loadBank(path.join(root, 'bank')); } catch (e) { return { error: `Kunde inte läsa frågebanken: ${e.message}` }; }
+  const reserved = Object.keys(bank.cats || {}).find((id) => OWN_CAT_ID.test(id));
+  if (reserved) return { error: `Fel i frågebanken: bank/categories.js: id som "${reserved}" är till för egna kategorier. Välj ett annat id.` };
   const bad = checkBank(bank);
   if (bad) return { error: `Fel i frågebanken: ${bad}` };
-  const base = bank.questions;
+  const base = bank.questions, baseCats = bank.cats;
   if (egnaFile) {
-    const r = require('./egna.js').loadOwn(egnaFile, { cats: bank.cats, base });
+    const E = require('./egna.js');
+    const r = E.loadOwn(egnaFile, { cats: baseCats, base });
     if (r.error) return { error: r.error };
     own = r.own;
-    bank = { cats: bank.cats, questions: [...base, ...own], files: [...bank.files, ...own.map(() => 'bank/egna.json')] };
+    ownCats = r.cats;
+    bank = { cats: E.catMap(baseCats, ownCats), questions: [...base, ...own], files: [...bank.files, ...own.map(() => OWN_FILE)] };
   }
   try { raw = require(path.join(root, 'questions.js')); } catch (e) { return { error: `Kunde inte läsa questions.js: ${e.message}` }; }
   const r = resolveBoards(raw, bank);
   if (r.error) return { error: `Fel i questions.js: ${r.error}` };
-  return { bank, boards: r.boards, base, own };
+  return { bank, boards: r.boards, base, own, baseCats, ownCats };
 }
 module.exports.loadAll = loadAll;

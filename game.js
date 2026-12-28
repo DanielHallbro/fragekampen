@@ -725,9 +725,23 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       default: return false;
     }
   }
-  // Frågebanken har ändrats medan servern kör (egna frågor). Den slumpade omgången slås upp igen och lagas vid behov.
+  // En egen kategori har bytt namn: den sparade omgången får det nya namnet. En borttagen kategori behåller sitt gamla namn,
+  // och dess rutor lagas av repairBoard som vanligt. Returnerar true om något namn ändrades.
+  function renameCats() {
+    if (!S.rnd || !Array.isArray(S.rnd.categories)) return false;
+    let changed = false;
+    const categories = S.rnd.categories.map((c) => {
+      const x = c && typeof c.cat === 'string' && has(bank.cats, c.cat) && bank.cats[c.cat].own ? bank.cats[c.cat] : null;
+      if (!x || (x.sv === c.name && x.en === c.name_en)) return c;
+      changed = true;
+      return { ...c, name: x.sv, name_en: x.en };
+    });
+    if (changed) S.rnd = { ...S.rnd, categories };
+    return changed;
+  }
+  // Frågebanken har ändrats medan servern kör (egna frågor och kategorier). Den slumpade omgången slås upp igen och lagas vid behov.
   // Returnerar true om något ändrades.
-  function bankChanged() { const had = !!S.rnd; return refreshRnd() || had; }
+  function bankChanged() { const had = !!S.rnd, renamed = renameCats(); return refreshRnd() || renamed || had; }
   return { state: () => S, view, join, act, bankChanged };
 }
 if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, PRACTICE, TIEBREAK, PICKED_NAME, slides };

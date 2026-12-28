@@ -291,29 +291,41 @@ function randomLobby(lang) {
 }
 // Kategoriväljaren och redigeraren mot riktiga data från testbanken, med egna frågor.
 const { catCounts } = require(path.join(ROOT, 'bank.js'));
-const { upsertOwn } = require(path.join(ROOT, 'egna.js'));
+const { upsertOwn, upsertCat, deleteCat, catMap } = require(path.join(ROOT, 'egna.js'));
 const FIX = require(path.join(ROOT, 'test/fixture-bank.js'));
 for (const c of Object.values(FIX.cats)) CONTENT.add(c.sv);
 for (const q of FIX.questions) for (const x of [q.q, q.a]) CONTENT.add(x);
 const OWN_TEXT = ['Egen geofråga', 'Eget svar', 'Kopia av svaret', 'MUS SVAR 11', 'Halvfärdig'];
+// Egna kategorier: namnen är innehåll. Grannarna saknar engelska, så det svenska namnet visas också i engelskt läge.
+['Familjen', 'Grannarna', 'Grannar', 'Kusinerna', 'GEOGRAFI'].forEach((x) => CONTENT.add(x));
 OWN_TEXT.forEach((x) => CONTENT.add(x));
 function ownSetup() {
-  let own = [], n = 0;
-  const opts = { cats: FIX.cats, base: FIX.questions, newId: () => `egen-s${++n}` };
-  for (let level = 1; level <= 5; level++) own = upsertOwn(own, { cats: ['geo'], level, tag: 'alla', q: `${OWN_TEXT[0]} ${level}`, a: `${OWN_TEXT[1]} ${level}` }, opts).own;
-  const bank = { cats: FIX.cats, questions: [...FIX.questions, ...own] };
+  let own = [], n = 0, k = 0, list = [];
+  const catOpts = { base: FIX.cats, newId: () => `egen-kat-${(++k).toString(16)}` };
+  list = upsertCat(list, { sv: 'Familjen', en: 'The family' }, catOpts).cats;
+  list = upsertCat(list, { sv: 'Grannarna' }, catOpts).cats;
+  const opts = { cats: catMap(FIX.cats, list), base: FIX.questions, newId: () => `egen-s${++n}` };
+  // De egna geofrågorna ligger också i den egna kategorin Familjen, som då har en fråga på varje nivå.
+  for (let level = 1; level <= 5; level++) own = upsertOwn(own, { cats: ['geo', 'egen-kat-1'], level, tag: 'alla', q: `${OWN_TEXT[0]} ${level}`, a: `${OWN_TEXT[1]} ${level}` }, opts).own;
+  const bank = { cats: opts.cats, questions: [...FIX.questions, ...own] };
   const g = createGame({ boards: BOARDS, bank, rand: () => 0.3, randInt: () => 0, newId: () => 'p', isOnline: () => true, onChange: () => {} });
   const S = g.state(); ['Anna', 'Bert'].forEach((x) => g.join(x)); S.host = 'h';
   // Som servern: GET-svaren och åtgärderna.
   const route = (u, b) => {
     if (!b && u === '/api/kategorier') return { seq: S.seq, phase: S.phase, cats: catCounts({ bank, history: { round: 0, used: {}, stats: {} } }), own: own.length };
-    if (!b && u === '/api/egna') return { cats: FIX.cats, own, bank: FIX.questions, max: 2000, curated: [] };
+    if (!b && u === '/api/egna') return { cats: bank.cats, ownCats: list, maxCats: 200, own, bank: FIX.questions, max: 2000, curated: [] };
+    if (u === '/api/egna/kategori' || u === '/api/egna/kategori/delete') {
+      const r = u.endsWith('delete') ? deleteCat(list, b.id, own) : upsertCat(list, b, catOpts);
+      if (r.error) return r;
+      list = r.cats; bank.cats = catMap(FIX.cats, list); opts.cats = bank.cats; g.bankChanged();
+      return r.category ? { ok: true, category: r.category } : { ok: true };
+    }
     if (u === '/api/action') { const ok = g.act({ tv: true }, b); return ok && b.type === 'build' && S.notice ? { ok, notice: S.notice } : { ok }; }
     if (u === '/api/egna/delete') { own = own.filter((q) => q.id !== b.id); bank.questions = [...FIX.questions, ...own]; return { ok: true }; }
     if (u === '/api/egna') { const r = upsertOwn(own, b, opts); if (r.error) return r; own = r.own; bank.questions = [...FIX.questions, ...own]; return { ok: true, question: r.question, same: r.same }; }
     return { ok: false };
   };
-  return { g, S, route, own: () => own };
+  return { g, S, route, own: () => own, list: () => list };
 }
 const find = (pg, pred) => pg.app.all().find(pred);
 const btn = (pg, label) => find(pg, (e) => e.tag === 'button' && e.textContent.replace(/\s+/g, ' ').replace(' )', ')').replace('( ', '(').trim() === label);
@@ -324,6 +336,10 @@ async function pickerPage(lang) {
   console.log(`\nVÄLJARE ${lang}: ${pg.text()}`.slice(0, 600));
   expect(pg, 'VÄLJARE', 'start', en ? /Choose categories/ : /Välj kategorier/, en ? /Geography/ : /Geografi/, en ? /Every level covered/ : /Alla nivåer finns/,
     en ? /Empty category.*Missing 100, 200, 300, 400, 500/ : /Tom kategori.*Saknar 100, 200, 300, 400, 500/, en ? /Empty slot/ : /Tom plats/, en ? /Only my own questions \(5\)/ : /Bara egna frågor \(5\)/);
+  // Egna kategorier står med märket Egen och antal per nivå, som de andra.
+  expect(pg, 'VÄLJARE', 'egna kategorier', en ? /The family Own Familjen 1 1 1 1 1 Every level covered, 5 questions/ : /Familjen Egen The family 1 1 1 1 1 Alla nivåer finns, 5 frågor/,
+    en ? /Grannarna Own 0 0 0 0 0 Missing 100, 200, 300, 400, 500/ : /Grannarna Egen 0 0 0 0 0 Saknar 100, 200, 300, 400, 500/);
+  if (pg.app.querySelectorAll('.ownmark').length !== 2) { console.log('!! väljaren märker inte de egna kategorierna'); process.exitCode = 1; }
   if (en) { checked++; leftovers(pg, 'VÄLJARE', 'start'); }
   // Sök och välj med Enter, klicka en kategori i listan, slumpa resten.
   const search = find(pg, (e) => e.tag === 'input');
@@ -350,12 +366,18 @@ async function pickerPage(lang) {
   expect(pg, 'VÄLJARE', 'fel', en ? /Could not fill Music \(missing 100, 200, 300, 400, 500\)/ : /Det gick inte att fylla Musik \(saknar 100, 200, 300, 400, 500\)/);
   if (pg.ctx.location.href) { console.log('!! väljaren gick till lobbyn trots felet'); process.exitCode = 1; }
   if (en) { checked++; leftovers(pg, 'VÄLJARE', 'fel'); }
-  // Geo med egna frågor går: omgången skapas och sidan går till lobbyn.
+  // Slumpa resten med Bara egna frågor: bara den egna kategorin Familjen har egna frågor på alla nivåer, och geo (samma frågor).
   btn(pg, en ? 'Clear' : 'Töm').click();
-  find(pg, (e) => e.tag === 'button' && e.className.startsWith('cat') && /Geogra/.test(e.textContent)).click();
+  btn(pg, en ? 'Random for the rest' : 'Slumpa resten').click();
+  const picked = pg.app.querySelectorAll('.take').map((e) => e.textContent);
+  if (picked.length !== 2 || !picked.some((x) => (en ? /^The family Own/ : /^Familjen Egen/).test(x))) { console.log(`!! Slumpa resten med egna: ${picked.join(' | ')}`); process.exitCode = 1; }
+  if (en) { checked++; leftovers(pg, 'VÄLJARE', 'egen kategori vald'); }
+  // Den egna kategorin Familjen med egna frågor går: omgången skapas och sidan går till lobbyn.
+  btn(pg, en ? 'Clear' : 'Töm').click();
+  find(pg, (e) => e.tag === 'button' && e.className.startsWith('cat') && /Familjen/.test(e.textContent)).click();
   btn(pg, en ? 'Create round' : 'Skapa omgång').click();
   await sleep(5);
-  if (pg.ctx.location.href !== '/tv' || !X.S.rnd || !X.S.rnd.categories[0].clues.every((id) => /^egen-/.test(id))) { console.log(`!! omgången skapades inte (${pg.ctx.location.href}, ${pg.text().slice(-200)})`); process.exitCode = 1; }
+  if (pg.ctx.location.href !== '/tv' || !X.S.rnd || X.S.rnd.categories[0].cat !== 'egen-kat-1' || !X.S.rnd.categories[0].clues.every((id) => /^egen-/.test(id))) { console.log(`!! omgången skapades inte (${pg.ctx.location.href}, ${pg.text().slice(-200)})`); process.exitCode = 1; }
   // Lobbyn på TV:n har länkarna till sidorna.
   const tv = page('tv.js', 'tv', lang);
   tv.feed(X.g.view({ tv: true }));
@@ -371,7 +393,52 @@ async function editorPage(lang) {
   expect(pg, 'REDIGERARE', 'start', en ? /My questions/ : /Egna frågor/, en ? /Your questions \(5 of at most 2000\)/ : /Dina frågor \(5 av högst 2000\)/, /Egen geofråga 1/,
     en ? /Questions in the bank \(read only\)/ : /Frågor i banken \(kan inte ändras här\)/, en ? /Showing 60 of 77/ : /Visar 60 av 77/,
     en ? /New question.*Categories \(one or more\)/ : /Ny fråga.*Kategorier \(en eller flera\)/, en ? /English \(optional\)/ : /Engelska \(valfritt\)/);
+  // Egna kategorier: listan, hur många frågor som använder dem, och märket Egen vid kryssrutorna.
+  expect(pg, 'REDIGERARE', 'kategorier', en ? /My categories \(2 of at most 200\)/ : /Egna kategorier \(2 av högst 200\)/,
+    en ? /The family Familjen 5 questions Rename Delete/ : /Familjen The family 5 frågor Byt namn Ta bort/, en ? /Grannarna No questions yet/ : /Grannarna Inga frågor än/,
+    en ? /A category can only be deleted when no question uses it/ : /En kategori kan bara tas bort när ingen fråga använder den/,
+    en ? /The family Own/ : /Familjen Egen/, en ? /Geography, The family/ : /Geografi, Familjen/);
+  const boxes = pg.app.querySelectorAll('.box');
+  if (boxes.filter((e) => e.className.includes('own')).length !== 2 || boxes.length !== Object.keys(FIX.cats).length + 2) { console.log('!! kryssrutorna saknar de egna kategorierna'); process.exitCode = 1; }
   if (en) { checked++; leftovers(pg, 'REDIGERARE', 'start'); }
+  const catIn = (label) => find(pg, (e) => e.tag === 'input' && e.attrs.placeholder === label);
+  const write = (el, v) => { el.value = v; (el.listeners.input || []).forEach((f) => f({ target: el })); };
+  const rowOf = (name) => find(pg, (e) => e.tag === 'li' && e.className.startsWith('owncat') && e.kids[0].kids[0] && e.kids[0].kids[0].textContent === name);
+  const rowBtn = (name, label) => rowOf(name).kids.find((e) => e.tag === 'button' && e.textContent === label);
+  // Lägg till en, med engelska. Den blir en kryssruta i formuläret direkt.
+  write(catIn(en ? 'Category name' : 'Namn på kategorin'), 'Kusinerna');
+  write(catIn(en ? 'Name in English (optional)' : 'Namn på engelska (valfritt)'), 'The cousins');
+  btn(pg, en ? 'Add category' : 'Lägg till kategori').click();
+  await sleep(5);
+  expect(pg, 'REDIGERARE', 'ny kategori', en ? /My categories \(3 of/ : /Egna kategorier \(3 av/, en ? /The category is saved\./ : /Kategorin är sparad\./, en ? /The cousins Kusinerna/ : /Kusinerna The cousins/);
+  if (!X.list().some((c) => c.sv === 'Kusinerna' && c.en === 'The cousins') || !find(pg, (e) => e.tag === 'input' && e.attrs.type === 'checkbox' && e.attrs.value === 'egen-kat-3')) { console.log('!! kategorin sparades inte'); process.exitCode = 1; }
+  // Samma namn som en kategori i banken: felet från servern visas.
+  write(catIn(en ? 'Category name' : 'Namn på kategorin'), 'GEOGRAFI');
+  btn(pg, en ? 'Add category' : 'Lägg till kategori').click();
+  await sleep(5);
+  expect(pg, 'REDIGERARE', 'dubblett', en ? /There is already a category called GEOGRAFI/ : /Det finns redan en kategori som heter GEOGRAFI/);
+  if (en) { checked++; leftovers(pg, 'REDIGERARE', 'kategorier'); }
+  // Byt namn.
+  rowBtn('Grannarna', en ? 'Rename' : 'Byt namn').click();
+  if (catIn(en ? 'Category name' : 'Namn på kategorin').value !== 'Grannarna') { console.log('!! namnfältet fylldes inte i'); process.exitCode = 1; }
+  write(catIn(en ? 'Category name' : 'Namn på kategorin'), 'Grannar');
+  btn(pg, en ? 'Save the name' : 'Spara namnet').click();
+  await sleep(5);
+  if (!X.list().some((c) => c.sv === 'Grannar') || !rowOf('Grannar')) { console.log('!! namnet byttes inte'); process.exitCode = 1; }
+  // Familjen används: knappen är avstängd, och servern vägrar även om den trycks.
+  const fam = en ? 'The family' : 'Familjen', famDel = rowBtn(fam, en ? 'Delete' : 'Ta bort');
+  if (!famDel.attrs.disabled) { console.log('!! ta bort är inte avstängd för en kategori som används'); process.exitCode = 1; }
+  famDel.click(); rowBtn(fam, en ? 'Sure?' : 'Säker?').click();
+  await sleep(5);
+  expect(pg, 'REDIGERARE', 'används', en ? /The category is used by 5 questions\. Move them/ : /Kategorin används av 5 frågor\. Flytta dem/);
+  if (!X.list().some((c) => c.sv === 'Familjen')) { console.log('!! en kategori som används togs bort'); process.exitCode = 1; }
+  // Grannar används inte: två tryck tar bort den.
+  rowBtn('Grannar', en ? 'Delete' : 'Ta bort').click();
+  rowBtn('Grannar', en ? 'Sure?' : 'Säker?').click();
+  await sleep(5);
+  expect(pg, 'REDIGERARE', 'kategori borttagen', en ? /The category is deleted\./ : /Kategorin är borttagen\./, en ? /My categories \(2 of/ : /Egna kategorier \(2 av/);
+  if (X.list().some((c) => c.sv === 'Grannar') || rowOf('Grannar')) { console.log('!! kategorin togs inte bort'); process.exitCode = 1; }
+  if (en) { checked++; leftovers(pg, 'REDIGERARE', 'kategori borttagen'); }
   // Fyll i en ny fråga med ett svar som redan finns: varningen syns direkt.
   const field = (label) => { const l = find(pg, (e) => e.tag === 'label' && e.kids[0] && e.kids[0].textContent === label); return l.kids[1]; };
   const type = (el, v) => { el.value = v; (el.listeners.input || []).forEach((f) => f({ target: el })); };

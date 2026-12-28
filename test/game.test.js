@@ -2051,13 +2051,13 @@ test('egna frågor: unika id, ändra, ta bort, tak och varning för samma svar',
 test('egna frågor: filen är JSON med läsrätt bara för ägaren, och läses in med banken', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-egna-')), file = path.join(dir, 'egna.json');
   const opts = { cats: BANK.cats, base: BANK.questions };
-  assert.deepEqual(loadOwn(file, opts), { own: [] }, 'ingen fil, inga egna frågor');
+  assert.deepEqual(loadOwn(file, opts), { own: [], cats: [] }, 'ingen fil, inga egna frågor');
   const own = upsertOwn([], GOOD, OWN_OPTS()).own;
   saveOwn(file, own);
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.ok(!fs.existsSync(`${file}.tmp`));
-  assert.deepEqual(loadOwn(file, opts), { own });
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { v: 1, questions: own });
+  assert.deepEqual(loadOwn(file, opts), { own, cats: [] });
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { v: 2, categories: [], questions: own });
   fs.writeFileSync(file, '{ trasig');
   assert.match(loadOwn(file, opts).error, /inte giltig JSON/);
   fs.writeFileSync(file, JSON.stringify({ questions: [{ ...own[0], tags: ['alla'] }] }));
@@ -2210,4 +2210,241 @@ test('en borttagen egen fråga i en sparad omgång byts ut, och spelet kraschar 
   assert.equal(u.S.players.length, 2);
   assert.ok(u.S.players.every((p) => p.score === 0));
   assert.doesNotThrow(() => { u.g.view(TV); u.g.view(HOST); });
+});
+
+// ---------- Egna kategorier ----------
+const { catMap, normalizeCat, upsertCat, deleteCat, MAX_OWN_CATS, MAX_CAT_NAME } = require('../egna.js');
+const { OWN_FILE } = require('../bank.js');
+const katIds = () => { let n = 0; return () => `egen-kat-${(++n).toString(16).padStart(2, '0')}`; };
+const KAT_OPTS = () => ({ base: BANK.cats, newId: katIds() });
+
+test('egna kategorier: namn tvättas, engelska är valfri, dubbletter mot banken och egna avvisas, och taket gäller', () => {
+  let r = upsertCat([], { sv: '  Familjen\u0007  och\tvänner ', en: 'Family & friends' }, KAT_OPTS());
+  assert.equal(r.error, undefined, r.error);
+  assert.deepEqual(r.category, { id: 'egen-kat-01', sv: 'Familjen och vänner', en: 'Family & friends' });
+  let list = r.cats;
+  r = upsertCat(list, { sv: 'Grannarna', en: '  ' }, { ...KAT_OPTS(), newId: () => 'egen-kat-02' });
+  assert.deepEqual(r.category, { id: 'egen-kat-02', sv: 'Grannarna' }, 'tom engelska sparas inte');
+  list = r.cats;
+  // I spelet får en kategori utan engelska det svenska namnet, och egna är märkta.
+  const cats = catMap(BANK.cats, list);
+  assert.deepEqual(cats['egen-kat-02'], { sv: 'Grannarna', en: 'Grannarna', own: true });
+  assert.deepEqual(cats.geo, BANK.cats.geo);
+  assert.equal(BANK.cats['egen-kat-02'], undefined, 'bankens kategorier ändras inte');
+  const no = (input, re, l = list, opts = KAT_OPTS()) => {
+    const x = upsertCat(l, input, opts);
+    assert.ok(x.error && x.error_en, JSON.stringify(x));
+    assert.match(x.error, re);
+  };
+  no({ sv: '   ' }, /Skriv ett namn/);
+  no({}, /Skriv ett namn/);
+  no({ sv: 5 }, /ska vara text/);
+  no({ sv: 'OK', en: ['x'] }, /ska vara text/);
+  no({ sv: 'x'.repeat(MAX_CAT_NAME + 1) }, /högst 40 tecken/);
+  no({ sv: 'OK', en: 'x'.repeat(MAX_CAT_NAME + 1) }, /högst 40 tecken/);
+  assert.equal(upsertCat([], { sv: 'å'.repeat(MAX_CAT_NAME) }, KAT_OPTS()).category.sv.length, MAX_CAT_NAME);
+  // Samma namn som en kategori i banken, på svenska eller engelska, oavsett stora och små bokstäver.
+  no({ sv: 'GEOGRAFI' }, /redan en kategori som heter GEOGRAFI/);
+  no({ sv: 'geography' }, /redan en kategori/);
+  no({ sv: 'Ny', en: 'music' }, /redan en kategori som heter music/);
+  // Samma namn som en annan egen kategori.
+  no({ sv: 'familjen OCH vänner' }, /redan en kategori/);
+  no({ sv: 'Annat', en: 'FAMILY & FRIENDS' }, /redan en kategori/);
+  no({ sv: 'grannarna' }, /redan en kategori/, list, KAT_OPTS());
+  no({ id: 'egen-kat-01', sv: 'Grannarna' }, /redan en kategori/);
+  // Byta namn: samma id, och det egna gamla namnet räknas inte som dubblett.
+  r = upsertCat(list, { id: 'egen-kat-01', sv: 'familjen och vänner', en: 'Family' }, KAT_OPTS());
+  assert.deepEqual(r.cats.map((c) => c.id), ['egen-kat-01', 'egen-kat-02']);
+  assert.deepEqual(r.cats[0], { id: 'egen-kat-01', sv: 'familjen och vänner', en: 'Family' });
+  // Fel fält, okänt id, och id som inte går att skapa.
+  no({ sv: 'X', tags: [] }, /Okänt fält: tags/);
+  no(null, /objekt/);
+  no({ id: 'egen-kat-ff', sv: 'X' }, /finns inte längre/);
+  no({ id: 'geo', sv: 'X' }, /finns inte längre/, list, KAT_OPTS());
+  no({ sv: 'X' }, /Kunde inte skapa ett id/, list, { base: BANK.cats, newId: () => 'kat-1' });
+  no({ sv: 'X' }, /Kunde inte skapa ett id/, list, { base: BANK.cats, newId: () => 'egen-kat-01' });
+  const ids = ['egen-kat-01', 'egen-kat-02', 'egen-kat-0a'];
+  assert.equal(upsertCat(list, { sv: 'X' }, { base: BANK.cats, newId: () => ids.shift() }).category.id, 'egen-kat-0a', 'ett id som finns ges aldrig igen');
+  // Taket: inga fler nya, men det går att byta namn.
+  const full = Array.from({ length: MAX_OWN_CATS }, (_, i) => ({ id: `egen-kat-${i.toString(16)}a`, sv: `Kategori ${i}` }));
+  no({ sv: 'En till' }, new RegExp(`högst ${MAX_OWN_CATS}`), full);
+  assert.equal(upsertCat(full, { id: full[7].id, sv: 'Nytt namn' }, KAT_OPTS()).category.sv, 'Nytt namn');
+});
+
+// Testbanken med en egen kategori som har en egen fråga på varje nivå, och en som saknar 500.
+function katBank() {
+  let list = [], own = [];
+  const ko = KAT_OPTS();
+  list = upsertCat(list, { sv: 'Familjen', en: 'The family' }, ko).cats;
+  list = upsertCat(list, { sv: 'Halvkategori' }, ko).cats;
+  const [fam, half] = list;
+  const qo = { cats: catMap(BANK.cats, list), base: BANK.questions, newId: ider() };
+  for (const [c, levels] of [[fam.id, [1, 2, 3, 4, 5]], [half.id, [1, 2, 3, 4]]]) {
+    for (const level of levels) {
+      const r = upsertOwn(own, { cats: [c], level, tag: 'alla', q: `fråga ${c} ${level}`, a: `svar ${c} ${level}` }, qo);
+      assert.equal(r.error, undefined, r.error);
+      own = r.own;
+    }
+  }
+  return { bank: { cats: qo.cats, questions: [...BANK.questions, ...own] }, list, own, fam, half, qo };
+}
+
+test('egna kategorier: en egen fråga får använda egna och bankens kategorier, men bank/*.js får aldrig använda egna', () => {
+  const K = katBank();
+  const r = upsertOwn(K.own, { cats: [K.fam.id, 'geo'], level: 3, q: 'Vem lagar julmaten?', a: 'Mormor' }, K.qo);
+  assert.equal(r.error, undefined, r.error);
+  assert.deepEqual(r.question.cats, [K.fam.id, 'geo']);
+  // Utan de egna kategorierna finns den inte att välja.
+  assert.match(normalizeOwn({ cats: [K.fam.id], level: 1, q: 'Q', a: 'A' }, { ...OWN_OPTS(), own: [] }).error, /kategorier ur listan/);
+  // checkBank: en fråga från bank/*.js med en egen kategori är fel, även med kategorin i listan. Från egna.json går det.
+  const bankQ = { id: 'geo-99', kind: 'clue', cats: ['geo', K.fam.id], tags: ['alla'], level: 1, q: 'Q', a: 'A', src: 'https://example.org/' };
+  assert.match(checkBank({ cats: K.bank.cats, questions: [bankQ], files: ['bank/ny.js'] }), /bank\/ny\.js, geo-99: "egen-kat-01" är en egen kategori/);
+  assert.match(checkBank({ cats: K.bank.cats, questions: [{ ...bankQ, tags: ['alla', 'egen'] }] }), /egen kategori/, 'taggen egen räcker inte');
+  assert.equal(checkBank({ cats: K.bank.cats, questions: [bankQ], files: [OWN_FILE] }), null);
+  assert.match(checkBank({ cats: BANK.cats, questions: [bankQ], files: [OWN_FILE] }), /finns inte i de egna kategorierna/);
+  // loadAll: en fil i bank/ som använder en egen kategori stoppar servern, även när kategorin finns i egna.json.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-kat-'));
+  fs.mkdirSync(path.join(dir, 'bank'));
+  fs.writeFileSync(path.join(dir, 'bank', 'categories.js'), "module.exports = { geo: { sv: 'Geografi', en: 'Geography' } };\n");
+  fs.writeFileSync(path.join(dir, 'bank', 'a.js'), `module.exports = ${JSON.stringify([{ ...bankQ, cats: ['egen-kat-ab'] }])};\n`);
+  fs.writeFileSync(path.join(dir, 'questions.js'), 'module.exports = [];\n');
+  const egna = path.join(dir, 'egna.json');
+  saveOwn(egna, [], [{ id: 'egen-kat-ab', sv: 'Familjen' }]);
+  assert.match(loadAll(dir, { egnaFile: egna }).error, /bank\/a\.js, geo-99: kategorin "egen-kat-ab" finns inte i de egna kategorierna/);
+  // Och bank/categories.js får inte ta ett id som är till för egna kategorier. Ny mapp, eftersom require minns filerna.
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-kat-'));
+  fs.mkdirSync(path.join(dir2, 'bank'));
+  fs.writeFileSync(path.join(dir2, 'bank', 'a.js'), `module.exports = ${JSON.stringify([{ ...bankQ, cats: ['geo'] }])};\n`);
+  fs.writeFileSync(path.join(dir2, 'bank', 'categories.js'), "module.exports = { geo: { sv: 'Geografi', en: 'Geography' }, 'egen-kat-cd': { sv: 'X', en: 'X' } };\n");
+  fs.writeFileSync(path.join(dir2, 'questions.js'), 'module.exports = [];\n');
+  assert.match(loadAll(dir2, { egnaFile: egna }).error, /egen-kat-cd.*egna kategorier/);
+});
+
+test('egna kategorier: borttagning vägras när en fråga använder den, och en fil med v1 läses och sparas som v2', () => {
+  const K = katBank();
+  let r = deleteCat(K.list, K.fam.id, K.own);
+  assert.match(r.error, /används av 5 frågor\. Flytta dem till en annan kategori eller ta bort dem först/);
+  assert.match(r.error_en, /used by 5 questions/);
+  // Flytta frågorna till en kategori i banken: då går det.
+  let own = K.own;
+  for (const q of own.filter((x) => x.cats.includes(K.fam.id))) own = upsertOwn(own, { id: q.id, cats: ['geo'], level: q.level, q: q.q, a: q.a }, { ...K.qo }).own;
+  r = deleteCat(K.list, K.fam.id, own.slice(0, 4));
+  assert.equal(r.error, undefined);
+  assert.deepEqual(r.cats.map((c) => c.id), [K.half.id]);
+  assert.match(deleteCat(K.list, 'egen-kat-ff', own).error, /finns inte längre/);
+  assert.match(deleteCat(K.list, K.half.id, [{ cats: [K.half.id] }]).error, /används av 1 fråga\. Flytta den/);
+  // v1: bara frågor. Läses med en tom lista kategorier, och sparas sedan som v2.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-kat-')), file = path.join(dir, 'egna.json');
+  const v1 = upsertOwn([], GOOD, { ...OWN_OPTS(), newId: () => 'egen-v1' }).own;
+  fs.writeFileSync(file, JSON.stringify({ v: 1, questions: v1 }));
+  const opts = { cats: BANK.cats, base: BANK.questions };
+  assert.deepEqual(loadOwn(file, opts), { own: v1, cats: [] });
+  fs.writeFileSync(file, JSON.stringify(v1));
+  assert.deepEqual(loadOwn(file, opts), { own: v1, cats: [] }, 'en ren lista går också');
+  saveOwn(file, [...v1, ...K.own], K.list);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { v: 2, categories: K.list, questions: [...v1, ...K.own] });
+  assert.deepEqual(loadOwn(file, opts), { own: [...v1, ...K.own], cats: K.list });
+  // Trasiga kategorier i filen.
+  const bad = (categories, questions, re) => {
+    fs.writeFileSync(file, JSON.stringify({ v: 2, categories, questions }));
+    assert.match(loadOwn(file, opts).error, re);
+  };
+  bad({}, [], /categories ska vara en lista/);
+  bad([{ id: 'kat-1', sv: 'X' }], [], /kategori nummer 1: id ska vara egen-kat-/);
+  bad([{ id: 'egen-kat-01', sv: 'X' }, { id: 'egen-kat-01', sv: 'Y' }], [], /kategori nummer 2: id egen-kat-01 finns redan/);
+  bad([{ id: 'egen-kat-01', sv: 'Musik' }], [], /redan en kategori som heter Musik/);
+  bad([{ id: 'egen-kat-01', sv: 'X' }, { id: 'egen-kat-02', sv: 'x' }], [], /kategori nummer 2: Det finns redan/);
+  bad([{ id: 'egen-kat-01', sv: '' }], [], /Skriv ett namn/);
+  bad([{ id: 'egen-kat-01', sv: 'X', farg: 'röd' }], [], /Okänt fält: farg/);
+  bad(Array.from({ length: MAX_OWN_CATS + 1 }, (_, i) => ({ id: `egen-kat-${i.toString(16)}a`, sv: `K${i}` })), [], /fler än 200 egna kategorier/);
+  bad([], K.own, /kategorin "egen-kat-01" finns inte i de egna kategorierna/);
+  // loadAll med projektets riktiga bank: egna kategorier i bank.cats, märkta, och inte i baseCats.
+  saveOwn(file, K.own, K.list);
+  const all = loadAll(ROOT, { egnaFile: file });
+  assert.equal(all.error, undefined, all.error);
+  assert.deepEqual(all.ownCats, K.list);
+  assert.deepEqual(all.bank.cats[K.fam.id], { sv: 'Familjen', en: 'The family', own: true });
+  assert.equal(all.baseCats[K.fam.id], undefined);
+  assert.equal(Object.keys(all.bank.cats).length, Object.keys(all.baseCats).length + 2);
+  assert.equal(loadAll(ROOT).bank.cats, loadAll(ROOT).baseCats);
+});
+
+test('egna kategorier: väljaren, Bara egna frågor, Slumpa resten, build och Slumpad omgång', () => {
+  const K = katBank(), s = bankGame({ bank: K.bank });
+  // Antalen: egna kategorier är märkta och räknas per nivå och filter som de andra.
+  const n = Object.fromEntries(catCounts({ bank: K.bank, history: s.history.data() }).map((c) => [c.id, c]));
+  assert.equal(n[K.fam.id].own, true);
+  assert.equal(n.geo.own, undefined);
+  assert.deepEqual([n[K.fam.id].sv, n[K.fam.id].en, n[K.half.id].en], ['Familjen', 'The family', 'Halvkategori']);
+  assert.deepEqual(n[K.fam.id].n['|0'], [1, 1, 1, 1, 1]);
+  assert.deepEqual(n[K.fam.id].n['|1'], [1, 1, 1, 1, 1]);
+  assert.deepEqual(n[K.half.id].n['|1'], [1, 1, 1, 1, 0]);
+  assert.deepEqual(n[K.fam.id].n['ung|0'], [1, 1, 1, 1, 1], 'alla passar yngre också');
+  // build med en egen kategori och en ur banken, i ordning.
+  assert.ok(s.run(TV, 'build', { cats: [K.fam.id, 'geo'] }));
+  assert.deepEqual(s.S.rnd.categories.map((c) => [c.cat, c.name, c.name_en]), [[K.fam.id, 'Familjen', 'The family'], ['geo', 'Geografi', 'Geography']]);
+  assert.deepEqual(s.S.rnd.categories[0].clues, K.own.filter((q) => q.cats[0] === K.fam.id).map((q) => q.id));
+  assert.deepEqual(s.g.view(TV).cats_en, ['The family', 'Geography']);
+  // Bara egna frågor med Slumpa resten: bara den egna kategorin som har alla nivåer.
+  assert.ok(s.run(TV, 'build', { cats: [], own: true, rest: true }));
+  assert.deepEqual(s.S.rnd.categories.map((c) => c.cat), [K.fam.id]);
+  // Den som saknar 500 ger ett meddelande och ingen omgång.
+  assert.ok(s.run(TV, 'build', { cats: [K.half.id] }));
+  assert.match(s.g.view(TV).notice.error, /Halvkategori \(saknar 500\)/);
+  assert.match(s.g.view(TV).notice.error_en, /Halvkategori \(missing 500\)/);
+  // Slumpa resten utan filter: alla sex har frågor på varje nivå, aldrig Halvkategori.
+  for (let i = 0; i < 10; i++) {
+    assert.ok(s.run(TV, 'build', { cats: [K.fam.id], rest: true }));
+    assert.equal(s.S.rnd.categories.length, 6);
+    assert.ok(!s.S.rnd.categories.some((c) => c.cat === K.half.id));
+  }
+  // Slumpad omgång: den egna kategorin kan komma med, den halva aldrig.
+  let seen = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const r = makeBoard({ bank: K.bank, rand: seeded(seed) });
+    assert.ok(!r.board.categories.some((c) => c.cat === K.half.id));
+    const fam = r.board.categories.find((c) => c.cat === K.fam.id);
+    if (fam) { seen++; assert.equal(fam.name, 'Familjen'); fam.clues.forEach((id, lvl) => assert.equal(K.bank.questions.find((q) => q.id === id).level, lvl + 1)); }
+  }
+  assert.ok(seen > 0 && seen < 30, `egna kategorin kom med ${seen} av 30 gånger`);
+  assert.ok(s.run(TV, 'random'));
+  // Den byggda omgången spelas som vanligt.
+  assert.ok(s.run(TV, 'build', { cats: [K.fam.id] }));
+  assert.ok(s.run(TV, 'start'));
+  assert.ok(s.run(HOST, 'select', { c: 0, r: 0 }));
+  assert.equal(s.g.view(HOST).clue.q, `fråga ${K.fam.id} 1`);
+  assert.equal(s.g.view(TV).clue.cat_en, 'The family');
+});
+
+test('egna kategorier: en sparad omgång med en kategori som bytt namn eller tagits bort kraschar inte', () => {
+  const K = katBank(), s = bankGame({ bank: K.bank });
+  assert.ok(s.run(TV, 'build', { cats: ['geo', K.fam.id] }));
+  // Byt namn medan servern kör: tavlan får det nya namnet, utan engelska blir det svenska.
+  K.bank.cats = catMap(BANK.cats, [{ id: K.fam.id, sv: 'Släkten' }, K.half]);
+  assert.ok(s.g.bankChanged());
+  assert.deepEqual([s.S.rnd.categories[1].name, s.S.rnd.categories[1].name_en], ['Släkten', 'Släkten']);
+  assert.ok(s.run(TV, 'start'));
+  assert.deepEqual(s.g.view(TV).cats, ['Geografi', 'Släkten']);
+  assert.ok(s.run(HOST, 'select', { c: 1, r: 2 }));
+  // Ta bort kategorin och dess frågor mitt i spelet: rutorna byts mot andra på samma nivå, tavlan står kvar.
+  K.bank.cats = catMap(BANK.cats, [K.half]);
+  K.bank.questions = K.bank.questions.filter((q) => !q.cats.includes(K.fam.id));
+  assert.ok(s.g.bankChanged());
+  assert.equal(s.S.phase, 'clue');
+  assert.equal(s.S.rnd.categories.length, 2);
+  assert.equal(s.S.rnd.categories[1].name, 'Släkten', 'det gamla namnet står kvar');
+  s.S.rnd.categories[1].clues.forEach((id, r) => assert.equal(K.bank.questions.find((q) => q.id === id).level, r + 1));
+  assert.doesNotThrow(() => { s.g.view(TV); s.g.view(HOST); });
+  // Omstart med det sparade spelet och en bank utan kategorin.
+  const r = bankGame({ saved: clone(s.S), bank: K.bank, history: s.history });
+  assert.equal(r.S.phase, 'clue');
+  assert.doesNotThrow(() => { r.g.view(TV); r.g.view(HOST); });
+  // Ett sparat spel där kategorins frågor fortfarande pekar på ett borttaget id: rutan lagas.
+  const saved = clone(s.S);
+  saved.rnd.categories[1].clues[0] = 'egen-borttagen';
+  saved.rnd.categories[1].cat = 'egen-kat-ee';
+  const u = bankGame({ saved, bank: K.bank, history: s.history });
+  assert.notEqual(u.S.rnd.categories[1].clues[0], 'egen-borttagen');
+  assert.doesNotThrow(() => u.g.view(HOST));
 });

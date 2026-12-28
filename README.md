@@ -64,6 +64,14 @@ Knappen "Välj kategorier" i lobbyn öppnar en sida på datorn (bara där, inte 
 
 De egna frågorna sparas i `bank/egna.json`, som servern skriver och som inte är med i git. De får taggen `egen`, och syns direkt i kategoriväljaren och i slumpade omgångar. Tas en fråga bort som en sparad omgång använder byts den mot en annan fråga på samma nivå. Säkerhetskopiera filen om du vill behålla frågorna. En annan plats: `EGNA_FILE=/sökväg/egna.json node server.js`
 
+### Egna kategorier
+
+Överst i redigeraren, under "Egna kategorier", lägger du till egna kategorier, byter namn på dem och tar bort dem. Namnet är 1 till 40 tecken, och engelska är valfritt (utan engelska visas det svenska). Ett namn som en annan kategori redan har går inte att använda. Högst 200 egna kategorier.
+
+De egna kategorierna syns bland kryssrutorna i frågeformuläret, märkta "Egen". En egen fråga kan ha både egna kategorier och kategorierna i banken. I kategoriväljaren står de sist, märkta "Egen", och fungerar som de andra. Har en egen kategori frågor på alla fem nivåer kan den också komma med i "Slumpa resten" och i "Slumpad omgång".
+
+En kategori går bara att ta bort när ingen fråga använder den. Flytta frågorna till en annan kategori, eller ta bort dem, först. Byter en kategori namn medan en omgång spelas byts rubriken på TV:n direkt. Kategorierna sparas i samma fil, `bank/egna.json`.
+
 ## Svenska och engelska
 
 TV:n och varje mobil har en egen språkknapp, "English" eller "Svenska". Den finns redan innan man har gått med, så den som inte pratar svenska kan byta direkt. Valet sparas i webbläsaren, och svenska gäller tills någon byter. Alla väljer själva, så en spelare kan ha engelska medan resten har svenska.

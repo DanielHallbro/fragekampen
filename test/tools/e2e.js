@@ -771,6 +771,7 @@ async function main() {
   await tv.waitFor((s) => s.phase === 'board' && s.used.length === 1, 'random board after restart');
 
   await ownQuestions(tv, hostC, P, pid);
+  await ownCategories(tv, hostC, P, pid);
 
   audit(null, P, tv, hostC);
   const counts = [tv, hostC, ...P].map((c) => `${c.name}:${c.msgs.length}`).join(' ');
@@ -841,7 +842,7 @@ async function ownQuestions(tv, hostC, P, pid) {
   check(made[0].accept.join('|') === 'godis ett|godis 1' && !('src' in made[0]), 'accept split on commas, src optional');
   check((fs.statSync(EGNA).mode & 0o777) === 0o600, 'egna.json is 0600');
   let file = JSON.parse(fs.readFileSync(EGNA, 'utf8'));
-  check(file.v === 1 && file.questions.length === 5 && file.questions[2].id === made[2].id, 'egna.json has the five questions');
+  check(file.v === 2 && Array.isArray(file.categories) && file.questions.length === 5 && file.questions[2].id === made[2].id, 'egna.json (v2) has the five questions');
   check(!fs.existsSync(`${EGNA}.tmp`), 'no tmp file left');
   // Edit one.
   await sleep(150);
@@ -941,6 +942,107 @@ async function ownQuestions(tv, hostC, P, pid) {
   await hostC.waitFor((s) => s.phase === 'reveal', 'reveal replaced');
   check((await hostC.act('next')).ok, 'next replaced');
   await hostC.waitFor((s) => s.phase === 'board', 'board again');
+}
+
+// ---------- own categories: create, fill, build, play, rename, delete refused while in use ----------
+async function ownCategories(tv, hostC, P, pid) {
+  const lanTv = new Client('lan-tv', 'tv'); lanTv.host = LAN;
+  const cat = { sv: 'Familjen Testsson', en: 'The Test family' };
+  await sleep(1100);
+  // Same protections as the rest of the editor API.
+  for (const u of ['/api/egna/kategori', '/api/egna/kategori/delete']) {
+    check((await hostC.post(u, cat)).status === 403, `phone POST ${u} refused`);
+    check((await P[0].post(u, cat)).status === 403, `player POST ${u} refused`);
+    check((await lanTv.post(u, cat)).status === 403, `POST ${u} with the LAN Host refused`);
+    check((await tv.post(u, cat, { origin: 'http://evil.example' })).status === 403, `POST ${u} bad Origin refused`);
+    check((await tv.post(u, cat, { ctype: 'text/plain' })).status === 415, `POST ${u} wrong content-type refused`);
+  }
+  check(JSON.parse(fs.readFileSync(EGNA, 'utf8')).categories.length === 0, 'no category written by refused requests');
+  await sleep(1100);
+  // Bad names: 400 in both languages.
+  let r = await tv.post('/api/egna/kategori', { sv: BANK.cats.godis.sv.toUpperCase() });
+  check(r.status === 400 && /redan en kategori/.test(r.body.error) && /already a category/.test(r.body.error_en), `name of a bank category refused: ${r.text}`);
+  r = await tv.post('/api/egna/kategori', { sv: '  ' });
+  check(r.status === 400 && r.body.error_en, 'empty name refused');
+  r = await tv.post('/api/egna/kategori', { sv: 'x'.repeat(41) });
+  check(r.status === 400 && /40/.test(r.body.error), 'long name refused');
+  r = await tv.post('/api/egna/kategori', { ...cat, color: 'red' });
+  check(r.status === 400, 'unknown field refused');
+  // Create.
+  await sleep(150);
+  r = await tv.post('/api/egna/kategori', cat);
+  check(r.status === 200 && r.body.ok && /^egen-kat-[0-9a-f]{10}$/.test(r.body.category.id) && r.body.category.sv === cat.sv && r.body.category.en === cat.en, `create own category: ${r.text}`);
+  const id = r.body.category.id;
+  let file = JSON.parse(fs.readFileSync(EGNA, 'utf8'));
+  check(file.v === 2 && file.categories.length === 1 && file.categories[0].id === id && (fs.statSync(EGNA).mode & 0o777) === 0o600, 'category saved in egna.json (v2, 0600)');
+  await sleep(150);
+  r = await tv.post('/api/egna/kategori', { sv: 'familjen TESTSSON' });
+  check(r.status === 400 && /redan/.test(r.body.error), 'duplicate own name refused');
+  // Five own questions in it, levels 1 to 5.
+  const made = [];
+  for (let level = 1; level <= 5; level++) {
+    await sleep(150);
+    r = await tv.post('/api/egna', { cats: [id], level, tag: 'alla', q: `Familjefråga nivå ${level}?`, a: `Familjesvaret${level}` });
+    check(r.status === 200 && r.body.question.cats.join() === id, `own question ${level} in the own category: ${r.text}`);
+    made.push(r.body.question); OWN_SEEN.set(r.body.question.id, r.body.question);
+  }
+  r = await tv.get('/api/egna');
+  check(r.body.ownCats.length === 1 && r.body.cats[id].own === true && r.body.cats[id].sv === cat.sv && r.body.maxCats === 200, 'GET /api/egna has the own category');
+  // The picker: marked as own, full at every level, also with "only my own".
+  r = await tv.get('/api/kategorier');
+  const pc = r.body.cats.find((c) => c.id === id);
+  check(pc && pc.own === true && pc.sv === cat.sv && pc.en === cat.en && pc.n['|0'].join() === '1,1,1,1,1' && pc.n['|1'].join() === '1,1,1,1,1', `picker counts for the own category: ${JSON.stringify(pc)}`);
+  check(!r.body.cats.find((c) => c.id === 'godis').own, 'bank categories are not marked own');
+  // Build a board with it and play a clue.
+  await toLobby(tv, hostC);
+  r = await tv.act('build', { cats: [id], own: true });
+  check(r.ok && !r.notice, `build with the own category: ${JSON.stringify(r)}`);
+  await tv.waitFor((s) => s.boards.at(-1).name === 'Vald omgång' && s.pick === s.boards.length - 1, 'own-category board selected');
+  check((await tv.act('start')).ok, 'start own-category board');
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'board' && s.round === 'Vald omgång', 'own-category board')));
+  check(tv.st.cats.join() === cat.sv && tv.st.cats_en.join() === cat.en, `own category heading on the TV: ${tv.st.cats} / ${tv.st.cats_en}`);
+  check((await hostC.act('select', { c: 0, r: 1 })).ok, 'select own-category clue');
+  await hostC.waitFor((s) => s.phase === 'clue' && s.clue.q === made[1].q && s.clue.a === made[1].a && s.clue.cat === cat.sv, 'host sees the own-category question');
+  await tv.waitFor((s) => s.phase === 'clue' && s.clue.q === made[1].q && !('a' in s.clue), 'tv sees q, not a');
+  check((await hostC.act('open')).ok, 'open own-category clue');
+  const oa = await lightUp(P[2]);
+  check((await buzzRt(P[2], oa, 190)).ok, 'Cecilia buzzes');
+  await hostC.waitFor((s) => s.phase === 'buzzed' && s.clue.buzz === pid.Cecilia, 'own-category buzzed');
+  check((await hostC.act('judge', { ok: true })).ok, 'own-category clue right');
+  await tv.waitFor((s) => s.phase === 'reveal' && s.clue.a === made[1].a, 'tv reveals the answer');
+  check((await hostC.act('next')).ok, 'next after own-category clue');
+  await hostC.waitFor((s) => s.phase === 'board', 'board after own-category clue');
+  // Rename while the board runs: the heading follows at once.
+  await sleep(150);
+  r = await tv.post('/api/egna/kategori', { id, sv: 'Familjen Omdöpt' });
+  check(r.status === 200 && r.body.category.sv === 'Familjen Omdöpt' && !('en' in r.body.category), `rename: ${r.text}`);
+  await tv.waitFor((s) => s.cats.join() === 'Familjen Omdöpt' && s.cats_en.join() === 'Familjen Omdöpt', 'renamed heading on the TV');
+  // Delete is refused while questions use it.
+  await sleep(150);
+  r = await tv.post('/api/egna/kategori/delete', { id });
+  check(r.status === 400 && /används av 5 frågor/.test(r.body.error) && /used by 5 questions/.test(r.body.error_en), `delete refused while in use: ${r.text}`);
+  check(JSON.parse(fs.readFileSync(EGNA, 'utf8')).categories.length === 1, 'category still in the file');
+  // Delete its questions (the running board gets bank questions instead), then the category: the board keeps running.
+  for (const q of made) { await sleep(150); check((await tv.post('/api/egna/delete', { id: q.id })).status === 200, `delete own question ${q.level}`); }
+  await sleep(150);
+  r = await tv.post('/api/egna/kategori/delete', { id });
+  check(r.status === 200 && r.body.ok, `delete the unused category: ${r.text}`);
+  file = JSON.parse(fs.readFileSync(EGNA, 'utf8'));
+  check(file.categories.length === 0 && !file.questions.some((q) => q.cats.includes(id)), 'category gone from the file');
+  await sleep(200);
+  check(tv.st.phase === 'board' && tv.st.cats.join() === 'Familjen Omdöpt' && tv.st.used.join() === '0,1', `board still running after the category was deleted: ${tv.st.phase} ${tv.st.cats}`);
+  // Restart with a saved board that names the deleted category: no crash, it resumes.
+  console.log('restarting server after deleting an own category');
+  await stopServer(); await sleep(300); await startServer();
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'board' && s.role !== 'guest' && s.round === 'Vald omgång', 'resume after category delete', 6000)));
+  r = await tv.get('/api/egna');
+  check(r.body.ownCats.length === 0 && !r.body.cats[id], 'no own category after restart');
+  check((await hostC.act('select', { c: 0, r: 4 })).ok, 'select a repaired square');
+  await hostC.waitFor((s) => s.phase === 'clue' && BANK.questions.some((q) => q.q === s.clue.q && q.level === 5), 'repaired square shows a bank 500 question');
+  check((await hostC.act('reveal')).ok, 'reveal repaired');
+  await hostC.waitFor((s) => s.phase === 'reveal', 'reveal repaired');
+  check((await hostC.act('next')).ok, 'next repaired');
+  await hostC.waitFor((s) => s.phase === 'board', 'board after repaired');
 }
 
 main().catch((e) => { failures.push('EXCEPTION ' + e.stack); console.log(e.stack); })

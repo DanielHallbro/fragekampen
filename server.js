@@ -9,10 +9,10 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { createGame, checkBoards } = require('./game.js');
 const { loadAll, catCounts, boardIds } = require('./bank.js');
-const { upsertOwn, deleteOwn, saveOwn, MAX_OWN } = require('./egna.js');
+const { upsertOwn, deleteOwn, saveOwn, catMap, upsertCat, deleteCat, MAX_OWN, MAX_OWN_CATS } = require('./egna.js');
 const { createHistory, loadHistory, saveHistory } = require('./history.js');
 
-// De egna frågorna från redigeraren. JSON som servern skriver, och som aldrig körs.
+// De egna frågorna och kategorierna från redigeraren. JSON som servern skriver, och som aldrig körs.
 const EGNA_FILE = process.env.EGNA_FILE || path.join(__dirname, 'bank', 'egna.json');
 // Frågebanken (bank/*.js och egna frågor) och omgångarna (questions.js). Id i omgångarna slås upp i banken.
 // Nya filer i bank/ läses när servern startar.
@@ -21,8 +21,8 @@ if (loaded.error) {
   console.error(`${loaded.error}\nRätta filen och starta igen. Se README.md och HANDOFF.md för hur den ska se ut.`);
   process.exit(1);
 }
-const { bank: BANK, boards: QUESTIONS, base: BASE } = loaded;
-let OWN = loaded.own;
+const { bank: BANK, boards: QUESTIONS, base: BASE, baseCats: BASE_CATS } = loaded;
+let OWN = loaded.own, OWN_CATS = loaded.ownCats;
 const problem = checkBoards(QUESTIONS);
 if (problem) {
   console.error(`Fel i questions.js: ${problem}\nRätta filen och starta igen. Se README.md för hur den ska se ut.`);
@@ -58,9 +58,9 @@ const ALLOWED_HOSTS = new Set([LOCAL_HOST, LAN_HOST]);
 
 const rnd = (n = 16) => crypto.randomBytes(n).toString('base64url');
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-// Banken räknas med, så att en sparad slumpad omgång bara fortsätter med samma frågor. De egna frågorna räknas inte:
-// de ändras medan spelet kör, och en sparad omgång som saknar en egen fråga lagas i game.js.
-const boardHash = sha('v4' + JSON.stringify({ boards: QUESTIONS, bank: BASE, cats: BANK.cats }));
+// Banken räknas med, så att en sparad slumpad omgång bara fortsätter med samma frågor. De egna frågorna och kategorierna
+// räknas inte: de ändras medan spelet kör, och en sparad omgång som saknar en egen fråga lagas i game.js.
+const boardHash = sha('v4' + JSON.stringify({ boards: QUESTIONS, bank: BASE, cats: BASE_CATS }));
 
 // Sparat läge: spelet, sessioner (hashade) och koderna i QR-länkarna.
 // Har frågorna ändrats behålls spelarna och värden, men spelet börjar om i lobbyn.
@@ -198,10 +198,12 @@ function joinPlayer(ctx, m, res) {
   return json(res, 200, { ok: true }, cookie);
 }
 
-// Egna frågor: sparas i filen, och banken i minnet byts så att väljaren och slumpade omgångar ser ändringen direkt.
-function storeOwn(next) {
-  saveOwn(EGNA_FILE, next);
+// Egna frågor och kategorier: sparas i filen, och banken i minnet byts så att väljaren och slumpade omgångar ser ändringen direkt.
+function storeOwn(next, nextCats = OWN_CATS) {
+  saveOwn(EGNA_FILE, next, nextCats);
   OWN = next;
+  OWN_CATS = nextCats;
+  BANK.cats = catMap(BASE_CATS, OWN_CATS);
   BANK.questions = [...BASE, ...OWN];
   BANK.files = [...BASE.map(() => 'bank/*.js'), ...OWN.map(() => 'bank/egna.json')];
   if (game.bankChanged()) commit();
@@ -217,13 +219,16 @@ async function ownApi(url, req, res) {
     return fail(res, 'Frågan används i questions.js, så typen kan inte ändras.', 'The question is used in questions.js, so its type cannot change.');
   }
   if (url === '/api/egna') r = upsertOwn(OWN, m, { cats: BANK.cats, base: BASE, newId: () => `egen-${crypto.randomBytes(5).toString('hex')}` });
+  else if (url === '/api/egna/kategori') r = upsertCat(OWN_CATS, m, { base: BASE_CATS, newId: () => `egen-kat-${crypto.randomBytes(5).toString('hex')}` });
+  else if (url === '/api/egna/kategori/delete') r = deleteCat(OWN_CATS, m.id, OWN);
   else if (CURATED_IDS.has(m.id)) return fail(res, 'Frågan används i questions.js och kan inte tas bort här.', 'The question is used in questions.js and cannot be deleted here.');
   else r = deleteOwn(OWN, m.id);
   if (r.error) return json(res, 400, r);
-  try { storeOwn(r.own); } catch (e) {
+  try { storeOwn(r.own || OWN, r.cats || OWN_CATS); } catch (e) {
     console.error('Kunde inte spara de egna frågorna:', e.message);
     return fail(res, 'Kunde inte spara filen.', 'Could not save the file.', 500);
   }
+  if (r.category) return json(res, 200, { ok: true, category: r.category });
   return json(res, 200, r.question ? { ok: true, question: r.question, same: r.same } : { ok: true });
 }
 
@@ -268,14 +273,14 @@ async function handle(req, res) {
     return json(res, 200, ok && m.type === 'build' && w.tv && N ? { ok, notice: N } : { ok });
   }
   // Redigeraren, bara från datorn som kör spelet.
-  if (url === '/api/egna' || url === '/api/egna/delete') {
+  if (url === '/api/egna' || url === '/api/egna/delete' || url === '/api/egna/kategori' || url === '/api/egna/kategori/delete') {
     if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
     return ownApi(url, req, res);
   }
   return send(res, 404, '');
 }
 // GET /api/kategorier: kategorierna och hur många frågor som finns att ta per nivå och filter (inga frågetexter).
-// GET /api/egna: de egna frågorna och banken, med svar, till redigeraren. Båda bara från datorn som kör spelet.
+// GET /api/egna: de egna frågorna och kategorierna och banken, med svar, till redigeraren. Båda bara från datorn som kör spelet.
 function getApi(url, req, res, ctx) {
   if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
   const site = req.headers['sec-fetch-site'];
@@ -284,7 +289,9 @@ function getApi(url, req, res, ctx) {
   if (url === '/api/kategorier') {
     return json(res, 200, { seq: G.seq, phase: G.phase, cats: catCounts({ bank: BANK, history: HISTORY.data() }), own: OWN.length });
   }
-  if (url === '/api/egna') return json(res, 200, { cats: BANK.cats, own: OWN, bank: BASE, max: MAX_OWN, curated: OWN.filter((q) => CURATED_IDS.has(q.id)).map((q) => q.id) });
+  if (url === '/api/egna') {
+    return json(res, 200, { cats: BANK.cats, ownCats: OWN_CATS, maxCats: MAX_OWN_CATS, own: OWN, bank: BASE, max: MAX_OWN, curated: OWN.filter((q) => CURATED_IDS.has(q.id)).map((q) => q.id) });
+  }
   return send(res, 404, 'Finns inte');
 }
 function events(req, res, ctx) {

@@ -296,6 +296,19 @@ button.qitem:hover { border-color: var(--line); } .qitem.on { border-color: var(
 .form .dupwarn { background: #5a4a12; color: #ffe7a3; border-radius: .6em; padding: .5em .8em; font-size: .9em; }
 .form .danger { color: #ff8580; border-color: #7a2c2a; } .form .danger.warn { background: #ef5a55; color: #26100f; }
 .formpane .notice { color: #f5b731; }
+/* Egna kategorier: märket Egen i väljaren och formuläret, och listan överst i redigerarens vänstra del. */
+.ownmark { font-style: normal; font-size: .7em; font-weight: 800; background: #f5b731; color: var(--ink); border-radius: .4em; padding: .05em .45em; margin-left: .5em; vertical-align: .1em; }
+.box .ownmark { margin-left: 0; }
+.owncats { display: flex; flex-direction: column; gap: .8vh; border-bottom: 2px solid var(--line); padding-bottom: 1.5vh; margin-bottom: .5vh; }
+.catlist { list-style: none; padding: 0; display: grid; gap: .5vh; }
+.owncat { display: flex; flex-wrap: wrap; gap: .4em .8em; align-items: center; background: var(--deep); border: 2px solid transparent; border-radius: .6em; padding: .4em .8em; }
+.owncat.on { border-color: var(--paper); }
+.owncat .cname { flex: 1; font-weight: 700; } .owncat .cname small { display: block; font-weight: 500; font-size: .8em; color: var(--mist); }
+.owncat .uses { color: var(--mist); font-size: .8em; }
+.owncat .alt { padding: .25em .7em; font-size: .85em; }
+.owncats .danger { color: #ff8580; border-color: #7a2c2a; } .owncats .danger.warn { background: #ef5a55; color: #26100f; }
+.catform { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .6em; }
+.catform .go, .catform .alt { justify-self: start; }
 @media (max-width: 900px) {
   .picker, .editor { height: auto; overflow: auto; }
   .pickpage .cols, .cols3 { grid-template-columns: 1fr; }

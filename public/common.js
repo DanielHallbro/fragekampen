@@ -334,6 +334,24 @@ const T = {
   deleted: { sv: 'Borttagen.', en: 'Deleted.' },
   sameWarn: { sv: (xs) => `Svaret finns redan i banken: ${xs}`, en: (xs) => `The answer already exists in the bank: ${xs}` },
   inCurated: { sv: 'Används i questions.js och kan inte tas bort här.', en: 'Used in questions.js, so it cannot be deleted here.' },
+  // Egna kategorier, i redigeraren och väljaren
+  ownMark: { sv: 'Egen', en: 'Own' },
+  catsTitle: { sv: (n, m) => `Egna kategorier (${n} av högst ${m})`, en: (n, m) => `My categories (${n} of at most ${m})` },
+  noOwnCats: { sv: 'Inga egna kategorier än. Lägg till en här, så kan dina frågor använda den.', en: 'No categories of your own yet. Add one here and your questions can use it.' },
+  catNameSv: { sv: 'Namn på kategorin', en: 'Category name' },
+  catNameEn: { sv: 'Namn på engelska (valfritt)', en: 'Name in English (optional)' },
+  addCat: { sv: 'Lägg till kategori', en: 'Add category' },
+  renameCat: { sv: 'Byt namn', en: 'Rename' },
+  saveName: { sv: 'Spara namnet', en: 'Save the name' },
+  cancel: { sv: 'Avbryt', en: 'Cancel' },
+  delCat: { sv: 'Ta bort', en: 'Delete' },
+  delCatSure: { sv: 'Säker?', en: 'Sure?' },
+  catUses: { sv: (n) => (n === 1 ? '1 fråga' : `${n} frågor`), en: (n) => (n === 1 ? '1 question' : `${n} questions`) },
+  catUnused: { sv: 'Inga frågor än', en: 'No questions yet' },
+  catDelHint: { sv: 'En kategori kan bara tas bort när ingen fråga använder den. Flytta frågorna till en annan kategori, eller ta bort dem, först.',
+    en: 'A category can only be deleted when no question uses it. Move its questions to another category, or delete them, first.' },
+  catSaved: { sv: 'Kategorin är sparad.', en: 'The category is saved.' },
+  catDeleted: { sv: 'Kategorin är borttagen.', en: 'The category is deleted.' },
 };
 // Text på enhetens språk. Saknas en engelsk text används den svenska.
 function t(key, ...args) {
