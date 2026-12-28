@@ -956,11 +956,11 @@
       "q": "Vilket vitamin bildar kroppen själv när solen lyser på huden?",
       "a": "D-vitamin",
       "accept": "Vitamin D, D, D-vitaminet",
-      "fact": "Det fick bokstaven D eftersom det var det fjärde vitaminet som fick namn.",
+      "fact": "Det blev D helt enkelt för att A, B och C redan var tagna av vitaminer som hittats tidigare.",
       "q_en": "Which vitamin does the body make by itself when the sun shines on the skin?",
       "a_en": "Vitamin D",
       "accept_en": "D, D-vitamin",
-      "fact_en": "It got the letter D because it was the fourth vitamin to be named."
+      "fact_en": "It became D simply because A, B and C were already taken by vitamins found earlier."
      },
      {
       "q": "Vilket inre organ kan växa ut igen till full storlek, även om en stor del opereras bort?",
@@ -1783,7 +1783,7 @@
       "a_en": "Brittsommar",
       "accept": "Brittsommaren",
       "accept_en": "Saint Birgitta's summer, Britt summer",
-      "fact": "Enligt legenden tyckte heliga Birgitta att Norden var så kallt och bistert att hon bad för oss, och då fick vi några extra sommardagar kring hennes namnsdag.",
+      "fact": "Enligt legenden tyckte heliga Birgitta synd om folket i det kalla Norden och bad för dem. Svaret blev några extra varma dagar kring hennes namnsdag.",
       "fact_en": "Legend says Saint Birgitta found the North so cold and harsh that she prayed for its people, and they got a few extra summer days around her name day."
      },
      {

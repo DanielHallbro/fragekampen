@@ -13,7 +13,7 @@ module.exports = [
     q: 'Vilket byggnadsverk i Kina är tusentals kilometer långt och sägs, felaktigt, synas från månen?', a: 'Kinesiska muren', accept: ['Muren'],
     fact: 'Muren går inte att se med blotta ögat från månen. Neil Armstrong sa själv att han inte kunde se några byggnadsverk alls från månen.',
     q_en: 'Which structure in China is thousands of kilometres long and is said, wrongly, to be visible from the Moon?', a_en: 'The Great Wall of China', accept_en: ['Great Wall', 'Chinese Wall'],
-    fact_en: 'The wall cannot be seen with the naked eye from the Moon. Neil Armstrong himself said he could not make out any man-made structures from the Moon.',
+    fact_en: 'The wall cannot be seen with the naked eye from the Moon. Neil Armstrong said that from the Moon he could not see anything people had built.',
     src: 'https://www.scientificamerican.com/article/is-chinas-great-wall-visible-from-space/' },
   { id: 'nh-03', kind: 'clue', cats: ['historia', 'europa'], tags: ['alla'], level: 1,
     q: 'Vilken mur delade Tysklands största stad i öst och väst tills den revs?', a: 'Berlinmuren', accept: ['Muren i Berlin'],
