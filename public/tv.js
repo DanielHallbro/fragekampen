@@ -214,7 +214,9 @@ function presses(k) {
 }
 function answerClock(hit) {
   const done = timeLeft(st) <= 0, key = `${st.clue.at}.${st.clue.opening}`;
-  const left = countdown(st, null, { zero: true, onZero: () => { if (done) return; once(`up.${key}`, () => tone([220, 0, 220, 0, 165], 0.18, 'square')); render(); } });
+  // De sista fem sekunderna: en klocka som tickar (tick, tack) en gång per sekund, som i slutfrågan.
+  const tickTock = (n) => { if (!done && n >= 1 && n <= 5) once(`tk.${key}.${n}`, () => tone([n % 2 ? 2500 : 1800], 0.03, 'square')); };
+  const left = countdown(st, tickTock, { zero: true, onZero: () => { if (done) return; once(`up.${key}`, () => tone([220, 0, 220, 0, 165], 0.18, 'square')); render(); } });
   return h('div', { class: `answer c${hit.color}${done ? ' up' : ''}` }, h('span', { class: 'who' }, hit.name),
     done ? h('span', { class: 'upnote' }, t('timeUpHost')) : left);
 }
