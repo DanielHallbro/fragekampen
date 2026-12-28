@@ -100,4 +100,42 @@ function openCommand(platform, url) {
   return null;
 }
 
-module.exports = { dataPaths, expandHome, parseArgs, USAGE, questionsSource, pickLan, openCommand, DATA_DIR_NAME };
+// Skyddade mappar på macOS (TCC). Startas appen därifrån frågar macOS om Terminal får komma åt mappen,
+// och svarar man ja får Terminal komma åt hela mappen. Det ska ingen behöva vänja sig vid.
+// Mappnamnen på disken är alltid de engelska (~/Downloads, ~/Desktop, ~/Documents). Finder visar bara
+// översatta namn med hjälp av en .localized-fil (på svenska Hämtade filer, Skrivbord, Dokument och Appar för Applications,
+// enligt /System/Library/CoreServices/SystemFolderLocalizations/sv.lproj), så det räcker att jämföra med de engelska.
+const PROTECTED_DIRS = ['Downloads', 'Desktop', 'Documents'];
+// Om den packade appen ligger i en skyddad mapp. execPath och homedir ska vara riktiga sökvägar (fs.realpathSync),
+// så att symlänkar inte lurar jämförelsen. Returnerar 'Downloads', 'Desktop', 'Documents', 'translocated' eller null.
+// translocated: macOS App Translocation kör en karantänmärkt app från en slumpad kopia under /private/var/folders/…/AppTranslocation/.
+// Det betyder att appen inte har flyttats från platsen där den laddades ner, så samma råd gäller.
+// Bara macOS. Windows har inga sådana frågor, så där blir det alltid null.
+function protectedLocation(execPath, homedir, platform = process.platform) {
+  if (platform !== 'darwin' || !execPath) return null;
+  // macOS-sökvägar kan komma i NFD (å som a + ring) och APFS skiljer oftast inte på stora och små bokstäver.
+  const norm = (p) => p.normalize('NFC').toLowerCase().replace(/\/+$/, '');
+  const exe = norm(execPath);
+  if (exe.includes('/apptranslocation/')) return 'translocated';
+  if (!homedir) return null;
+  const home = norm(homedir);
+  for (const dir of PROTECTED_DIRS) {
+    if (exe.startsWith(`${home}/${dir.toLowerCase()}/`)) return dir;
+  }
+  return null;
+}
+// Det som skrivs i fönstret när protectedLocation hittar något: först svenska, sedan engelska. Starten stoppas inte.
+const SV_DIR = { Downloads: 'Hämtade filer', Desktop: 'Skrivbord', Documents: 'Dokument' };
+function protectedLocationTip(kind) {
+  if (!kind) return null;
+  const sv = SV_DIR[kind] ? `Då behöver Terminal inte komma åt mappen ${SV_DIR[kind]}.` : 'Då behöver Terminal inte komma åt mappen där den laddades ner.';
+  const en = PROTECTED_DIRS.includes(kind) ? `Then Terminal doesn't need access to your ${kind} folder.` : "Then Terminal doesn't need access to the folder it was downloaded to.";
+  return [
+    '  Tips: Flytta mappen Fragekampen till Appar (Program på äldre Mac) och starta den därifrån.',
+    `  ${sv}`,
+    '  Tip: Move the Fragekampen folder to Applications and start it from there.',
+    `  ${en}`,
+  ].join('\n');
+}
+
+module.exports = { dataPaths, expandHome, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip, DATA_DIR_NAME };

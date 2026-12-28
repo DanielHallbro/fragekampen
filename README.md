@@ -81,10 +81,11 @@ No Node needed. Download the file for your computer from the [GitHub Releases](.
 | Intel Mac | `Fragekampen-mac-x64.zip` |
 | Windows 10/11 (64-bit) | `Fragekampen-win-x64.zip` |
 
-1. Unzip it and double-click **Fragekampen** (Mac) or **Fragekampen.exe** (Windows). A text window opens and the TV view opens in the browser. Keep the window open while you play, and close it to quit.
-2. The app isn't signed by Apple or Microsoft, so the first start shows a warning ([why, and how to check the file](#is-this-safe)). **Mac:** right-click the file and choose Open; on newer macOS, click Done, then go to System Settings → Privacy & Security and click Open Anyway. **Windows:** click "More info", then "Run anyway".
-3. Allow incoming connections when the firewall asks, or the phones can't connect.
-4. The computer and all phones must be on the same wifi.
+1. Unzip it. **Mac:** before the first start, move the `Fragekampen` folder to Applications (or your home folder). Started from Downloads, macOS asks to give Terminal access to your whole Downloads folder; if it asks, choose Don't Allow and move the folder.
+2. Double-click **Fragekampen** (Mac) or **Fragekampen.exe** (Windows). A text window opens and the TV view opens in the browser. Keep the window open while you play, and close it to quit.
+3. The app isn't signed by Apple or Microsoft, so the first start shows a warning ([why, and how to check the file](#is-this-safe)). **Mac:** right-click **Fragekampen** in the moved folder and choose Open; on newer macOS, click Done, then go to System Settings → Privacy & Security and click Open Anyway. **Windows:** click "More info", then "Run anyway".
+4. Allow incoming connections when the firewall asks, or the phones can't connect.
+5. The computer and all phones must be on the same wifi.
 
 The game, the history and your own questions are saved in a `Frågekampen` folder in your home folder. A `questions.js` placed in that folder replaces the built-in rounds (it is run as code, so only use a file you wrote or trust). A printable Swedish instruction sheet is in [docs/INSTALLATION.sv.md](docs/INSTALLATION.sv.md), and it is also in each zip.
 

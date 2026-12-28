@@ -2,7 +2,7 @@
 // Datamappen, en egen questions.js, nätverkskortet och webbläsaren, för macOS och Windows. Kör med: node --test test/
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { dataPaths, expandHome, parseArgs, questionsSource, pickLan, openCommand } = require('../platform.js');
+const { dataPaths, expandHome, parseArgs, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip } = require('../platform.js');
 
 test('datamappen: node server.js använder projektmappen som förut', () => {
   const p = dataPaths({ sea: false, home: '/Users/anna', projectDir: '/kod/fragekampen', env: {}, platform: 'darwin' });
@@ -132,4 +132,58 @@ test('webbläsaren: open på Mac, start via cmd på Windows', () => {
   assert.deepEqual(args, ['/d', '/s', '/c', `start "" "${url}"`]);
   assert.equal(opts.windowsVerbatimArguments, true);
   assert.equal(openCommand('linux', url), null);
+});
+
+test('skyddade mappar: Hämtade filer, Skrivbord och Dokument på Mac', () => {
+  const home = '/Users/anna';
+  assert.equal(protectedLocation('/Users/anna/Downloads/Fragekampen/Fragekampen', home, 'darwin'), 'Downloads');
+  assert.equal(protectedLocation('/Users/anna/Desktop/Fragekampen/Fragekampen', home, 'darwin'), 'Desktop');
+  assert.equal(protectedLocation('/Users/anna/Documents/spel/Fragekampen/Fragekampen', home, 'darwin'), 'Documents');
+  // APFS skiljer oftast inte på stora och små bokstäver, och hemmappen kan sluta med /.
+  assert.equal(protectedLocation('/Users/anna/downloads/Fragekampen/Fragekampen', '/Users/anna/', 'darwin'), 'Downloads');
+});
+
+test('skyddade mappar: Program, hemmappen och liknande namn ger null', () => {
+  const home = '/Users/anna';
+  assert.equal(protectedLocation('/Applications/Fragekampen/Fragekampen', home, 'darwin'), null);
+  assert.equal(protectedLocation('/Users/anna/Applications/Fragekampen/Fragekampen', home, 'darwin'), null);
+  assert.equal(protectedLocation('/Users/anna/Fragekampen/Fragekampen', home, 'darwin'), null);
+  assert.equal(protectedLocation('/Users/anna/Downloads-gamla/Fragekampen/Fragekampen', home, 'darwin'), null);
+  // En annan användares Downloads är inte vår.
+  assert.equal(protectedLocation('/Users/annasara/Downloads/Fragekampen/Fragekampen', home, 'darwin'), null);
+  assert.equal(protectedLocation('', home, 'darwin'), null);
+});
+
+test('skyddade mappar: App Translocation ger translocated', () => {
+  const exe = '/private/var/folders/xy/abc123/T/AppTranslocation/1F2E3D4C-0000-1111-2222-333344445555/d/Fragekampen';
+  assert.equal(protectedLocation(exe, '/Users/anna', 'darwin'), 'translocated');
+  assert.equal(protectedLocation(exe, undefined, 'darwin'), 'translocated');
+});
+
+test('skyddade mappar: hemmapp med å, ä och ö, också i NFD', () => {
+  const nfc = '/Users/Åsa Öberg'.normalize('NFC');
+  const nfd = '/Users/Åsa Öberg'.normalize('NFD');
+  assert.equal(protectedLocation(`${nfc}/Downloads/Fragekampen/Fragekampen`, nfc, 'darwin'), 'Downloads');
+  assert.equal(protectedLocation(`${nfd}/Downloads/Fragekampen/Fragekampen`, nfc, 'darwin'), 'Downloads');
+  assert.equal(protectedLocation(`${nfc}/Desktop/Fragekampen/Fragekampen`, nfd, 'darwin'), 'Desktop');
+  assert.equal(protectedLocation(`${nfc}/Fragekampen/Fragekampen`, nfd, 'darwin'), null);
+});
+
+test('skyddade mappar: Windows ger alltid null', () => {
+  assert.equal(protectedLocation('C:\\Users\\Anna\\Downloads\\Fragekampen\\Fragekampen.exe', 'C:\\Users\\Anna', 'win32'), null);
+  assert.equal(protectedLocation('C:/Users/Anna/Downloads/Fragekampen/Fragekampen.exe', 'C:/Users/Anna', 'win32'), null);
+  assert.equal(protectedLocation('/Users/anna/Downloads/Fragekampen/Fragekampen', '/Users/anna', 'win32'), null);
+});
+
+test('skyddade mappar: rådet är på svenska först och sedan engelska', () => {
+  assert.equal(protectedLocationTip(null), null);
+  const t = protectedLocationTip('Downloads');
+  assert.match(t, /Flytta mappen Fragekampen till Appar/);
+  assert.match(t, /Hämtade filer/);
+  assert.match(t, /Move the Fragekampen folder to Applications/);
+  assert.match(t, /Downloads folder/);
+  assert.ok(t.indexOf('Tips:') < t.indexOf('Tip: Move'));
+  assert.match(protectedLocationTip('Desktop'), /Skrivbord/);
+  assert.match(protectedLocationTip('Documents'), /Dokument/);
+  assert.match(protectedLocationTip('translocated'), /där den laddades ner/);
 });

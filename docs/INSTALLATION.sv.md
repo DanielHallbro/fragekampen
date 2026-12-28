@@ -16,13 +16,15 @@ Ladda ner zip-filen för din dator och packa upp den (dubbelklicka på Mac, hög
 - Äldre Mac med Intel: **Fragekampen-mac-x64.zip**
 - Windows: **Fragekampen-win-x64.zip**
 
+**Mac:** Flytta mappen Fragekampen till **Appar** (heter **Program** på äldre Mac) eller till din hemmapp innan du startar. Annars frågar Macen om Terminal får tillgång till filer i mappen **Hämtade filer**. Gör den det: klicka på **Tillåt inte** och flytta mappen.
+
 ## 2. Starta första gången
 
 Programmet är inte signerat hos Apple eller Microsoft, så datorn varnar första gången. Det är väntat.
 
 **Mac:**
 
-1. Högerklicka på **Fragekampen** och välj **Öppna**. Klicka på **Öppna** i rutan som kommer upp.
+1. Öppna mappen Fragekampen där du lade den. Högerklicka på **Fragekampen** och välj **Öppna**. Klicka på **Öppna** i rutan som kommer upp.
 2. Finns det ingen knapp **Öppna** (nyare macOS): klicka på **Klar**, öppna **Systeminställningar**, välj **Integritet och säkerhet** och scrolla ner. Klicka på **Öppna ändå** vid Fragekampen och bekräfta med ditt lösenord eller Touch ID. Dubbelklicka sedan på **Fragekampen** igen och välj **Öppna ändå** i rutan som kommer upp.
 
 **Windows:**

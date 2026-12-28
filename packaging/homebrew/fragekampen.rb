@@ -4,8 +4,7 @@ class Fragekampen < Formula
   desc "Family quiz game for the TV with phones as buzzers"
   homepage "https://github.com/DanielHallbro/fragekampen"
   url "https://github.com/DanielHallbro/fragekampen/archive/refs/tags/v1.0.1.tar.gz"
-  # Placeholder. Fill in with: curl -fsSL <url> | shasum -a 256
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  sha256 "99e77af8a6392acc13004146eb0c45cc3604aedb90c9a425ca72dd53960fa0a9"
   license "MIT"
 
   # The game needs Node 22 or later and has no npm dependencies. Plain "node" rather than "node@22": versioned

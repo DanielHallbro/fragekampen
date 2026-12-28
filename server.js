@@ -12,7 +12,7 @@ const { loadAll, catCounts, boardIds } = require('./bank.js');
 const { upsertOwn, deleteOwn, saveOwn, catMap, upsertCat, deleteCat, MAX_OWN, MAX_OWN_CATS } = require('./egna.js');
 const { createHistory, loadHistory, saveHistory } = require('./history.js');
 const { addSaved, renameSaved, deleteSaved, summary, loadSaved, saveSaved, MAX_SAVED, MAX_SAVED_NAME } = require('./saved.js');
-const { dataPaths, parseArgs, USAGE, questionsSource, pickLan, openCommand } = require('./platform.js');
+const { dataPaths, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip } = require('./platform.js');
 
 // Den packade appen (tools/build.js) är en enda fil med Node och spelet i. Då finns sidorna och frågorna inbyggda,
 // och spelet sparas i ~/Frågekampen. Med node server.js är allt som förut, i projektmappen.
@@ -412,6 +412,11 @@ Promise.all([listen('127.0.0.1'), listen(LAN)]).then(() => {
       '  Keep this window open while you play.',
       '  Close this window to quit.', '',
     ].join('\n'));
+    // Ligger appen kvar i Hämtade filer, Skrivbord eller Dokument frågar macOS om Terminal får komma åt mappen.
+    // Bara ett råd: starten stoppas inte och inget flyttas. Se protectedLocation i platform.js.
+    const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
+    const tip = protectedLocationTip(protectedLocation(real(process.execPath), real(os.homedir()), process.platform));
+    if (tip) console.log(`${tip}\n`);
   }
   // Webbläsaren öppnas på Mac, och på Windows i den packade appen.
   const open = !process.env.NO_OPEN && (SEA || process.platform === 'darwin') && openCommand(process.platform, url);

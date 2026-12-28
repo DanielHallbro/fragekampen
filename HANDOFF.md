@@ -137,7 +137,9 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Friction:** the maintainer keeps a separate friction log outside the repo.
 
 ## GitHub status (2026-12-28)
-- The repo is **https://github.com/DanielHallbro/fragekampen**, currently **PRIVATE**. The screenshots are in, so the next step is the checklist below.
+- The repo is **https://github.com/DanielHallbro/fragekampen**, **PUBLIC** since 2026-12-28 (evening). CI is green as public.
+- **Release `v1.0.1`** (built by CI from commit a6bdbd9, the catch-up rule, saved rounds and the top-up questions included) has build-provenance attestations; `gh attestation verify Fragekampen-mac-arm64.zip --repo DanielHallbro/fragekampen` passes and names `release.yml@refs/tags/v1.0.1`. It does **not** yet include the "move out of Downloads" tip (that came after; it ships with the next release).
+- **Homebrew tap** is live: https://github.com/DanielHallbro/homebrew-tap (`Formula/fragekampen.rb` pointing at the v1.0.1 tarball, sha256 99e77af8…fa0a9, README, MIT LICENSE). Not yet tested with a real `brew install`.
 - **Release `v1.0.0`:** the three zips plus SHA256SUMS.txt, built locally with `node tools/build.js` from commit a7f5ff0. Its SHA256SUMS.txt also lists the bare binaries, which aren't on the release (so `shasum -c` needs `--ignore-missing`). It has no attestation.
 - **What has been verified:**
   - **CI** is green on GitHub, on Node 22 and current, in about 1 minute per push.
@@ -148,11 +150,11 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 
 ### Before going public (checklist)
 1. ~~Add screenshots~~ **done 2026-12-28** (lobby, board, question with reaction times, double answer, final, winner, three phones, picker, editor). Phone shots were cropped with `sips` (status bar, address bar with the LAN IP, nav bar) and all PNG metadata chunks (eXIf, iTXt) stripped. Do the same for any future screenshot.
-2. Flip visibility: `gh repo edit --visibility public --accept-visibility-change-consequences`.
-3. Check that the CI workflow is green on main after the flip.
-4. Cut **v1.0.1 from CI** (`git tag v1.0.1 && git push origin v1.0.1`), so the binaries have build-provenance attestations. Then check one: `gh attestation verify Fragekampen-mac-arm64.zip --repo DanielHallbro/fragekampen`. Consider marking v1.0.1 as the latest release and noting in v1.0.0's notes that it was built locally.
-5. Create the tap repo **DanielHallbro/homebrew-tap** and add the formula with v1.0.1's url and sha256 (see "Homebrew").
-6. Test the download and warning flow from the release page on a clean Mac and on Windows, and `brew tap danielhallbro/tap && brew install fragekampen` on a Mac.
+2. ~~Flip visibility~~ **done 2026-12-28**.
+3. ~~Check CI after the flip~~ **done** (green).
+4. ~~Cut v1.0.1 from CI~~ **done**, attestation verified. Original note: cut **v1.0.1 from CI** (`git tag v1.0.1 && git push origin v1.0.1`), so the binaries have build-provenance attestations. Then check one: `gh attestation verify Fragekampen-mac-arm64.zip --repo DanielHallbro/fragekampen`. Consider marking v1.0.1 as the latest release and noting in v1.0.0's notes that it was built locally.
+5. ~~Create the tap repo~~ **done**. Original note: create the tap repo **DanielHallbro/homebrew-tap** and add the formula with v1.0.1's url and sha256 (see "Homebrew").
+6. **Still open (the user):** test the download and warning flow from the release page on a clean Mac and on Windows, and `brew tap danielhallbro/tap && brew install fragekampen` on a Mac.
 
 ## CI and releases
 - **`.github/workflows/ci.yml`:** on push and pull request to main, on ubuntu-latest, Node 22 and `current` (the newest Node, which the Homebrew formula gets). Runs `node server.js --check`, the unit tests, dom-smoke, music-sim-final and e2e (ports bind fine there; about a minute). Token is `contents: read`.
@@ -325,6 +327,9 @@ One double-click file per platform, made with Node's Single Executable Applicati
   6. Windows: strips node.exe's Authenticode signature in JS (zeroes the PE certificate table, which would be invalid after injection anyway), then postject. No signing;
   7. writes `dist/Fragekampen-mac-arm64`, `dist/Fragekampen-mac-x64`, `dist/Fragekampen-win-x64.exe`, a zip of each (folder `Fragekampen/` with the binary, `Instruktioner.txt` made from `docs/INSTALLATION.sv.md`, and `licenses/`), and `dist/SHA256SUMS.txt`. The sums list the zips (what goes on the release), or the bare binaries with `--no-zip`. The zips are written by a small zip writer in build.js and keep the exec bit.
 - Sizes (Node 22.24.0): mac-arm64 108 MB (zip 35 MB), mac-x64 111 MB (zip 37 MB), win-x64 84 MB (zip 32 MB).
+
+### Don't run it from Downloads (macOS)
+Started from `~/Downloads` (Finder: "Hämtade filer"), macOS asks whether Terminal may access that whole folder (TCC). Allowing it is a bad habit, so README step 1 and INSTALLATION.sv.md tell Mac users to move the folder to Applications ("Appar", "Program" on older macOS) or their home folder first. The packaged app also prints a sv+en tip at startup when it runs from Downloads, Desktop, Documents or an App Translocation path: `protectedLocation()`/`protectedLocationTip()` in platform.js (pure, tested), called from server.js on real paths. It never blocks or moves anything. A real `.app` in a `.dmg` (drag to Applications) would be the fuller fix; not built.
 
 ### How the bundle works
 - Inside a SEA, `require` only loads built-in modules. `tools/sea-runtime.js` gives each embedded file its own `require` that resolves `./x` against a virtual folder (`/fragekampen-inbyggd`, not on disk) and runs the source with `vm.compileFunction` (the usual CommonJS wrapper). So server.js, bank.js and the rest run unchanged, with `__dirname` set to the virtual folder.
