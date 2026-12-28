@@ -16,9 +16,11 @@ The UI is in Swedish and English, with a language toggle on every device, so one
 
 ## Screenshots
 
-<!-- TODO: add screenshots of the TV board, the host phone and a buzzer phone. -->
+![The TV lobby: QR codes for the host and the players, and the rounds to choose from](docs/screenshots/lobby.png)
 
-None yet.
+*The TV lobby (in English mode): the host scans the yellow code, players scan the other one, then you pick a round.*
+
+<!-- TODO: add the board, a question with reaction times, the host phone and a buzzer phone. -->
 
 ## Download and play
 
