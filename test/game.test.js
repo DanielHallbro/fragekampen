@@ -872,7 +872,7 @@ test('engelska som saknas blir svenska, även i slutfrågan och övningen', (t) 
   s.run(HOST, 'select', { practice: true });
   // Den inbyggda övningsfrågan har engelska.
   const pq = s.g.view(HOST).clue;
-  assert.deepEqual([pq.cat_en, pq.q_en, pq.a_en], [PRACTICE.cat_en, PRACTICE.q_en, 'Mellandagskampen']);
+  assert.deepEqual([pq.cat_en, pq.q_en, pq.a_en], [PRACTICE.cat_en, PRACTICE.q_en, 'Frågekampen']);
   assert.equal(PRACTICE.q_en, 'What is the name of the game you are playing right now?');
   assert.equal(s.g.view(P(s.ids[0])).clue.cat_en, 'Practice');
   s.run(HOST, 'skippractice');
@@ -1850,7 +1850,7 @@ test('historiken: kurerade omgångar stämplas, rutorna räknas och nollställni
 });
 
 test('historiken sparas i en egen fil med läsrätt bara för ägaren', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-hist-')), file = path.join(dir, 'history.json');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-hist-')), file = path.join(dir, 'history.json');
   assert.deepEqual(loadHistory(file), { v: 1, round: 0, used: {}, stats: {} });
   const H = createHistory({ save: (x) => saveHistory(file, x) });
   H.start(['a', 'b']);
@@ -2049,7 +2049,7 @@ test('egna frågor: unika id, ändra, ta bort, tak och varning för samma svar',
 });
 
 test('egna frågor: filen är JSON med läsrätt bara för ägaren, och läses in med banken', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-egna-')), file = path.join(dir, 'egna.json');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-egna-')), file = path.join(dir, 'egna.json');
   const opts = { cats: BANK.cats, base: BANK.questions };
   assert.deepEqual(loadOwn(file, opts), { own: [], cats: [] }, 'ingen fil, inga egna frågor');
   const own = upsertOwn([], GOOD, OWN_OPTS()).own;
@@ -2303,7 +2303,7 @@ test('egna kategorier: en egen fråga får använda egna och bankens kategorier,
   assert.equal(checkBank({ cats: K.bank.cats, questions: [bankQ], files: [OWN_FILE] }), null);
   assert.match(checkBank({ cats: BANK.cats, questions: [bankQ], files: [OWN_FILE] }), /finns inte i de egna kategorierna/);
   // loadAll: en fil i bank/ som använder en egen kategori stoppar servern, även när kategorin finns i egna.json.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-kat-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-kat-'));
   fs.mkdirSync(path.join(dir, 'bank'));
   fs.writeFileSync(path.join(dir, 'bank', 'categories.js'), "module.exports = { geo: { sv: 'Geografi', en: 'Geography' } };\n");
   fs.writeFileSync(path.join(dir, 'bank', 'a.js'), `module.exports = ${JSON.stringify([{ ...bankQ, cats: ['egen-kat-ab'] }])};\n`);
@@ -2312,7 +2312,7 @@ test('egna kategorier: en egen fråga får använda egna och bankens kategorier,
   saveOwn(egna, [], [{ id: 'egen-kat-ab', sv: 'Familjen' }]);
   assert.match(loadAll(dir, { egnaFile: egna }).error, /bank\/a\.js, geo-99: kategorin "egen-kat-ab" finns inte i de egna kategorierna/);
   // Och bank/categories.js får inte ta ett id som är till för egna kategorier. Ny mapp, eftersom require minns filerna.
-  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-kat-'));
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-kat-'));
   fs.mkdirSync(path.join(dir2, 'bank'));
   fs.writeFileSync(path.join(dir2, 'bank', 'a.js'), `module.exports = ${JSON.stringify([{ ...bankQ, cats: ['geo'] }])};\n`);
   fs.writeFileSync(path.join(dir2, 'bank', 'categories.js'), "module.exports = { geo: { sv: 'Geografi', en: 'Geography' }, 'egen-kat-cd': { sv: 'X', en: 'X' } };\n");
@@ -2334,7 +2334,7 @@ test('egna kategorier: borttagning vägras när en fråga använder den, och en 
   assert.match(deleteCat(K.list, 'egen-kat-ff', own).error, /finns inte längre/);
   assert.match(deleteCat(K.list, K.half.id, [{ cats: [K.half.id] }]).error, /används av 1 fråga\. Flytta den/);
   // v1: bara frågor. Läses med en tom lista kategorier, och sparas sedan som v2.
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdk-kat-')), file = path.join(dir, 'egna.json');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-kat-')), file = path.join(dir, 'egna.json');
   const v1 = upsertOwn([], GOOD, { ...OWN_OPTS(), newId: () => 'egen-v1' }).own;
   fs.writeFileSync(file, JSON.stringify({ v: 1, questions: v1 }));
   const opts = { cats: BANK.cats, base: BANK.questions };

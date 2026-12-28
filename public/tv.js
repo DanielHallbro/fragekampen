@@ -131,7 +131,7 @@ function lobby() {
   const ready = st.hasHost && st.players.length >= 2, chosen = st.boards[st.pick];
   // Omgångens namn: engelska stort och svenska under, när TV:n har engelska.
   const named = (b) => both(b.name, b.name_en, true);
-  return h('div', { class: 'lobby' }, h('h1', null, 'Mellandagskampen'),
+  return h('div', { class: 'lobby' }, h('h1', null, 'Frågekampen'),
     joinCards(true),
     h('div', { class: 'pick' }, st.boards.map((b, i) => h('button', { class: i === st.pick ? 'on' : '', 'aria-pressed': String(i === st.pick),
       onclick: () => act('pick', { b: i }) }, named(b)[0], named(b)[1] && h('small', { class: 'other' }, named(b)[1]), b.played && h('small', null, t('played')))),

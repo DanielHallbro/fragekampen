@@ -35,7 +35,7 @@ function secret(o, withFact) {
 }
 
 function joinForm() {
-  if (!token) return h('div', { class: 'msg' }, lang(), h('h1', null, 'Mellandagskampen'), h('p', null, t('scanToJoin')));
+  if (!token) return h('div', { class: 'msg' }, lang(), h('h1', null, 'Frågekampen'), h('p', null, t('scanToJoin')));
   const isHost = kind === 'v';
   const input = h('input', { id: 'name', maxlength: 14, autocomplete: 'given-name', enterkeyhint: 'go', required: true });
   const err = h('p', { class: 'err', role: 'alert' });
@@ -45,7 +45,7 @@ function joinForm() {
     if (r.error) { err.textContent = tx(r, 'error'); return; }
     history.replaceState(null, '', '/');
     reconnect();
-  } }, lang(), h('h1', null, 'Mellandagskampen'), isHost ? h('p', null, t('becomeHostText')) : [h('label', { for: 'name' }, t('yourName')), input],
+  } }, lang(), h('h1', null, 'Frågekampen'), isHost ? h('p', null, t('becomeHostText')) : [h('label', { for: 'name' }, t('yourName')), input],
     err, h('button', { class: 'big' }, t(isHost ? 'becomeHost' : 'join')));
   return form;
 }

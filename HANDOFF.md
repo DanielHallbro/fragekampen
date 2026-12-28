@@ -1,6 +1,8 @@
-# Mellandagskampen: handoff
+# Frågekampen: handoff
 
-Read this first when picking the project up in a new chat. README.md is the player/host guide (Swedish). This file is for whoever develops the game next.
+README.md is for players and hosts; this file is for developers (and AI assistants) working on the code.
+
+Read this first when picking the project up in a new chat. This file is for whoever develops the game next. The game was called Mellandagskampen until it was renamed for the public repo (2026-12-28).
 
 Last updated: 2026-12-28 (end of the long first chat). Bank phases (a), (b) and (c) are done, own categories are added, and the bank has 436 fact-checked questions.
 
@@ -105,9 +107,9 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - Not testable here: the real phones and the TV layout (there's no headless browser on the machine). The user tests in Brave and on phones.
 
 ## Working notes (Claude Code in this repo)
-- **Git:** `git commit` needs the sandbox disabled, because writes in `.git/` are blocked. Commit messages are one line with no body (user preference). Local repo only, never pushed.
+- **Git:** `git commit` needs the sandbox disabled, because writes in `.git/` are blocked. Commit messages are one line with no body (maintainer preference).
 - **How the work was run:** the main chat orchestrates and audits, and subagents do the subtasks. For questions the steps are: a writer agent, then an independent reviewer or fact-checker agent, then the orchestrator spot-checks and commits. Code agents get disjoint files; questions go in separate files while code is being edited.
-- **Friction** goes in `/Users/daniel1337/kod/CLAUDE_SESSION_LOG.md` (in Swedish).
+- **Friction:** the maintainer keeps a separate friction log outside the repo.
 
 ## Backlog / next steps
 1. **Question bank, random boards, category picker and editor.** Spec decided, see below. Build in phases: (a) bank format + migration + generator + history (**done 2026-12-28**, see "Phase (a): as built"); (b) picker + editor pages (**done 2026-12-28**, see "Phase (b): as built"); (c) fill the bank (**done 2026-12-28**, see "Phase (c): as built"). Own categories also **done 2026-12-28**.

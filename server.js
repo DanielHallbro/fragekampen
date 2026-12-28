@@ -1,5 +1,5 @@
 'use strict';
-// Mellandagskampen: frågesport på TV med mobiler som buzzers.
+// Frågekampen: frågesport på TV med mobiler som buzzers.
 // Webbserver och åtkomst. Reglerna ligger i game.js. Inga npm-beroenden. Starta med: node server.js
 const http = require('node:http');
 const fs = require('node:fs');
@@ -323,6 +323,6 @@ function listen(addr) {
 }
 Promise.all([listen('127.0.0.1'), listen(LAN)]).then(() => {
   const url = `http://${LOCAL_HOST}/tv`;
-  console.log(`\nMellandagskampen är igång!\nTV-vyn:   ${url}\nMobiler:  ${LAN_HOST} (skanna QR-koden)\nAvsluta:  Ctrl+C\n`);
+  console.log(`\nFrågekampen är igång!\nTV-vyn:   ${url}\nMobiler:  ${LAN_HOST} (skanna QR-koden)\nAvsluta:  Ctrl+C\n`);
   if (process.platform === 'darwin' && !process.env.NO_OPEN) spawn('open', [url], { stdio: 'ignore' });
 });

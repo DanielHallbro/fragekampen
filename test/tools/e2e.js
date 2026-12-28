@@ -1,11 +1,11 @@
 'use strict';
-// End-to-end test for Mellandagskampen against the real server.
+// End-to-end test for Frågekampen against the real server.
 const http = require('node:http');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const SOURCE = path.resolve(__dirname, '..', '..');
-const SCRATCH = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'mdk-e2e-'));
+const SCRATCH = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fk-e2e-'));
 // Frozen copy, so edits to the question files during the run (another agent edits them) can't change the boards between restarts.
 const PROJECT = path.join(SCRATCH, `snap-${Date.now()}`);
 fs.cpSync(SOURCE, PROJECT, { recursive: true, filter: (f) => !/(^|\/)(state\.json|history\.json|\.git|egna\.json(\.tmp)?)$/.test(f) });

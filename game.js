@@ -32,8 +32,8 @@ const PICKED_NAME = { name: 'Vald omgång', name_en: 'Custom round' };
 // Kategorin som visas för en skiljefråga.
 const TIE_CAT = { name: 'Skiljefråga', name_en: 'Tiebreaker' };
 // Övningsfrågan som används när omgången inte har någon egen.
-const PRACTICE = { cat: 'Övning', q: 'Vad heter spelet som ni spelar just nu?', a: 'Mellandagskampen', fact: 'Bra! Nu vet ni hur det går till.',
-  cat_en: 'Practice', q_en: 'What is the name of the game you are playing right now?', a_en: 'Mellandagskampen', fact_en: 'Nice! Now you know how it works.' };
+const PRACTICE = { cat: 'Övning', q: 'Vad heter spelet som ni spelar just nu?', a: 'Frågekampen', fact: 'Bra! Nu vet ni hur det går till.',
+  cat_en: 'Practice', q_en: 'What is the name of the game you are playing right now?', a_en: 'Frågekampen', fact_en: 'Nice! Now you know how it works.' };
 const has = Object.hasOwn;
 // accept får vara en text eller en lista med texter.
 const alts = (x) => (x === undefined ? [] : [].concat(x));

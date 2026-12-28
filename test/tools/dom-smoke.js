@@ -48,7 +48,7 @@ function page(file, cls, lang = 'sv', pathname = '/', route) {
 // Svenska som får synas i engelskt läge: namn, skrivna svar och frågor som saknar engelska.
 // Språkknappen i engelskt läge heter "Svenska" och har en svensk etikett, med flit.
 const { PRACTICE, TIEBREAK } = require(path.join(ROOT, 'game.js'));
-const CONTENT = new Set(['Anna', 'Bert', 'Cilla', 'Slutsvar ett', 'Gissning', 'Mellandagskampen', 'Byt språk till svenska', PRACTICE.cat, PRACTICE.q, PRACTICE.fact]);
+const CONTENT = new Set(['Anna', 'Bert', 'Cilla', 'Slutsvar ett', 'Gissning', 'Frågekampen', 'Byt språk till svenska', PRACTICE.cat, PRACTICE.q, PRACTICE.fact]);
 // Namnet på den slumpade omgången är innehåll, som omgångarnas namn. TV:n på engelska visar det svenska smått.
 CONTENT.add(require(path.join(ROOT, 'bank.js')).RANDOM_NAME.name);
 for (const x of TIEBREAK) for (const y of [x.q, x.a, x.fact, ...[].concat(x.accept || [])]) CONTENT.add(y);

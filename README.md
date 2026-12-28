@@ -1,134 +1,113 @@
-# Mellandagskampen
+# Frågekampen
 
-Frågesport på TV:n med mobilerna som buzzers. Flera omgångar med 30 frågor och en slutfråga var, en värd, två till åtta spelare som tävlar var för sig.
+A family quiz for the living room. The TV shows a category board, one phone is the host (it reads the questions out and judges the answers), and 2 to 8 other phones are the buzzers. Everyone joins by scanning a QR code on the TV.
 
-## Starta
+The UI is in Swedish and English, with a language toggle on every device, so one player can use English while the rest use Swedish. Most questions are Swedish and were written for a Swedish family, but they all have English versions.
 
-Kräver Node 20 eller senare. Inget behöver installeras.
+## Features
 
-    cd mellandagskampen
-    caffeinate -d node server.js
+- Five curated rounds plus a question bank of about 436 fact-checked questions, each with a checked source.
+- Random rounds built from the bank, a category picker, and your own questions and categories in an editor.
+- Fair buzzers: every phone syncs its clock to the server, so the fastest reaction wins even over slow wifi. The TV shows everyone's reaction time.
+- Double-points squares, an answer timer, and a betting final with a tiebreaker.
+- An optional rules walkthrough with a practice question that doesn't count.
+- Music and sound effects synthesized in the browser (Web Audio), with no audio files.
+- Nothing to install beyond Node, and no internet needed during play.
 
-`caffeinate -d` håller skärmen vaken. TV-vyn öppnas i webbläsaren. Tillåt inkommande anslutningar om macOS frågar.
+## Screenshots
 
-## Så spelar ni
+<!-- TODO: add screenshots of the TV board, the host phone and a buzzer phone. -->
 
-1. Skärmdela till TV:n och tryck på Helskärm.
-2. Värden skannar den gula värdkoden. Den fungerar bara en gång och försvinner sedan.
-3. Spelarna skannar spelarkoden och skriver sitt namn.
-4. Välj omgång på TV:n eller värdens mobil. Första omgången som inte är spelad är förvald. Spelade omgångar står som "spelad". "Slumpad omgång" gör en ny tavla ur frågebanken, med frågor som inte varit med de två senaste omgångarna. Den hamnar sist i listan och blir vald. Tryck igen för en ny. "Välj kategorier" och "Egna frågor" öppnar egna sidor på datorn, se nedan.
-5. Tryck "Starta med genomgång". TV:n visar reglerna på fyra bilder, och värden kan läsa dem högt från mobilen. Sedan kommer en övningsfråga där poängen inte räknas. Efter den nollas poängen och spelet börjar på riktigt. Båda delarna går att hoppa över, och "Starta utan genomgång" går direkt till tavlan.
-6. Värden väljer ruta, läser frågan från sin mobil och öppnar sedan knapparna. Då räknar TV:n och mobilerna ner från 3, och knapparna tänds samtidigt överallt.
-7. Snabbast reaktion får svara, och har 15 sekunder på sig. Klockan syns på TV:n, hos den som svarar och hos värden. När tiden är ute avgör värden ändå. Rätt ger poäng, fel ger minus och de andra får chansen.
+None yet.
 
-Två rutor ger dubbla poäng. Tavlan visar inte vilka. När en sådan väljs visar TV:n en stor skylt, och alla mobiler visar "Dubbla poäng!" innan knapparna öppnas.
+## Requirements
 
-Den som trycker innan knappen lyser blir låst tills knappen har lyst i en sekund. Spärren räknas från när knappen tänds, inte från trycket, så den som chansar förlorar mot alla som reagerar inom en sekund.
+- Node 22 or later. There are no npm dependencies.
+- A computer connected to the TV (screen sharing or HDMI) and phones on the same wifi.
 
-### Rättvisa knappar
+## Quick start
 
-Varje mobil och TV:n mäter hur mycket deras klocka skiljer sig från datorns, flera gånger när de kopplar upp och sedan var 15:e sekund. Servern bestämmer en exakt tid när knapparna tänds, och alla skärmar tänds på den tiden, oavsett när meddelandet kom fram. Mobilen skickar med hur lång tid det tog från att knappen tändes till trycket. Efter första trycket väntar servern ungefär en kvarts sekund på fler tryck, och den med kortast reaktionstid vinner, även om trycket kom fram senare över wifi. När buzzen är avgjord visar TV:n allas reaktionstider, snabbast först, och vilka som tryckte för tidigt. Tryck som kom fram efter insamlingen visas också, men kan aldrig vinna. Efter ett fel svar står förra öppningens tider kvar mindre. Varje mobil visar den egna tiden.
+    git clone <repo-url>
+    cd <repo-folder>
+    node server.js
 
-### Skiljefrågan
+On macOS, `caffeinate -d node server.js` keeps the screen awake during the game. The TV view opens in your browser (macOS only; elsewhere open `http://localhost:3000/tv` yourself). Allow incoming connections if the firewall asks. Then put the browser in full screen on the TV, and scan the QR codes with the phones: the yellow host code once, the player code on every player's phone.
 
-Delar flera förstaplatsen efter slutfrågan blir det skiljefråga. Bara de som delar förstaplatsen får buzza, och poängen ändras inte. Första rätta svaret vinner. Svarar någon fel får de andra chansen. Får ingen rätt kommer nästa skiljefråga. När frågorna är slut blir det delad seger, och värden kan när som helst välja delad seger.
+### Environment variables
 
-### Slutfrågan
+| Variable | What it does |
+|---|---|
+| `PORT=3001` | Use another port (default 3000). |
+| `HOST_IP=192.168.x.x` | Use this LAN address, if the server picks the wrong network. |
+| `COUNTDOWN=5` | Seconds of countdown before the buzzers open, 1 to 10 (default 3). |
+| `STATE_FILE=/path/state.json` | Where the running game is saved. |
+| `HISTORY_FILE=/path/history.json` | Where question history and statistics are saved. |
+| `EGNA_FILE=/path/egna.json` | Where your own questions and categories are saved. |
+| `NO_OPEN=1` | Don't open the TV view in the browser at start (macOS). |
 
-När rutorna är slut, eller när någon trycker Avsluta, kommer slutfrågan.
+### Troubleshooting
 
-1. TV:n visar kategorin. Alla satsar poäng på mobilen, från 0 upp till sina poäng. Den som har 500 eller mindre får ändå satsa upp till 500. Insatsen går att ändra tills frågan visas.
-2. Värden går vidare när alla har satsat, eller trycker "Visa frågan ändå". Den som inte satsat har satsat 0.
-3. Frågan visas överallt. Alla skriver sitt svar på mobilen inom 60 sekunder.
-4. Värden rättar svaren på sin mobil. TV:n visar ingenting under tiden. Inget svar räknas som fel.
-5. TV:n visar ett svar i taget, från lägst poäng till högst. Rätt ger insatsen, fel tar den. Sist kommer rätt svar och vinnaren.
+- **The phones can't reach the game:** check that everyone is on the same wifi, and not a guest network, which often blocks traffic between devices. A phone's hotspot works too.
+- **The wrong network is used:** `HOST_IP=192.168.x.x node server.js`
+- **The port is busy:** `PORT=3001 node server.js`
+- **The server stopped:** start it again. The game is saved in `state.json`, random rounds too. To start over completely, use the button at the bottom of the host phone, or delete the file.
+- **Which questions were played, and how often they were answered right,** is kept in `history.json`. "Start over completely" and "Forget played rounds" forget which questions were played, but keep the statistics. You can delete the file.
+- **The host phone died:** if someone is answering, you can press Right or Wrong on the computer. Then press Show the answer and Next, then Change host phone and scan the new code. During the final, Change host phone is available right away.
+- **The server restarted during the final:** bets and answers are kept, and the answer time starts over at 60 seconds.
+- **The phones go to sleep:** they try to keep the screen on while the page is open, but low power mode can stop that. Raise the auto-lock time in the phone's settings.
+- **No sound:** music and sounds play from the computer. Click once on the TV page to turn sound on. The button in the bottom right turns the music off.
 
-Nytt spel går tillbaka till starten, där ni kan välja nästa omgång.
+## How to play
 
-Mobilerna försöker hålla skärmen tänd så länge sidan är öppen. Lågt batteriläge kan stoppa det. Höj då autolåset i mobilens inställningar.
+1. **Lobby.** The host scans the host code (it works once), and the players scan the player code and type their names.
+2. **Choose a round** on the TV or the host phone. The first unplayed round is preselected. (Button names here are from the English UI; switch with the language button.) "Random round" builds a new board from the bank, avoiding questions from the last two rounds. "Choose categories" and "My questions" open pages on the computer.
+3. **Optional walkthrough.** "Start with the rules" shows the rules on four slides that the host can read aloud, then a practice question. "Start without the rules" goes straight to the board.
+4. **The board.** The host picks a square and reads the question from their phone, then opens the buzzers. After a short countdown the buzzers light up at the same moment on every phone. The fastest reaction answers and has 15 seconds. Right adds the points, wrong subtracts them and the others get a chance. Pressing before the buzzer lights locks you out until it has been lit for a second. Two hidden squares are worth double.
+5. **The final.** When the squares run out (or the host ends the round), the TV shows the final category. Everyone bets on their phone, from 0 up to their score (or up to 500 if they have less). The question appears, everyone types an answer within 60 seconds, and the host judges them. The TV reveals the answers from the lowest score to the highest.
+6. **Winner.** If players share first place, a tiebreaker follows: only they can buzz, and the first right answer wins. "New game" goes back to the lobby for the next round.
 
-Musik och ljud spelas från datorn. Klicka en gång på TV-sidan för att slå på ljudet. Musiken stängs av med knappen nere till höger.
+## Your own questions
 
-## Välj kategorier
+- **The editor** at `/tv/egna` (on the computer only) lets you add, edit and delete your own questions: categories, level (or final and tiebreak), audience, question, answer, other accepted answers, a fun fact and optional English. It warns when an answer already exists in the bank. At the top you can create, rename and delete your own categories. Everything is saved to `bank/egna.json`, and the questions show up right away in the category picker (`/tv/kategorier`) and in random rounds.
+- **The question bank** lives in `bank/*.js`. Each file exports an array of questions like this:
 
-Knappen "Välj kategorier" i lobbyn öppnar en sida på datorn (bara där, inte på mobilerna). Den visar alla kategorier och hur många frågor som finns på varje nivå, utan dem som varit med de två senaste omgångarna. En röd siffra betyder att nivån saknar frågor.
+  ```js
+  { id: 'geo-014', kind: 'clue', cats: ['geografi'], tags: ['alla'], level: 2,
+    q: 'Vilken flod rinner genom Kairo?', a: 'Nilen',
+    q_en: 'Which river flows through Cairo?', a_en: 'The Nile', accept_en: 'Nile',
+    fact: '…', src: 'https://…' }
+  ```
 
-- Sök, eller klicka i listan. Enter väljer den första träffen. Upp till sex kategorier, i den ordning du väljer dem. Klicka på en plats för att ta bort den, och ▲ flyttar den uppåt.
-- Filter: publik (alla frågor, passar alla, yngre och alla, äldre och alla) och "Bara egna frågor".
-- "Slumpa resten" fyller de tomma platserna med kategorier som har frågor på alla nivåer.
-- "Skapa omgång" gör tavlan och går tillbaka till lobbyn, där "Vald omgång" står sist och är vald. Går en kategori inte att fylla står det vilken och vilka nivåer som saknas. Färre än sex kategorier ger en mindre tavla.
+  `kind` is `clue`, `final` or `tiebreak`, `cats` refers to `bank/categories.js`, and `level` is 1 to 5 (100 to 500 points).
+- **Curated boards** are defined in `questions.js`. Each square is either a bank id such as `'o1-04'` or a whole inline question, mixed freely. The bank and `questions.js` contain all the answers, so don't show them to the players. Everything is validated at startup, and errors are printed.
+- See [HANDOFF.md](HANDOFF.md) for the full format, the rules for writing good questions, and the architecture.
 
-## Egna frågor i redigeraren
+## Security and privacy
 
-"Egna frågor" i lobbyn öppnar redigeraren, också bara på datorn. Där skriver, ändrar och tar du bort egna frågor: kategorier, nivå (eller slutfråga och skiljefråga), publik, fråga, svar, fler godtagna svar med komma emellan, fakta och, om du vill, engelska. Finns svaret redan i banken visas en varning. Frågorna i `bank/*.js` syns i en egen lista som bara går att läsa, så att du ser vad som redan finns.
+- The server listens only on localhost and the computer's private LAN address. It makes no outside requests.
+- The TV view and its controls, the category picker and the editor can only be reached from the computer itself.
+- Player and host codes are random 128-bit tokens, and the host code works once. Sessions live in an HttpOnly cookie and are stored only as hashes.
+- Answers are sent only to the host, and to the TV when it is time to show them. Bets and final answers are seen only by the player until the reveal.
+- Host and Origin checks (against DNS rebinding and CSRF), a strict Content Security Policy, and limits on request size and rate. Reaction times reported by phones are sanity-checked.
+- Traffic is plain HTTP on your own network. Someone else on the same wifi could in theory listen in, so use a network you trust.
+- Game data (`state.json`, `history.json`, `bank/egna.json`) stays on your computer and is gitignored.
 
-De egna frågorna sparas i `bank/egna.json`, som servern skriver och som inte är med i git. De får taggen `egen`, och syns direkt i kategoriväljaren och i slumpade omgångar. Tas en fråga bort som en sparad omgång använder byts den mot en annan fråga på samma nivå. Säkerhetskopiera filen om du vill behålla frågorna. En annan plats: `EGNA_FILE=/sökväg/egna.json node server.js`
+## Tests
 
-### Egna kategorier
+    node --test test/*.test.js
 
-Överst i redigeraren, under "Egna kategorier", lägger du till egna kategorier, byter namn på dem och tar bort dem. Namnet är 1 till 40 tecken, och engelska är valfritt (utan engelska visas det svenska). Ett namn som en annan kategori redan har går inte att använda. Högst 200 egna kategorier.
+These are the unit tests for the game rules, the bank, the editor and the history. More tools are in `test/tools/`:
 
-De egna kategorierna syns bland kryssrutorna i frågeformuläret, märkta "Egen". En egen fråga kan ha både egna kategorier och kategorierna i banken. I kategoriväljaren står de sist, märkta "Egen", och fungerar som de andra. Har en egen kategori frågor på alla fem nivåer kan den också komma med i "Slumpa resten" och i "Slumpad omgång".
+- `node test/tools/dom-smoke.js` renders every screen against a fake DOM, in Swedish and English.
+- `node test/tools/music-sim-final.js` checks the final's music timing.
+- `node test/tools/e2e.js` plays a full game against a real server. It needs to bind a local port (3999).
 
-En kategori går bara att ta bort när ingen fråga använder den. Flytta frågorna till en annan kategori, eller ta bort dem, först. Byter en kategori namn medan en omgång spelas byts rubriken på TV:n direkt. Kategorierna sparas i samma fil, `bank/egna.json`.
+## Credits and licenses
 
-## Svenska och engelska
+The game is released under the [MIT License](LICENSE). It bundles these third-party files, with their licenses in [licenses/](licenses/):
 
-TV:n och varje mobil har en egen språkknapp, "English" eller "Svenska". Den finns redan innan man har gått med, så den som inte pratar svenska kan byta direkt. Valet sparas i webbläsaren, och svenska gäller tills någon byter. Alla väljer själva, så en spelare kan ha engelska medan resten har svenska.
+- the Bricolage Grotesque font (SIL Open Font License 1.1);
+- qrcode-generator by Kazuhiko Arase (MIT);
+- NoSleep.js by Rich Tibbett (MIT).
 
-- TV:n på engelska visar frågan, svaret, faktan, kategorierna och omgångarnas namn på engelska, med svenskan mindre under. På svenska visar TV:n bara svenska.
-- Värden ser alltid frågan, svaret, `accept` och faktan på båda språken, med sitt eget språk störst.
-- Spelarnas namn och svaren de skriver översätts aldrig. Värden rättar slutfrågan för hand som vanligt.
-
-## Om något strular
-
-- Mobilerna når inte spelet: kolla att alla är på samma wifi och inte ett gästnät, som ofta blockerar kontakt mellan enheter. Annars funkar en mobils internetdelning.
-- Fel nätverk väljs: `HOST_IP=192.168.x.x node server.js`
-- Längre nedräkning: `COUNTDOWN=5 caffeinate -d node server.js`
-- Porten är upptagen: `PORT=3001 node server.js`
-- Servern stängdes: starta igen. Spelet är sparat i `state.json`, också en slumpad omgång. Börja om helt gör du med knappen längst ner på värdens mobil, eller genom att ta bort filen.
-- Vilka frågor som har varit med, och hur ofta de besvarats rätt, sparas i `history.json`. "Börja om helt" och "Glöm spelade omgångar" glömmer vilka frågor som varit med, men inte hur ofta de besvarats rätt. Filen går att ta bort. En annan plats: `HISTORY_FILE=/sökväg/history.json node server.js`
-- Värdens mobil dog: om någon just svarar kan du trycka Rätt eller Fel på datorn. Tryck sedan Visa svaret och Nästa, därefter Byt värdmobil och skanna den nya koden. Under slutfrågan finns Byt värdmobil direkt.
-- Servern startade om mitt i slutfrågan: insatser och svar finns kvar, och svarstiden börjar om på 60 sekunder.
-
-## Egna frågor
-
-Det enklaste är redigeraren ovan. Alla frågor i Omgång 1–5 ligger i frågebanken, `bank/*.js`, och `questions.js` pekar på dem med deras id. Banken och `questions.js` innehåller alla svar, så visa dem inte för spelarna. Allt kontrolleras när servern startar, och fel skrivs ut. Hur banken ser ut står i HANDOFF.md.
-
-En omgång kan också skrivas med hela frågorna direkt i `questions.js`, som Extra: Nya i Sverige (`questions-expat.js`). Det går att blanda: en ruta är antingen ett id ur banken, som `'o1-04'`, eller en hel fråga. Slutfrågan och skiljefrågorna likaså.
-
-    module.exports = [
-      { name: 'Omgång 1',
-        categories: [
-          { name: 'Geografi', clues: [
-            { q: 'Frågan', a: 'Svaret', accept: ['Annat svar som godtas'], fact: 'Kul fakta som visas efteråt' },
-            // fem frågor per kategori, från 100 till 500 poäng
-          ] },
-          // upp till åtta kategorier, sex passar TV:n bäst
-        ],
-        final: { cat: 'Kategori', q: 'Slutfrågan', a: 'Svaret', accept: 'Annat svar', fact: 'Kul fakta' } },
-      { name: 'Omgång 2', categories: [ /* ... */ ], final: { /* ... */ } },
-    ];
-
-Varje omgång kan ha egna skiljefrågor, `tiebreak: [{ q: 'Frågan', a: 'Svaret' }, ...]`, med `accept`, `fact` och engelska fält som vanliga frågor. De används först. Utan dem, eller när de är slut, används tre inbyggda.
-
-Varje omgång kan också ha en egen övningsfråga, `practice: { cat: 'Övning', q: 'Frågan', a: 'Svaret' }`, med `accept` och `fact` på samma sätt. Utan den används en inbyggd fråga om spelets namn.
-
-`accept` och `fact` får utelämnas. `accept` kan vara en text eller en lista och syns bara för värden. `fact` visas på TV:n och hos värden när svaret visas. Om du ändrar filen behålls spelarna, men spelet börjar om från starten.
-
-Engelska fält är valfria och ligger bredvid de svenska: `name_en` på omgångar och kategorier, `q_en`, `a_en`, `accept_en` och `fact_en` på frågor, och dessutom `cat_en` på `final` och `practice`. `accept_en` kan vara en text eller en lista, precis som `accept`. Saknas ett engelskt fält visas det svenska.
-
-    { q: 'Vilken flod rinner genom Kairo?', a: 'Nilen', q_en: 'Which river flows through Cairo?', a_en: 'The Nile', accept_en: 'Nile' }
-
-Testerna för spelreglerna körs med `node --test test/*.test.js`. Fler verktyg finns i `test/tools/`, se HANDOFF.md.
-
-## Säkerhet
-
-- Lyssnar bara på localhost och datorns privata wifi-adress. Inget externt anropas.
-- TV-vyn och dess kontroller, kategoriväljaren och redigeraren nås bara från datorn själv.
-- 128 bitars slumpade koder för spelare och värd. Värdkoden gäller en gång. Sessionen ligger i en HttpOnly-kaka och sparas bara hashad.
-- Svaret skickas bara till värden, och till TV:n när det ska visas.
-- Insatser och svar på slutfrågan ser bara spelaren själv, tills de visas på TV:n. Svaren ser värden när det är dags att rätta.
-- Kontroll av Host och Origin (mot DNS rebinding och CSRF), strikt CSP, begränsad storlek och takt på anrop. Det gäller också klockan, `POST /api/time`, som bara svarar med serverns tid.
-- Mobilens reaktionstid rimlighetskontrolleras: den kan inte vara negativ, och inte längre än tiden tills trycket kom fram.
-- Trafiken är okrypterad HTTP. Någon annan på samma wifi kan i teorin avlyssna den, så använd ett nät du litar på.
+Frågekampen was first made for "mellandagarna", the days between Christmas and New Year, and was called Mellandagskampen.
