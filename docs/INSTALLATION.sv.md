@@ -23,7 +23,7 @@ Programmet är inte signerat hos Apple eller Microsoft, så datorn varnar först
 **Mac:**
 
 1. Högerklicka på **Fragekampen** och välj **Öppna**. Klicka på **Öppna** i rutan som kommer upp.
-2. Finns det ingen knapp **Öppna** (nyare macOS): klicka på **Klar**, öppna **Systeminställningar**, välj **Integritet och säkerhet** och scrolla ner. Klicka på **Öppna ändå** vid Fragekampen och bekräfta med ditt lösenord.
+2. Finns det ingen knapp **Öppna** (nyare macOS): klicka på **Klar**, öppna **Systeminställningar**, välj **Integritet och säkerhet** och scrolla ner. Klicka på **Öppna ändå** vid Fragekampen och bekräfta med ditt lösenord eller Touch ID. Dubbelklicka sedan på **Fragekampen** igen och välj **Öppna ändå** i rutan som kommer upp.
 
 **Windows:**
 
