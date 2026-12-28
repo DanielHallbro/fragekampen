@@ -2,9 +2,9 @@
 
 `fragekampen.rb` is the formula. It lives here so it is versioned with the code, but Homebrew reads it from a separate tap repository, **DanielHallbro/homebrew-tap**, as `Formula/fragekampen.rb`.
 
-What it does: downloads the source tarball for a release tag, installs the game into `libexec` (without `test/`, `tools/`, `packaging/`, `docs/`), depends on Homebrew's `node`, and writes `bin/fragekampen`. That wrapper sets `FRAGEKAMPEN_HOME` to `~/Frågekampen` (the Cellar is read-only, and that is the same folder as the downloadable app uses), keeps the screen awake with `caffeinate`, and runs `node server.js`. `brew test fragekampen` runs `fragekampen --check`, which loads and validates the bank and the rounds and exits without writing anything.
+What it does: downloads the source tarball for a release tag, installs the game into `libexec` (without `test/`, `tools/`, `packaging/`, `docs/`), and writes `bin/fragekampen`. That wrapper finds a Node 22 or later (the `node` on PATH first, then any Homebrew `node`/`node@*` keg) and otherwise exits with a `brew install node` hint, sets `FRAGEKAMPEN_HOME` to `~/Frågekampen` (the Cellar is read-only, and that is the same folder as the downloadable app uses), keeps the screen awake with `caffeinate`, and runs `node server.js`. `brew test fragekampen` runs `fragekampen --check`, which loads and validates the bank and the rounds and exits without writing anything.
 
-Why `node` and not `node@22`: the game runs on Node 22 or later. Versioned formulae such as `node@22` are deprecated and later disabled when that Node line reaches end of life (April 2027 for 22), which would break `brew install`. Plain `node` always exists, and CI tests the newest Node (`current`) next to 22.
+Why no `depends_on "node"`: Homebrew dependencies can't be conditional. `depends_on "node"` would install Homebrew's newest node even when the user already has a fine one (node@24, nvm), and installing `node` unlinks a force-linked `node@22`/`node@24`; on the maintainer's Mac it also left the old node@22 bottle unable to start. Versioned deps (`node@22`) are deprecated at end of life. So the wrapper checks the version at run time instead. CI tests Node 22 and the newest Node (`current`). `brew test` needs some Node >= 22 to be present.
 
 ## Create the tap (once)
 

@@ -99,7 +99,7 @@ The game, the history and your own questions are saved in a `Frågekampen` folde
     brew install fragekampen
     fragekampen
 
-Recent Homebrew versions only load formulas from third-party taps you have trusted. `brew trust --formula` trusts just this one formula, not everything in the tap. Homebrew installs the game from its source code on GitHub and installs Node if you don't have it. Nothing is downloaded through the browser, so macOS shows no warning. `fragekampen` starts the game, opens the TV view in the browser and keeps the screen awake. Quit with Ctrl+C. Update with `brew upgrade fragekampen`.
+Recent Homebrew versions only load formulas from third-party taps you have trusted. `brew trust --formula` trusts just this one formula, not everything in the tap. Homebrew installs the game from its source code on GitHub. It needs Node 22 or later and uses the one you already have (for example node@24); if you have none, `fragekampen` tells you to run `brew install node`. Your Node is never replaced. Nothing is downloaded through the browser, so macOS shows no warning. `fragekampen` starts the game, opens the TV view in the browser and keeps the screen awake. Quit with Ctrl+C. Update with `brew upgrade fragekampen`.
 
 The game, the history and your own questions are saved in `~/Frågekampen/`, the same folder as the downloaded app uses (set `FRAGEKAMPEN_HOME` to use another one). `fragekampen --check` checks the question bank and your own questions without starting anything.
 
