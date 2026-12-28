@@ -256,8 +256,9 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .cat .lv b.zero { background: #7a2c2a; color: #ffd2cf; }
 .cat .state { color: var(--mist); font-size: .8em; } .cat.on .state { color: var(--ink); }
 .cat.thin .state { color: #ff9d98; } .cat.on.thin .state { color: #8a1f1b; }
-.cat.head { background: none; padding-top: 0; padding-bottom: 0; color: var(--mist); font-size: .85em; }
-.cat.head .lv b { background: none; } .cat.head .cname { font-size: 1em; font-weight: 500; }
+.cat.head { background: none; padding-top: 0; padding-bottom: 0; color: var(--mist); }
+/* Rubrikraden har samma teckenstorlek som raderna, så att kolumnerna (i em) hamnar rakt ovanför siffrorna. */
+.cat.head .lv b { background: none; font-size: .85em; font-weight: 700; } .cat.head .cname { font-size: .85em; font-weight: 500; }
 .cats .empty { color: var(--mist); padding: 1em; }
 .slots { display: flex; flex-direction: column; gap: 1.5vh; min-height: 0; }
 .slotlist { list-style: none; padding: 0; display: grid; gap: 1vh; counter-reset: slot; }
