@@ -22,7 +22,12 @@ None yet.
 
 ## Download and play
 
-No Node needed: download the file for your computer from the [GitHub Releases](../../releases) page.
+Three ways to get the game: **download the app** if you just want to play, **Homebrew** if you're on a Mac and already use it (no security warning), or **run from source** if you have Node and like to see the code. Open the one you want.
+
+<details>
+<summary><b>Download the app (Mac / Windows)</b></summary>
+
+No Node needed. Download the file for your computer from the [GitHub Releases](../../releases) page.
 
 | Computer | File |
 |---|---|
@@ -31,38 +36,62 @@ No Node needed: download the file for your computer from the [GitHub Releases](.
 | Windows 10/11 (64-bit) | `Fragekampen-win-x64.zip` |
 
 1. Unzip it and double-click **Fragekampen** (Mac) or **Fragekampen.exe** (Windows). A text window opens and the TV view opens in the browser. Keep the window open while you play, and close it to quit.
-2. The app isn't signed by Apple or Microsoft, so the first start shows a warning. **Mac:** right-click the file and choose Open; on newer macOS, click Done, then go to System Settings → Privacy & Security and click Open Anyway. **Windows:** click "More info", then "Run anyway".
+2. The app isn't signed by Apple or Microsoft, so the first start shows a warning ([why, and how to check the file](#is-this-safe)). **Mac:** right-click the file and choose Open; on newer macOS, click Done, then go to System Settings → Privacy & Security and click Open Anyway. **Windows:** click "More info", then "Run anyway".
 3. Allow incoming connections when the firewall asks, or the phones can't connect.
 4. The computer and all phones must be on the same wifi.
 
-The game, the history and your own questions are saved in a `Frågekampen` folder in your home folder. A `questions.js` placed in that folder replaces the built-in rounds (it is run as code, so only use a file you wrote or trust). A printable Swedish instruction sheet is in [docs/INSTALLATION.sv.md](docs/INSTALLATION.sv.md), and it is also in each zip. To build the files yourself: `node tools/build.js` on a Mac (see HANDOFF.md, "Packaging").
+The game, the history and your own questions are saved in a `Frågekampen` folder in your home folder. A `questions.js` placed in that folder replaces the built-in rounds (it is run as code, so only use a file you wrote or trust). A printable Swedish instruction sheet is in [docs/INSTALLATION.sv.md](docs/INSTALLATION.sv.md), and it is also in each zip.
 
-## Requirements (running from source)
+</details>
 
-- Node 22 or later. There are no npm dependencies.
-- A computer connected to the TV (screen sharing or HDMI) and phones on the same wifi.
+<details>
+<summary><b>Install with Homebrew (Mac, no warning)</b></summary>
 
-## Quick start
+    brew tap danielhallbro/tap
+    brew install fragekampen
+    fragekampen
+
+Homebrew installs the game from its source code on GitHub and installs Node if you don't have it. Nothing is downloaded through the browser, so macOS shows no warning. `fragekampen` starts the game, opens the TV view in the browser and keeps the screen awake. Quit with Ctrl+C. Update with `brew upgrade fragekampen`.
+
+The game, the history and your own questions are saved in `~/Frågekampen/`, the same folder as the downloaded app uses (set `FRAGEKAMPEN_HOME` to use another one). `fragekampen --check` checks the question bank and your own questions without starting anything.
+
+</details>
+
+<details>
+<summary><b>Run from source (any OS with Node 22)</b></summary>
+
+You need Node 22 or later. There are no npm dependencies.
 
     git clone https://github.com/DanielHallbro/fragekampen.git
     cd fragekampen
     node server.js
 
-On macOS, `caffeinate -d node server.js` keeps the screen awake during the game. The TV view opens in your browser (macOS only; elsewhere open `http://localhost:3000/tv` yourself). Allow incoming connections if the firewall asks. Then put the browser in full screen on the TV, and scan the QR codes with the phones: the yellow host code once, the player code on every player's phone.
+By default the game is saved next to the code (`state.json`, `history.json`, `bank/egna.json`, all gitignored). To keep it in your home folder instead, like the app does, start it with `FRAGEKAMPEN_HOME=~/Frågekampen node server.js` or `node server.js --data-dir ~/Frågekampen`. A `questions.js` in that folder then replaces the built-in rounds.
 
-### Environment variables
+On macOS, `caffeinate -d node server.js` keeps the screen awake during the game. The TV view opens in your browser on macOS; elsewhere open `http://localhost:3000/tv` yourself. Allow incoming connections if the firewall asks.
+
+To build the downloadable apps yourself: `node tools/build.js` on a Mac (see HANDOFF.md, "Packaging").
+
+</details>
+
+Then put the browser in full screen on the TV (connect the computer by HDMI or screen sharing), and scan the QR codes with the phones: the yellow host code once, the player code on every player's phone.
+
+## Settings
 
 | Variable | What it does |
 |---|---|
 | `PORT=3001` | Use another port (default 3000). |
 | `HOST_IP=192.168.x.x` | Use this LAN address, if the server picks the wrong network. |
 | `COUNTDOWN=5` | Seconds of countdown before the buzzers open, 1 to 10 (default 3). |
+| `FRAGEKAMPEN_HOME=~/Frågekampen` | Save everything in this folder, laid out like the app's data folder (same as `--data-dir`). |
 | `STATE_FILE=/path/state.json` | Where the running game is saved. |
 | `HISTORY_FILE=/path/history.json` | Where question history and statistics are saved. |
 | `EGNA_FILE=/path/egna.json` | Where your own questions and categories are saved. |
 | `NO_OPEN=1` | Don't open the TV view in the browser at start (macOS, and Windows in the packaged app). |
 
-### Troubleshooting
+Flags: `--data-dir <folder>` (like `FRAGEKAMPEN_HOME`), `--check` (load and check the bank, your own questions and the rounds, print a summary and exit without writing anything), `--help`.
+
+## Troubleshooting
 
 - **The phones can't reach the game:** check that everyone is on the same wifi, and not a guest network, which often blocks traffic between devices. A phone's hotspot works too.
 - **The wrong network is used:** `HOST_IP=192.168.x.x node server.js`
@@ -99,6 +128,32 @@ On macOS, `caffeinate -d node server.js` keeps the screen awake during the game.
 - **Curated boards** are defined in `questions.js`. Each square is either a bank id such as `'o1-04'` or a whole inline question, mixed freely. The bank and `questions.js` contain all the answers, so don't show them to the players. Everything is validated at startup, and errors are printed.
 - See [HANDOFF.md](HANDOFF.md) for the full format, the rules for writing good questions, and the architecture.
 
+## Is this safe?
+
+**Why the warning?** The downloadable apps are not signed with a paid Apple Developer or Microsoft code-signing certificate, so macOS (Gatekeeper) and Windows (SmartScreen) don't know who made them and say so. The warning is about unknown origin; it does not mean any malware was found. If you'd rather not click past it, use Homebrew or run from source (above): neither shows a warning.
+
+**What the program does:**
+
+- It runs a small web server on your computer that only listens on `localhost` and on the computer's private wifi/LAN address, so only devices on your own network can reach it.
+- It makes no internet connections of its own, and the web pages it serves are locked by a Content Security Policy to talk only to that server. Nothing is downloaded or sent anywhere during play.
+- It installs nothing and changes no system settings. The app writes only to the `Frågekampen` folder in your home folder (`~/Frågekampen/`): the saved game, the history and your own questions. The browser remembers your language and music choice. Delete the folder and the app, and it's gone.
+- No telemetry, analytics, accounts or ads.
+- On a Mac it opens the TV view in your browser and runs Apple's `caffeinate` so the screen doesn't sleep during the game.
+
+**Check a download.** Every release has a `SHA256SUMS.txt`. Put it in the same folder as the zip and run:
+
+    # macOS / Linux
+    shasum -a 256 -c --ignore-missing SHA256SUMS.txt
+
+    # Windows (PowerShell): compare the output with the line for your zip in SHA256SUMS.txt
+    Get-FileHash .\Fragekampen-win-x64.zip -Algorithm SHA256
+
+A checksum only shows that the file matches the release. To check *where* it came from, use the [GitHub CLI](https://cli.github.com/):
+
+    gh attestation verify Fragekampen-mac-arm64.zip --repo DanielHallbro/fragekampen
+
+This proves that the zip was built by this repository's GitHub Actions workflow, from the public source at a specific commit (the output names the commit and the workflow), and not on someone's own computer. It works for releases built by CI, from the first one after v1.0.0; v1.0.0 itself was built locally and has checksums but no attestation.
+
 ## Security and privacy
 
 - The server listens only on localhost and the computer's private LAN address. It makes no outside requests.
@@ -118,6 +173,8 @@ These are the unit tests for the game rules, the bank, the editor, the history a
 - `node test/tools/dom-smoke.js` renders every screen against a fake DOM, in Swedish and English.
 - `node test/tools/music-sim-final.js` checks the final's music timing.
 - `node test/tools/e2e.js` plays a full game against a real server. It needs to bind a local port (3999). `E2E_BIN=dist/Fragekampen-mac-arm64` runs it against the packaged app instead.
+
+GitHub Actions runs all four on every push and pull request to main (`.github/workflows/ci.yml`).
 
 ## Credits and licenses
 

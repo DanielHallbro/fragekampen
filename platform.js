@@ -7,19 +7,57 @@ const path = require('node:path');
 const DATA_DIR_NAME = 'Frågekampen';
 
 // Sökvägarna för filerna. sea = körs som packad app (en enda fil). Då ligger allt i ~/Frågekampen,
-// annars i projektmappen som förut. Miljövariablerna STATE_FILE, HISTORY_FILE och EGNA_FILE gäller alltid före.
-// override = där en egen questions.js kan ligga (bara i den packade appen, annars null).
-function dataPaths({ sea, home, projectDir, env = {}, platform = process.platform }) {
+// annars i projektmappen som förut. dataDir (flaggan --data-dir) eller env.FRAGEKAMPEN_HOME väljer en annan datamapp,
+// i båda lägena, med samma innehåll som ~/Frågekampen. Det behövs när koden ligger i en mapp som inte går att skriva i,
+// som när den installeras med Homebrew. Ett ~ först byts mot hemkatalogen.
+// Miljövariablerna STATE_FILE, HISTORY_FILE och EGNA_FILE gäller alltid före.
+// own = datamappen är en egen mapp (inte projektmappen), så server.js skapar den.
+// override = där en egen questions.js kan ligga (bara i en egen datamapp, annars null).
+function dataPaths({ sea, home, projectDir, env = {}, platform = process.platform, dataDir }) {
   const P = platform === 'win32' ? path.win32 : path.posix;
-  const dir = sea ? P.join(home, DATA_DIR_NAME) : projectDir;
+  const chosen = dataDir || env.FRAGEKAMPEN_HOME;
+  const own = sea || !!chosen;
+  const dir = chosen ? P.resolve(expandHome(chosen, home, P)) : sea ? P.join(home, DATA_DIR_NAME) : projectDir;
   return {
     dir,
+    own,
     state: env.STATE_FILE || P.join(dir, 'state.json'),
     history: env.HISTORY_FILE || P.join(dir, 'history.json'),
     egna: env.EGNA_FILE || P.join(dir, 'bank', 'egna.json'),
-    override: sea ? P.join(dir, 'questions.js') : null,
+    override: own ? P.join(dir, 'questions.js') : null,
   };
 }
+// ~ och ~/x blir hemkatalogen (på Windows också ~\x). Annat lämnas som det är.
+function expandHome(p, home, P = path) {
+  if (p === '~') return home;
+  if (p.startsWith('~/') || (P === path.win32 && p.startsWith('~\\'))) return P.join(home, p.slice(2));
+  return p;
+}
+
+// Flaggorna till node server.js (och den packade appen). argv = process.argv.slice(2).
+//   --check              läs och kontrollera banken och omgångarna, och avsluta (0 = allt rätt)
+//   --data-dir <mapp>    spara i den mappen, som FRAGEKAMPEN_HOME
+// Returnerar { check, dataDir, help } eller { error }.
+function parseArgs(argv = []) {
+  const out = { check: false, dataDir: undefined, help: false };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--check') out.check = true;
+    else if (a === '--help' || a === '-h') out.help = true;
+    else if (a === '--data-dir' || a.startsWith('--data-dir=')) {
+      const v = a === '--data-dir' ? argv[++i] : a.slice('--data-dir='.length);
+      if (!v || v.startsWith('--')) return { error: '--data-dir behöver en mapp, t.ex. --data-dir ~/Frågekampen' };
+      out.dataDir = v;
+    } else return { error: `Okänd flagga: ${a}. Prova --help.` };
+  }
+  return out;
+}
+const USAGE = [
+  'node server.js [--data-dir <mapp>] [--check]',
+  '  --data-dir <mapp>  spara spelet, historiken och de egna frågorna i mappen (som FRAGEKAMPEN_HOME)',
+  '  --check            kontrollera frågebanken och omgångarna, och avsluta',
+  'Se README.md för miljövariablerna (PORT, HOST_IP, COUNTDOWN, NO_OPEN m.fl.).',
+].join('\n');
 
 // Vilken questions.js som ska läsas. En fil i datamappen går före den inbyggda. exists(file) säger om filen finns.
 // Returnerar { file, custom }: custom = true när användarens egen fil används.
@@ -60,4 +98,4 @@ function openCommand(platform, url) {
   return null;
 }
 
-module.exports = { dataPaths, questionsSource, pickLan, openCommand, DATA_DIR_NAME };
+module.exports = { dataPaths, expandHome, parseArgs, USAGE, questionsSource, pickLan, openCommand, DATA_DIR_NAME };

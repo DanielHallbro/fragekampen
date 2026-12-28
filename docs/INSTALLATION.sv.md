@@ -32,6 +32,12 @@ Programmet är inte signerat hos Apple eller Microsoft, så datorn varnar först
 
 Efter första gången räcker det att dubbelklicka.
 
+## Är det säkert?
+
+Varningen betyder bara att Apple och Microsoft inte vet vem som har gjort programmet, eftersom programmet inte är signerat med ett betalt certifikat från dem. Den betyder inte att något farligt har hittats.
+
+Frågekampen installerar ingenting och ändrar inga inställningar. Det pratar bara med mobilerna i ert eget wifi och hämtar eller skickar ingenting på internet medan ni spelar. Det enda som sparas är mappen Frågekampen i din hemmapp. Den som vill kan kontrollera att filen är äkta: hur man gör står under "Is this safe?" i README på GitHub (github.com/DanielHallbro/fragekampen).
+
 ## 3. Brandväggen
 
 Om datorn frågar om Frågekampen får ta emot anslutningar, svara **ja**: klicka på **Tillåt** (Mac) eller **Tillåt åtkomst** (Windows, med Privata nätverk ikryssat). Annars kan mobilerna inte nå spelet.

@@ -6,9 +6,9 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const SOURCE = path.resolve(__dirname, '..', '..');
 const SCRATCH = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fk-e2e-'));
-// Frozen copy, so edits to the question files during the run (another agent edits them) can't change the boards between restarts.
+// Frozen copy (without dist/, which holds the large build output), so edits to the question files during the run (another agent edits them) can't change the boards between restarts.
 const PROJECT = path.join(SCRATCH, `snap-${Date.now()}`);
-fs.cpSync(SOURCE, PROJECT, { recursive: true, filter: (f) => !/(^|\/)(state\.json|history\.json|\.git|egna\.json(\.tmp)?)$/.test(f) });
+fs.cpSync(SOURCE, PROJECT, { recursive: true, filter: (f) => !/(^|\/)(state\.json|history\.json|\.git|dist|egna\.json(\.tmp)?)$/.test(f) });
 const STATE = path.join(SCRATCH, `state-${Date.now()}.json`);
 const HISTORY = path.join(SCRATCH, `history-${Date.now()}.json`);
 // De egna frågorna i en egen fil, så att användarens bank/egna.json aldrig rörs.

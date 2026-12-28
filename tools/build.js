@@ -212,17 +212,17 @@ function main() {
     }
     fs.chmodSync(out, 0o755);
     const data = fs.readFileSync(out);
-    const files = [out];
-    if (wantZip) files.push(packZip(t, data));
-    built.push(...files);
+    // Med zip läggs bara zip-filerna upp på GitHub Releases, så det är dem SHA256SUMS.txt (och CI:s attestering) gäller.
+    built.push(wantZip ? packZip(t, data) : out);
   }
 
   // Arbetsmappen behövs inte längre (Node-filerna finns kvar i dist/cache/).
   fs.rmSync(work, { recursive: true, force: true });
-  // Kontrollsummor för GitHub Releases.
+  // Kontrollsummor för GitHub Releases: zip-filerna, eller de lösa filerna med --no-zip.
   const sums = built.map((f) => `${sha256(fs.readFileSync(f))}  ${path.basename(f)}`).join('\n');
   fs.writeFileSync(path.join(DIST, 'SHA256SUMS.txt'), `${sums}\n`);
   console.log('\nKlart:');
+  if (wantZip) for (const t of targets) console.log(`  dist/${TARGETS[t].out}  ${mb(fs.statSync(path.join(DIST, TARGETS[t].out)).size)}`);
   for (const f of built) console.log(`  dist/${path.basename(f)}  ${mb(fs.statSync(f).size)}`);
   console.log('  dist/SHA256SUMS.txt');
 }

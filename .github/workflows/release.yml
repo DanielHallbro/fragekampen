@@ -1,0 +1,143 @@
+# Builds the release files on GitHub's runners from the tagged source, attests them, and puts them on a GitHub Release.
+#
+# - Push a tag vX.Y.Z: builds that tag and creates (or fills) the release for it.
+# - Run it by hand (Actions → Release → Run workflow) with an existing tag: a test run. It creates a DRAFT release,
+#   which nobody else sees until you publish it, and it never touches a release that already exists.
+#   The files are also kept as workflow artifacts for 14 days.
+#
+# Build provenance (actions/attest-build-provenance) lets anyone check that a zip was built here, from a given commit:
+#   gh attestation verify Fragekampen-mac-arm64.zip --repo DanielHallbro/fragekampen
+# On GitHub's free plan attestations only work in public repositories, so that step is skipped while the repo is private.
+# See HANDOFF.md, "CI and releases".
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to build, e.g. v1.0.1 (the result is a draft release)"
+        required: true
+        type: string
+
+# Nothing by default. Each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Test and build
+    # macOS, because the Mac binaries get an ad-hoc signature with codesign.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Check the tag name
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::'$TAG' is not a release tag like v1.2.3."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The SEA blob is tied to the Node that builds it, and tools/build.js downloads the same version for each target.
+          node-version: "22"
+          package-manager-cache: false
+      - name: Tests
+        run: |
+          node server.js --check
+          node --test test/*.test.js
+          node test/tools/dom-smoke.js
+          node test/tools/music-sim-final.js
+      - name: Build the three apps
+        # Downloads Node from nodejs.org (checked against SHASUMS256.txt) and postject from npm into dist/cache/.
+        run: node tools/build.js
+      - name: Check the checksums
+        working-directory: dist
+        run: shasum -a 256 -c SHA256SUMS.txt
+      - name: Play a full game against the packaged Mac app
+        # The runner's own architecture. Phones connect over loopback (with the LAN Host header), so no firewall is involved.
+        run: |
+          case "$(uname -m)" in arm64) bin=dist/Fragekampen-mac-arm64 ;; *) bin=dist/Fragekampen-mac-x64 ;; esac
+          E2E_BIN="$bin" E2E_PHONE_ADDR=127.0.0.1 node test/tools/e2e.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+          # The zips are already compressed.
+          compression-level: 0
+
+  release:
+    name: Attest and publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the release and upload the files
+      id-token: write # sign the attestation (Sigstore)
+      attestations: write # store the attestation
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: release
+      - name: Check the checksums again
+        working-directory: release
+        run: sha256sum -c SHA256SUMS.txt
+      - name: Attest build provenance
+        if: github.event.repository.visibility == 'public'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/*.zip
+            release/SHA256SUMS.txt
+      - name: No attestation while the repo is private
+        if: github.event.repository.visibility != 'public'
+        run: echo "::warning::The repository is not public, so no build provenance was attested (GitHub's free plan only supports it for public repos). Re-run or cut a new release after making it public."
+      - name: Create or update the GitHub Release
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          files=(release/*.zip release/SHA256SUMS.txt)
+          notes="Built by GitHub Actions from the source at this tag. Verify a download with:
+          \`\`\`
+          shasum -a 256 -c --ignore-missing SHA256SUMS.txt
+          gh attestation verify Fragekampen-mac-arm64.zip --repo ${GH_REPO}
+          \`\`\`
+          See \"Is this safe?\" in the README."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$EVENT" = workflow_dispatch ]; then
+              echo "::notice::A release for $TAG already exists. This test run leaves it alone; the files are in the run's artifacts."
+              exit 0
+            fi
+            # A draft made by hand can be refilled. A published release only gets files it doesn't have yet.
+            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ]; then
+              gh release upload "$TAG" "${files[@]}" --clobber
+            else
+              gh release upload "$TAG" "${files[@]}"
+            fi
+          elif [ "$EVENT" = workflow_dispatch ]; then
+            gh release create "$TAG" "${files[@]}" --draft --verify-tag --title "Frågekampen $TAG (test build)" --notes "$notes" --generate-notes
+          else
+            gh release create "$TAG" "${files[@]}" --verify-tag --title "Frågekampen $TAG" --notes "$notes" --generate-notes
+          fi

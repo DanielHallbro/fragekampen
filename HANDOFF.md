@@ -83,7 +83,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **`egna.js`:** own questions and own categories (`bank/egna.json`). Pure: `normalizeOwn`, `upsertOwn`, `deleteOwn`, `sameAnswer`, `catMap`, `normalizeCat`, `upsertCat`, `deleteCat`; file: `loadOwn`, `saveOwn` (atomic tmp+rename, 0600). Caps: `MAX_OWN` 2000 questions, text lengths in `MAX`, 12 accepts, 5 sources, 5 categories per question, `MAX_OWN_CATS` 200 own categories, `MAX_CAT_NAME` 40 characters.
 - **`history.js`:** `createHistory({ data, save })` is the interface game.js gets (`data()`, `start(ids)`, `record(id, ok)`, `clear()`); `loadHistory`/`saveHistory` do the file (atomic tmp+rename, 0600). Tests use it in memory.
 - **`createGame` extras:** `bank`, `history` and `rand` (0 ≤ x < 1) are injected. Lobby action `random` (TV or host, with `seq`) calls `makeBoard`, stores the board in id form as `S.rnd` (so state.json resumes it) and selects it. It is shown last in the lobby list with `random: true`. If the bank can't fill even one category, `S.notice` (sv+en) is shown to TV and host only.
-- **`platform.js`:** pure helpers for the packaged app and both OSes: `dataPaths` (data folder and file paths, env overrides), `questionsSource` (the questions.js override), `pickLan` (LAN IP, macOS and Windows interface names), `openCommand` (browser). See "Packaging".
+- **`platform.js`:** pure helpers for the packaged app and both OSes: `dataPaths` (data folder and file paths, `FRAGEKAMPEN_HOME`/`--data-dir`, env overrides), `parseArgs` (`--check`, `--data-dir`, `--help`), `questionsSource` (the questions.js override), `pickLan` (LAN IP, macOS and Windows interface names), `openCommand` (browser). See "Packaging".
 - **`server.js`:** HTTP and SSE, QR tokens, sessions (HttpOnly cookie, hashed), Host/Origin checks, strict CSP, rate limits. It listens only on localhost and the LAN IP. `/tv`, `/tv/kategorier`, `/tv/egna` and the picker/editor API are localhost only (remote 127.0.0.1 and `Host: localhost:PORT`, same rule as the TV).
 - **`public/`:**
   - `tv.js` (TV), `player.js` (host and player phones);
@@ -94,10 +94,10 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Language** is per device (localStorage `sprak`). The TV in English shows English big and Swedish small. The host phone always shows both.
 
 ## Tests
-- `node --test test/*.test.js`: unit tests for game.js, bank.js, egna.js, history.js and platform.js (84 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. `test/fixture-bank.js` is a small bank for generator tests.
+- `node --test test/*.test.js`: unit tests for game.js, bank.js, egna.js, history.js and platform.js (88 at last count). Must pass. They include the migration test: the resolved boards must deep-equal `test/fixtures/boards-before.json`, the snapshot taken before the migration. `test/fixture-bank.js` is a small bank for generator tests.
 - `node test/tools/dom-smoke.js`: renders every phase of tv.js and player.js, plus the picker and the editor (search, pick, "Slumpa resten", an unfillable build, a real build, save with the duplicate-answer warning, language switch keeping the draft, delete; own categories: the "Egen" marker and counts in the picker, "Slumpa resten" with "Bara egna frågor", a build from an own category, and the editor's category section with add, duplicate name, rename, delete refused while in use, delete), against a fake DOM, in sv and en, and flags Swedish text left in English mode.
 - `node test/tools/music-sim-final.js`: simulates the final track's timing.
-- `node test/tools/e2e.js`: a full game against a real server on port 3999, using a temp copy of the project. It checks:
+- `node test/tools/e2e.js`: a full game against a real server on port 3999, using a temp copy of the project (without `dist/`). It checks:
   - every SSE payload for leaks (also bank answers and bank metadata);
   - buzz fairness, the tiebreak, doubles and restarts;
   - history.json stamps, a random round (roll, start, play a clue, statistics) and a restart on it;
@@ -114,12 +114,37 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 
 ## GitHub status (2026-12-28)
 - The repo is **https://github.com/DanielHallbro/fragekampen**, currently **PRIVATE**. It will be made public after screenshots are added.
-- **Release `v1.0.0`:** the three zips plus SHA256SUMS.txt, built with `node tools/build.js` from commit a7f5ff0.
-- **To publish:**
-  1. add the screenshots to README (the "Screenshots" TODO), e.g. in `docs/screenshots/`;
-  2. run `gh repo edit --visibility public --accept-visibility-change-consequences`;
-  3. test the download and warning flow from the release page on a clean Mac and on Windows.
-- **For a new release:** rebuild, then `gh release create vX.Y.Z dist/*.zip dist/SHA256SUMS.txt`. Pushing and `gh` need the sandbox off.
+- **Release `v1.0.0`:** the three zips plus SHA256SUMS.txt, built locally with `node tools/build.js` from commit a7f5ff0. Its SHA256SUMS.txt also lists the bare binaries, which aren't on the release (so `shasum -c` needs `--ignore-missing`). It has no attestation.
+- From the next release on, releases are built by CI (see "CI and releases"). Pushing and `gh` need the sandbox off.
+
+### Before going public (checklist)
+1. Add the screenshots to README (the "Screenshots" TODO), e.g. in `docs/screenshots/`.
+2. Flip visibility: `gh repo edit --visibility public --accept-visibility-change-consequences`.
+3. Check that the CI workflow is green on main after the flip.
+4. Cut **v1.0.1 from CI** (`git tag v1.0.1 && git push origin v1.0.1`), so the binaries have build-provenance attestations. Then check one: `gh attestation verify Fragekampen-mac-arm64.zip --repo DanielHallbro/fragekampen`. Consider marking v1.0.1 as the latest release and noting in v1.0.0's notes that it was built locally.
+5. Create the tap repo **DanielHallbro/homebrew-tap** and add the formula with v1.0.1's url and sha256 (see "Homebrew").
+6. Test the download and warning flow from the release page on a clean Mac and on Windows, and `brew tap danielhallbro/tap && brew install fragekampen` on a Mac.
+
+## CI and releases
+- **`.github/workflows/ci.yml`:** on push and pull request to main, on ubuntu-latest, Node 22 and `current` (the newest Node, which the Homebrew formula gets). Runs `node server.js --check`, the unit tests, dom-smoke, music-sim-final and e2e (ports bind fine there; about a minute). Token is `contents: read`.
+- **`.github/workflows/release.yml`:** triggered by pushing a tag `v*`, or by hand (Actions → Release → Run workflow) with an existing tag as input.
+  - **Job `build`** (macos-latest, `contents: read` only): checks the tag name, checks out the tag, Node 22, runs the tests, `node tools/build.js` (all three targets; on a clean runner it downloads Node from nodejs.org and postject from npm into `dist/cache/`), `shasum -c` on SHA256SUMS.txt, then e2e against the packaged Mac binary for the runner's architecture (`E2E_BIN`, `E2E_PHONE_ADDR=127.0.0.1`). Uploads the zips and SHA256SUMS.txt as the workflow artifact `release-files` (14 days).
+  - **Job `release`** (ubuntu-latest): the only job with write permissions: `contents: write`, `id-token: write`, `attestations: write`. Downloads the artifact, checks the sums again, attests build provenance for the three zips and SHA256SUMS.txt with `actions/attest-build-provenance`, then uses `gh` with the built-in token:
+    - tag push, no release yet: `gh release create` (published, notes generated plus a short "how to verify" note);
+    - tag push, a draft exists: uploads with `--clobber`; a published release exists: uploads without `--clobber`, so existing files are never replaced silently;
+    - manual run: creates a **draft** release (only visible to collaborators), and never touches a release that already exists (it only leaves the files in the run's artifacts). Delete a test draft with `gh release delete vX.Y.Z` before running it again.
+  - The workflow defaults to `permissions: {}`; all actions are pinned to full commit SHAs with the version in a comment. `.github/dependabot.yml` bumps them weekly.
+  - **Attestations need a public repo** on the free plan. The attest step has `if: github.event.repository.visibility == 'public'`, so while the repo is private the pipeline still builds and releases, and prints a warning instead. A release built while private has no attestation; cut a new one after going public.
+  - If the e2e smoke step on the macOS runner ever fails for an environment reason (e.g. no private LAN address on the runner), the release stops before anything is published. Fix or drop that step; it is the only one that needs networking on the runner.
+- **How to cut a release:** make sure main is green, then `git tag vX.Y.Z && git push origin vX.Y.Z`. CI tests, builds, attests (public repo) and uploads. Afterwards update the Homebrew formula (url + sha256) in the tap. The Node version in the binaries is the latest 22.x on the runner at that time.
+- **Verify a release** (also in README, "Is this safe?"): `shasum -a 256 -c --ignore-missing SHA256SUMS.txt`, and `gh attestation verify <zip> --repo DanielHallbro/fragekampen`, which shows the commit and workflow that built it.
+
+## Homebrew
+- Formula: `packaging/homebrew/fragekampen.rb`, to be copied to the tap repo DanielHallbro/homebrew-tap as `Formula/fragekampen.rb`. Steps (create the tap, update url and sha256 per release, audit/test commands, user commands) are in `packaging/homebrew/README.md`.
+- It installs the source tarball for a tag into `libexec` and depends on `node` (not `node@22`, which will be deprecated when 22 reaches end of life). `bin/fragekampen` sets `FRAGEKAMPEN_HOME="${FRAGEKAMPEN_HOME:-$HOME/Frågekampen}"`, runs node on server.js under `/usr/bin/caffeinate -dims` when it exists, and passes flags through. `test do` runs `fragekampen --check` and checks that it wrote nothing.
+- **Data folder from source:** `FRAGEKAMPEN_HOME=<dir>` or `node server.js --data-dir <dir>` (the flag wins) puts state.json, history.json and bank/egna.json in that folder, with the same layout and 0700 creation as the packaged app's `~/Frågekampen/`, and a `questions.js` there overrides the boards. A leading `~` is expanded. `STATE_FILE`, `HISTORY_FILE` and `EGNA_FILE` still win. Without either, `node server.js` behaves as before (project folder). Limit: from source, a `questions.js` in the data folder has no fallback to the built-in `questions-expat.js` (only the packaged app has that), so a `require('./questions-expat.js')` in it needs that file next to it.
+- **`--check`:** loads the bank, own questions and boards with the same validation as startup, prints `OK: N frågor i banken, …` and exits 0 (or the usual error and 1). It runs before the data folder is created and before the LAN check, so it writes nothing and needs no network. Works in the packaged app too.
+- Not verified locally: `brew style`/`brew audit` (they need to install Homebrew's style gems and write to /opt/homebrew, which this task ruled out) and a real `brew install`. The wrapper was rendered from the formula and run against a copy of the source: `--check` passes and writes nothing.
 
 ## Backlog / next steps
 1. **Question bank, random boards, category picker and editor.** Spec decided, see below. Build in phases: (a) bank format + migration + generator + history (**done 2026-12-28**, see "Phase (a): as built"); (b) picker + editor pages (**done 2026-12-28**, see "Phase (b): as built"); (c) fill the bank (**done 2026-12-28**, see "Phase (c): as built"). Own categories also **done 2026-12-28**.
@@ -129,7 +154,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 4. **Next session:** play Omgång 3 + 4, or try random and picked boards.
    - **Feedback still pending:** the difficulty of Omgång 3–5, the new reaction-time list, the final's 1 tick/s, the negative bars, the double splash, the tiebreak, and the picker/editor pages in Brave.
    - **After a session:** the statistics in history.json start adjusting levels after 3 plays of a question.
-5. **Packaging:** built 2026-12-28, see "Packaging" below. Still open: test on Windows and an Intel Mac, and attach the zips to a GitHub Release.
+5. **Packaging:** built 2026-12-28, see "Packaging" below. v1.0.0 is on GitHub Releases. CI builds and attests releases from now on ("CI and releases"), and Homebrew is an alternative route ("Homebrew"). Still open: test on Windows and an Intel Mac, and the "Before going public" checklist.
 6. **Maybe later:** a catch-up rule in the final when one team leads hugely. In Omgång 2 the leader couldn't lose before the final even started.
 7. **Real-device checks** still pending:
    - sync and lighting on iPhone after sleep;
@@ -260,7 +285,7 @@ One double-click file per platform, made with Node's Single Executable Applicati
 
 ### Build
 - `node tools/build.js [--targets mac-arm64,mac-x64,win-x64] [--no-zip]`, on a Mac with Node 22. No dependencies are added to the repo.
-- Needs the network: nodejs.org (Node binaries) and registry.npmjs.org (`npx postject`). In Claude Code it ran inside the sandbox with those two hosts allowed. npm's cache is pointed at `dist/cache/npm`, because the sandbox can't write `~/.npm`.
+- Needs the network: nodejs.org (Node binaries) and registry.npmjs.org (`npx postject`). In Claude Code it ran inside the sandbox with those two hosts allowed. The release workflow runs the same script on a clean macOS runner (see "CI and releases"). npm's cache is pointed at `dist/cache/npm`, because the sandbox can't write `~/.npm`.
 - Steps:
   1. validates the bank and boards (`loadAll` + `checkBoards`) and stops on errors;
   2. builds `bundle.js`: `tools/sea-runtime.js` with the source of every root `*.js` and `bank/*.js` inlined as strings (`bank/egna.json`, `state.json`, `history.json` are never included);
@@ -268,7 +293,7 @@ One double-click file per platform, made with Node's Single Executable Applicati
   4. downloads Node for each target in the **same version as the local `node`** (the blob format is tied to it), checks it against `SHASUMS256.txt` and caches it in `dist/cache/<version>/`;
   5. macOS: `codesign --remove-signature`, `npx postject@1.0.0-alpha.6 … --macho-segment-name NODE_SEA`, then ad-hoc `codesign --sign - --identifier fragekampen` and `codesign --verify`;
   6. Windows: strips node.exe's Authenticode signature in JS (zeroes the PE certificate table, which would be invalid after injection anyway), then postject. No signing;
-  7. writes `dist/Fragekampen-mac-arm64`, `dist/Fragekampen-mac-x64`, `dist/Fragekampen-win-x64.exe`, a zip of each (folder `Fragekampen/` with the binary, `Instruktioner.txt` made from `docs/INSTALLATION.sv.md`, and `licenses/`), and `dist/SHA256SUMS.txt`. The zips are written by a small zip writer in build.js and keep the exec bit.
+  7. writes `dist/Fragekampen-mac-arm64`, `dist/Fragekampen-mac-x64`, `dist/Fragekampen-win-x64.exe`, a zip of each (folder `Fragekampen/` with the binary, `Instruktioner.txt` made from `docs/INSTALLATION.sv.md`, and `licenses/`), and `dist/SHA256SUMS.txt`. The sums list the zips (what goes on the release), or the bare binaries with `--no-zip`. The zips are written by a small zip writer in build.js and keep the exec bit.
 - Sizes (Node 22.24.0): mac-arm64 108 MB (zip 35 MB), mac-x64 111 MB (zip 37 MB), win-x64 84 MB (zip 32 MB).
 
 ### How the bundle works
@@ -292,7 +317,7 @@ One double-click file per platform, made with Node's Single Executable Applicati
 - `E2E_BIN=dist/Fragekampen-mac-arm64 node test/tools/e2e.js` runs the whole e2e against the binary (HOME is set to the scratch folder). `E2E_PHONE_ADDR=127.0.0.1` makes the phones connect over loopback with the LAN Host header, for when the firewall hasn't allowed a fresh build yet. The binary must be built from the same source as the checkout. Sandbox off (it binds ports).
 
 ### Known limits
-- Not notarized or signed with a developer certificate, so the warnings above remain. Every rebuild is a new binary, so the macOS firewall asks again.
+- Not notarized or signed with a developer certificate, so the warnings above remain. That is deliberate (no paid certificates); instead releases are verifiable (checksums and CI build provenance), and Homebrew and source give a warning-free route. Every rebuild is a new binary, so the macOS firewall asks again.
 - The Intel Mac and Windows builds were only checked structurally on the build Mac (codesign verify, PE headers, the SEA fuse); they have not been run.
 - About 85–110 MB per binary, since each holds a whole Node.
 - `SHASUMS256.txt` is fetched over HTTPS but its GPG signature is not checked.

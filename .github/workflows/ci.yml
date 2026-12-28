@@ -1,0 +1,45 @@
+# Tests on every push and pull request to main. No secrets and a read-only token.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 is what the release is built with. "current" is the newest Node, which the Homebrew formula
+        # (depends_on "node") gets, so a break there shows up here first.
+        node: ["22", "current"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - name: Check the question bank and boards
+        run: node server.js --check
+      - name: Unit tests
+        run: node --test test/*.test.js
+      - name: DOM smoke test
+        run: node test/tools/dom-smoke.js
+      - name: Final music timing
+        run: node test/tools/music-sim-final.js
+      - name: End-to-end game against a real server
+        run: node test/tools/e2e.js

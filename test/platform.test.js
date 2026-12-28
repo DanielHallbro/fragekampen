@@ -2,12 +2,12 @@
 // Datamappen, en egen questions.js, nätverkskortet och webbläsaren, för macOS och Windows. Kör med: node --test test/
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { dataPaths, questionsSource, pickLan, openCommand } = require('../platform.js');
+const { dataPaths, expandHome, parseArgs, questionsSource, pickLan, openCommand } = require('../platform.js');
 
 test('datamappen: node server.js använder projektmappen som förut', () => {
   const p = dataPaths({ sea: false, home: '/Users/anna', projectDir: '/kod/fragekampen', env: {}, platform: 'darwin' });
   assert.deepEqual(p, {
-    dir: '/kod/fragekampen', state: '/kod/fragekampen/state.json', history: '/kod/fragekampen/history.json',
+    dir: '/kod/fragekampen', own: false, state: '/kod/fragekampen/state.json', history: '/kod/fragekampen/history.json',
     egna: '/kod/fragekampen/bank/egna.json', override: null,
   });
 });
@@ -15,6 +15,7 @@ test('datamappen: node server.js använder projektmappen som förut', () => {
 test('datamappen: den packade appen sparar i ~/Frågekampen på Mac', () => {
   const p = dataPaths({ sea: true, home: '/Users/anna', projectDir: '/fragekampen-inbyggd', env: {}, platform: 'darwin' });
   assert.equal(p.dir, '/Users/anna/Frågekampen');
+  assert.equal(p.own, true);
   assert.equal(p.state, '/Users/anna/Frågekampen/state.json');
   assert.equal(p.history, '/Users/anna/Frågekampen/history.json');
   assert.equal(p.egna, '/Users/anna/Frågekampen/bank/egna.json');
@@ -40,6 +41,46 @@ test('datamappen: miljövariablerna gäller före, i båda lägena', () => {
   const p = dataPaths({ sea: true, home: '/Users/anna', projectDir: '/x', env: { STATE_FILE: '/tmp/s.json' }, platform: 'darwin' });
   assert.equal(p.state, '/tmp/s.json');
   assert.equal(p.history, '/Users/anna/Frågekampen/history.json');
+});
+
+test('datamappen: FRAGEKAMPEN_HOME ger node server.js samma mapp som den packade appen', () => {
+  const sea = dataPaths({ sea: true, home: '/Users/anna', projectDir: '/fragekampen-inbyggd', env: {}, platform: 'darwin' });
+  const src = dataPaths({ sea: false, home: '/Users/anna', projectDir: '/opt/homebrew/Cellar/fragekampen/1.0.1/libexec', env: { FRAGEKAMPEN_HOME: '/Users/anna/Frågekampen' }, platform: 'darwin' });
+  assert.deepEqual(src, sea);
+  assert.equal(src.own, true);
+  assert.equal(src.override, '/Users/anna/Frågekampen/questions.js');
+});
+
+test('datamappen: --data-dir går före FRAGEKAMPEN_HOME, och ~ blir hemkatalogen', () => {
+  const env = { FRAGEKAMPEN_HOME: '/srv/fk' };
+  assert.equal(dataPaths({ sea: false, home: '/Users/anna', projectDir: '/kod/fk', env, platform: 'darwin' }).dir, '/srv/fk');
+  const p = dataPaths({ sea: false, home: '/Users/anna', projectDir: '/kod/fk', env, platform: 'darwin', dataDir: '~/Spel/fk/' });
+  assert.equal(p.dir, '/Users/anna/Spel/fk');
+  assert.equal(p.egna, '/Users/anna/Spel/fk/bank/egna.json');
+  assert.equal(dataPaths({ sea: true, home: '/Users/anna', projectDir: '/x', env: { FRAGEKAMPEN_HOME: '~' }, platform: 'darwin' }).dir, '/Users/anna');
+  // En tom variabel räknas inte.
+  assert.equal(dataPaths({ sea: false, home: '/Users/anna', projectDir: '/kod/fk', env: { FRAGEKAMPEN_HOME: '' }, platform: 'darwin' }).own, false);
+  // STATE_FILE och de andra gäller fortfarande före.
+  assert.equal(dataPaths({ sea: false, home: '/h', projectDir: '/p', env: { FRAGEKAMPEN_HOME: '/d', STATE_FILE: '/tmp/s.json' }, platform: 'darwin' }).state, '/tmp/s.json');
+});
+
+test('datamappen: FRAGEKAMPEN_HOME på Windows', () => {
+  const p = dataPaths({ sea: false, home: 'C:\\Users\\Anna', projectDir: 'C:\\fk', env: { FRAGEKAMPEN_HOME: '~\\Spel' }, platform: 'win32' });
+  assert.equal(p.dir, 'C:\\Users\\Anna\\Spel');
+  assert.equal(p.state, 'C:\\Users\\Anna\\Spel\\state.json');
+  assert.equal(expandHome('~x', 'C:\\Users\\Anna'), '~x');
+});
+
+test('flaggorna: --check, --data-dir och fel', () => {
+  assert.deepEqual(parseArgs([]), { check: false, dataDir: undefined, help: false });
+  assert.deepEqual(parseArgs(['--check']), { check: true, dataDir: undefined, help: false });
+  assert.equal(parseArgs(['--data-dir', '/srv/fk', '--check']).dataDir, '/srv/fk');
+  assert.equal(parseArgs(['--data-dir=/srv/fk']).dataDir, '/srv/fk');
+  assert.equal(parseArgs(['-h']).help, true);
+  assert.match(parseArgs(['--data-dir']).error, /behöver en mapp/);
+  assert.match(parseArgs(['--data-dir', '--check']).error, /behöver en mapp/);
+  assert.match(parseArgs(['--data-dir=']).error, /behöver en mapp/);
+  assert.match(parseArgs(['--port', '3001']).error, /Okänd flagga: --port/);
 });
 
 test('questions.js: en fil i datamappen går före den inbyggda', () => {

@@ -11,7 +11,7 @@ const { createGame, checkBoards } = require('./game.js');
 const { loadAll, catCounts, boardIds } = require('./bank.js');
 const { upsertOwn, deleteOwn, saveOwn, catMap, upsertCat, deleteCat, MAX_OWN, MAX_OWN_CATS } = require('./egna.js');
 const { createHistory, loadHistory, saveHistory } = require('./history.js');
-const { dataPaths, questionsSource, pickLan, openCommand } = require('./platform.js');
+const { dataPaths, parseArgs, USAGE, questionsSource, pickLan, openCommand } = require('./platform.js');
 
 // Den packade appen (tools/build.js) är en enda fil med Node och spelet i. Då finns sidorna och frågorna inbyggda,
 // och spelet sparas i ~/Frågekampen. Med node server.js är allt som förut, i projektmappen.
@@ -27,13 +27,12 @@ function fatal(msg) {
   }
   process.exit(1);
 }
-const PATHS = dataPaths({ sea: SEA, home: os.homedir(), projectDir: __dirname, env: process.env });
-if (SEA) {
-  try {
-    fs.mkdirSync(PATHS.dir, { recursive: true, mode: 0o700 });
-    if (!process.env.EGNA_FILE) fs.mkdirSync(path.dirname(PATHS.egna), { recursive: true, mode: 0o700 });
-  } catch (e) { fatal(`Kunde inte skapa mappen ${PATHS.dir}: ${e.message}`); }
-}
+// Flaggorna: --check (kontrollera frågorna och avsluta) och --data-dir <mapp>. Se platform.js.
+const ARGS = parseArgs(process.argv.slice(2));
+if (ARGS.error) fatal(`${ARGS.error}\n${USAGE}`);
+if (ARGS.help) { console.log(USAGE); process.exit(0); }
+// Datamappen: projektmappen med node server.js, ~/Frågekampen i den packade appen, eller FRAGEKAMPEN_HOME / --data-dir.
+const PATHS = dataPaths({ sea: SEA, home: os.homedir(), projectDir: __dirname, env: process.env, dataDir: ARGS.dataDir });
 const HOW = SEA ? 'Se instruktionerna, eller README.md på GitHub.' : 'Se README.md och HANDOFF.md för hur den ska se ut.';
 
 // De egna frågorna och kategorierna från redigeraren. JSON som servern skriver, och som aldrig körs.
@@ -54,6 +53,18 @@ const { bank: BANK, boards: QUESTIONS, base: BASE, baseCats: BASE_CATS } = loade
 let OWN = loaded.own, OWN_CATS = loaded.ownCats;
 const problem = checkBoards(QUESTIONS);
 if (problem) fatal(`Fel i ${Q_NAME}: ${problem}\nRätta filen och starta igen. ${SEA ? HOW : 'Se README.md för hur den ska se ut.'}`);
+// --check: banken, de egna frågorna och omgångarna gick att läsa. Inget skrivs, och ingen server startas.
+if (ARGS.check) {
+  console.log(`OK: ${BASE.length} frågor i banken, ${OWN.length} egna, ${QUESTIONS.length} omgångar (${Q_NAME}).`);
+  process.exit(0);
+}
+// En egen datamapp (packade appen, FRAGEKAMPEN_HOME eller --data-dir) skapas, privat för användaren.
+if (PATHS.own) {
+  try {
+    fs.mkdirSync(PATHS.dir, { recursive: true, mode: 0o700 });
+    if (!process.env.EGNA_FILE) fs.mkdirSync(path.dirname(PATHS.egna), { recursive: true, mode: 0o700 });
+  } catch (e) { fatal(`Kunde inte skapa mappen ${PATHS.dir}: ${e.message}`); }
+}
 
 const PORT = Number(process.env.PORT) || 3000;
 // Nedräkning i sekunder innan knapparna öppnas, 1 till 10.
@@ -340,7 +351,7 @@ function listen(addr) {
 }
 Promise.all([listen('127.0.0.1'), listen(LAN)]).then(() => {
   const url = `http://${LOCAL_HOST}/tv`;
-  if (!SEA) console.log(`\nFrågekampen är igång!\nTV-vyn:   ${url}\nMobiler:  ${LAN_HOST} (skanna QR-koden)\nAvsluta:  Ctrl+C\n`);
+  if (!SEA) console.log(`\nFrågekampen är igång!\nTV-vyn:   ${url}\nMobiler:  ${LAN_HOST} (skanna QR-koden)\n${PATHS.own ? `Sparas i: ${PATHS.dir}\n` : ''}Avsluta:  Ctrl+C\n`);
   else {
     console.log([
       '', '  Frågekampen är igång!', '',

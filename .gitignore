@@ -5,3 +5,4 @@ history.json.tmp
 bank/egna.json
 bank/egna.json.tmp
 dist/
+.DS_Store
