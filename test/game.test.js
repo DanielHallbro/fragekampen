@@ -2448,3 +2448,13 @@ test('egna kategorier: en sparad omgång med en kategori som bytt namn eller tag
   assert.notEqual(u.S.rnd.categories[1].clues[0], 'egen-borttagen');
   assert.doesNotThrow(() => u.g.view(HOST));
 });
+
+test('TV:n kan byta värd i lobbyn', () => {
+  const s = setup();
+  s.S.host = 'hostsid';
+  assert.equal(s.run(HOST, 'newhost'), false, 'bara TV:n byter värd');
+  assert.ok(s.run(TV, 'newhost'));
+  assert.equal(s.S.host, null);
+  assert.equal(s.g.view(TV).hasHost, false, 'lobbyn visar värd-QR igen');
+  assert.equal(s.S.players.length, 3, 'spelarna är kvar');
+});

@@ -145,6 +145,8 @@ function lobby() {
       ready && h('button', { class: 'alt', onclick: () => act('start') }, t('startWithout'))),
     // Återställning, med bekräftelse i två steg.
     h('div', { class: 'resets' },
+      // Byt värd mellan spel: den gamla värdmobilen släpps och en ny värd-QR visas i lobbyn.
+      st.hasHost && confirmBtn('host', t('swapHost'), t('swapHostSure'), () => act('newhost')),
       st.boards.some((b) => b.played) && confirmBtn('unplay', t('unplay'), t('unplaySure'), () => act('unplay')),
       confirmBtn('wipe', t('wipe'), t('wipeSure'), () => act('wipe'))),
     musicBtn(), lang());
