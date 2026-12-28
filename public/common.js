@@ -143,6 +143,12 @@ const T = {
   finRule1: { sv: 'Ni ser bara kategorin. Frågan kommer när alla har satsat.', en: 'You only see the category. The question comes once everyone has bet.' },
   finRule2: { sv: 'Satsa i hemlighet på mobilen: upp till alla dina poäng, eller upp till 500 om du har mindre.', en: 'Bet in secret on your phone: up to all your points, or up to 500 if you have less.' },
   finRule3: { sv: 'Rätt svar ger det du satsat. Fel svar tar det.', en: 'A right answer wins what you bet. A wrong answer loses it.' },
+  // Ikappregeln: den som inte kan nå ledaren ens med allt rätt får dubbelt betalt för rätt svar.
+  finRule4: { sv: 'Kan du inte komma ikapp ens med allt rätt, får du dubbelt betalt för rätt svar.', en: "If you can't catch up even with a full bet, a right answer pays double." },
+  doublePay: { sv: (xs) => `Dubbelt betalt för rätt svar: ${listSv(xs)}`, en: (xs) => `Double payout for a right answer: ${listEn(xs)}` },
+  doubleMe: { sv: 'Du ligger långt efter: rätt svar ger dubbelt!', en: "You're far behind: a right answer pays double!" },
+  doubleTag: { sv: 'dubbelt', en: 'double' },
+  betWasDouble: { sv: (b, d) => `Insats ${b}, dubbelt betalt: ${d}`, en: (b, d) => `Bet ${b}, double payout: ${d}` },
   betting: { sv: 'satsar...', en: 'betting...' },
   typing: { sv: 'skriver...', en: 'typing...' },
   hostJudging: { sv: 'Värden rättar...', en: 'The host is checking the answers...' },
@@ -201,6 +207,7 @@ const T = {
   yourAnswerIs: { sv: (a) => `Ditt svar: ${a}`, en: (a) => `Your answer: ${a}` },
   noTime: { sv: 'Du hann inte svara.', en: "You didn't answer in time." },
   youNow: { sv: (d, s) => `${d} poäng. Nu har du ${s}.`, en: (d, s) => `${d} points. You now have ${s}.` },
+  youNowDouble: { sv: (d, s) => `${d} poäng, dubbelt betalt! Nu har du ${s}.`, en: (d, s) => `${d} points, double payout! You now have ${s}.` },
   oneAtATime: { sv: 'Svaren visas ett i taget.', en: 'The answers are shown one at a time.' },
   placeN: { sv: (n) => `Plats ${n}`, en: (n) => `${ordEn(n)} place` },
   over: { sv: 'Slut', en: 'Game over' },
@@ -363,6 +370,19 @@ const T = {
     en: 'A category can only be deleted when no question uses it. Move its questions to another category, or delete them, first.' },
   catSaved: { sv: 'Kategorin är sparad.', en: 'The category is saved.' },
   catDeleted: { sv: 'Kategorin är borttagen.', en: 'The category is deleted.' },
+  // Sparade omgångar, i lobbyn på TV:n
+  savedRounds: { sv: 'Sparade omgångar', en: 'Saved rounds' },
+  saveRound: { sv: 'Spara omgången', en: 'Save round' },
+  saveRoundText: { sv: 'Spara den valda omgången, så kan ni spela samma frågor igen en annan gång.', en: 'Save the chosen round so you can play the same questions again another time.' },
+  roundName: { sv: 'Namn på omgången', en: 'Name of the round' },
+  newName: { sv: 'Nytt namn', en: 'New name' },
+  savedTitle: { sv: (n, m) => `Sparade omgångar (${n} av högst ${m})`, en: (n, m) => `Saved rounds (${n} of at most ${m})` },
+  noSaved: { sv: 'Inga sparade omgångar än. Slumpa eller välj en omgång, och tryck på Spara omgången.', en: 'No saved rounds yet. Make a random or custom round and press Save round.' },
+  savedOn: { sv: (d) => `sparad ${d}`, en: (d) => `saved ${d}` },
+  chooseSaved: { sv: 'Välj', en: 'Choose' },
+  renamedRound: { sv: 'Namnet är bytt.', en: 'The name is changed.' },
+  deletedRound: { sv: 'Omgången är borttagen.', en: 'The round is deleted.' },
+  close: { sv: 'Stäng', en: 'Close' },
 };
 // Text på enhetens språk. Saknas en engelsk text används den svenska.
 function t(key, ...args) {

@@ -8,11 +8,13 @@ const SOURCE = path.resolve(__dirname, '..', '..');
 const SCRATCH = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'fk-e2e-'));
 // Frozen copy (without dist/, which holds the large build output), so edits to the question files during the run (another agent edits them) can't change the boards between restarts.
 const PROJECT = path.join(SCRATCH, `snap-${Date.now()}`);
-fs.cpSync(SOURCE, PROJECT, { recursive: true, filter: (f) => !/(^|\/)(state\.json|history\.json|\.git|dist|egna\.json(\.tmp)?)$/.test(f) });
+fs.cpSync(SOURCE, PROJECT, { recursive: true, filter: (f) => !/(^|\/)(state\.json|history\.json|\.git|dist|egna\.json(\.tmp)?|saved-boards\.json(\.tmp)?)$/.test(f) });
 const STATE = path.join(SCRATCH, `state-${Date.now()}.json`);
 const HISTORY = path.join(SCRATCH, `history-${Date.now()}.json`);
 // De egna frågorna i en egen fil, så att användarens bank/egna.json aldrig rörs.
 const EGNA = path.join(SCRATCH, `egna-${Date.now()}.json`);
+// Sparade omgångar likaså, så att användarens saved-boards.json aldrig rörs.
+const SAVED = path.join(SCRATCH, `saved-${Date.now()}.json`);
 const PORT = 3999;
 // E2E_BIN=dist/Fragekampen-mac-arm64: test the packaged app (tools/build.js) instead of node server.js. It must be built from
 // the same source, since the boards below are read from this copy. HOME points at the scratch folder, so ~/Frågekampen is never touched.
@@ -26,7 +28,7 @@ if (LOADED.error) throw new Error(LOADED.error);
 const Q = LOADED.boards, BANK = LOADED.bank;
 const RANDOM = require(path.join(PROJECT, 'bank.js')).RANDOM_NAME;
 const readHistory = () => JSON.parse(fs.readFileSync(HISTORY, 'utf8'));
-const { EARLY_LOCK_MS, COLLECT_MS, OPEN_MS } = require(path.join(PROJECT, 'game.js'));
+const { EARLY_LOCK_MS, COLLECT_MS, OPEN_MS, outOfReach } = require(path.join(PROJECT, 'game.js'));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0; const failures = [];
@@ -36,7 +38,7 @@ function check(cond, msg) { if (cond) { passed++; } else { failures.push(msg); c
 let srv = null, LAN = null;
 function startServer() {
   return new Promise((resolve, reject) => {
-    srv = spawn(BIN || process.execPath, BIN ? [] : ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, HISTORY_FILE: HISTORY, EGNA_FILE: EGNA, COUNTDOWN: '1', ...(BIN ? { HOME: SCRATCH } : {}) } });
+    srv = spawn(BIN || process.execPath, BIN ? [] : ['server.js'], { cwd: PROJECT, env: { ...process.env, NO_OPEN: '1', PORT: String(PORT), STATE_FILE: STATE, HISTORY_FILE: HISTORY, EGNA_FILE: EGNA, SAVED_FILE: SAVED, COUNTDOWN: '1', ...(BIN ? { HOME: SCRATCH } : {}) } });
     let out = '';
     const t = setTimeout(() => reject(new Error('server did not start: ' + out)), 8000);
     srv.stdout.on('data', (d) => {
@@ -147,8 +149,9 @@ const EARLY = new Set(); // "pid|clue.at|opening" for every early press the test
 
 // ---------- leak checks over every SSE payload ----------
 const board = (name) => Q.find((b) => b.name === name);
-const PLAYER_FIN_KEYS = new Set(['cat', 'cat_en', 'q', 'q_en', 'max', 'myBet', 'myAnswer', 'mine']);
-const TV_FIN_KEYS_PRE = new Set(['cat', 'cat_en', 'q', 'q_en', 'betIds', 'ready', 'answered']);
+// behind: who gets double payout in the final (the catch-up rule). Public, since it follows from the public scores.
+const PLAYER_FIN_KEYS = new Set(['cat', 'cat_en', 'q', 'q_en', 'max', 'myBet', 'myAnswer', 'mine', 'behind']);
+const TV_FIN_KEYS_PRE = new Set(['cat', 'cat_en', 'q', 'q_en', 'betIds', 'ready', 'answered', 'behind']);
 const SECRET_ANSWERS = {}; // pid -> unique answer text
 const OWN_SEEN = new Map(); // id -> own question made through the API, for the leak checks
 function audit(clients, players, tv, hostC) {
@@ -581,7 +584,7 @@ async function main() {
   check((await hostC.act('fjudge', { id: pid.Bertil, ok: false })).ok, 'rejudge Bertil wrong');
   check((await hostC.act('fjudge', { id: pid.Cecilia, ok: true })).ok === false, 'cannot mark no-answer as right');
   await hostC.waitFor((s) => s.fin.ready, 'judge ready');
-  check(tv.st.phase === 'final-judge' && Object.keys(tv.st.fin).every((k) => ['cat', 'cat_en', 'q', 'q_en'].includes(k)), 'tv shows nothing in judge');
+  check(tv.st.phase === 'final-judge' && Object.keys(tv.st.fin).every((k) => ['cat', 'cat_en', 'q', 'q_en', 'behind'].includes(k)), 'tv shows nothing in judge');
   check((await hostC.act('freveal')).ok, 'freveal');
   await tv.waitFor((s) => s.phase === 'final-reveal', 'reveal');
 
@@ -590,14 +593,18 @@ async function main() {
   const n = tv.st.fin.count;
   check(n === 3 && tv.st.fin.step === 0 && tv.st.fin.shown.length === 0, 'reveal starts at 0 of 3');
   const expected = {};
-  for (const id of order) { const ok = id === pid.Anna; expected[id] = scores[id] + (ok ? bets[id] : -bets[id]); }
+  // The catch-up rule: whoever can't reach the leader even with a full bet gets double for a right answer.
+  const behind = outOfReach(Object.entries(scores).map(([id, score]) => ({ id, score })));
+  check(JSON.stringify([...tv.st.fin.behind].sort()) === JSON.stringify([...behind].sort()) && P.every((pc) => JSON.stringify(pc.st.fin.behind) === JSON.stringify(tv.st.fin.behind)), `catch-up list ${JSON.stringify(tv.st.fin.behind)} = ${JSON.stringify(behind)}, same for all`);
+  for (const id of order) { const ok = id === pid.Anna; expected[id] = scores[id] + (ok ? bets[id] * (behind.includes(id) ? 2 : 1) : -bets[id]); }
+  console.log('catch-up rule, double payout for:', Object.keys(pid).filter((x) => behind.includes(pid[x])).join(', ') || 'nobody');
   for (let i = 0; i < n; i++) {
     const seq = tv.st.seq;
     check((await (i % 2 ? hostC : tv).act('fnext')).ok, `fnext ${i}`);
     await tv.waitFor((s) => s.seq > seq, 'step');
     const sh = tv.st.fin.shown[i];
     check(sh.id === order[i], `reveal order ${i} lowest first`);
-    check(sh.after === expected[sh.id] && sh.bet === bets[sh.id], `result ${i} math`);
+    check(sh.after === expected[sh.id] && sh.bet === bets[sh.id] && sh.double === behind.includes(sh.id) && sh.gain === expected[sh.id] - scores[sh.id], `result ${i} math`);
     check(tv.st.players.find((x) => x.id === sh.id).score === expected[sh.id], `score applied at step ${i}`);
     // others not yet shown: nothing about them
     for (const id of order.slice(i + 1)) check(!tv.msgs.at(-1).raw.includes(SECRET_ANSWERS[id] || '\u0000none'), 'unrevealed answer hidden');
@@ -796,6 +803,7 @@ async function main() {
 
   await ownQuestions(tv, hostC, P, pid);
   await ownCategories(tv, hostC, P, pid);
+  await savedRounds(tv, hostC, P);
 
   audit(null, P, tv, hostC);
   const counts = [tv, hostC, ...P].map((c) => `${c.name}:${c.msgs.length}`).join(' ');
@@ -1067,6 +1075,120 @@ async function ownCategories(tv, hostC, P, pid) {
   await hostC.waitFor((s) => s.phase === 'reveal', 'reveal repaired');
   check((await hostC.act('next')).ok, 'next repaired');
   await hostC.waitFor((s) => s.phase === 'board', 'board after repaired');
+}
+
+// ---------- saved rounds: save, list, rename, choose, play, restart, delete, a missing question ----------
+async function savedRounds(tv, hostC, P) {
+  const lanTv = new Client('lan-tv', 'tv'); lanTv.host = LAN;
+  const readSaved = () => JSON.parse(fs.readFileSync(SAVED, 'utf8'));
+  await toLobby(tv, hostC);
+  check(tv.st.boards.at(-1).random && !tv.st.boards.at(-1).saved, 'a custom round in the lobby, not saved yet');
+  await sleep(1100);
+  // Computer only, like the picker and the editor.
+  for (const u of ['/api/sparade']) {
+    check((await hostC.get(u)).status === 403, `phone GET ${u} refused`);
+    check((await P[0].get(u)).status === 403, `player GET ${u} refused`);
+    check((await lanTv.get(u)).status === 403, `GET ${u} with the LAN Host refused`);
+    check((await tv.get(u, undefined, { 'Sec-Fetch-Site': 'cross-site' })).status === 403, `cross-site GET ${u} refused`);
+  }
+  for (const u of ['/api/sparade', '/api/sparade/rename', '/api/sparade/delete', '/api/sparade/start']) {
+    const body = { name: 'Inbrott', id: 'sparad-0000000000' };
+    check((await hostC.post(u, body)).status === 403, `phone POST ${u} refused`);
+    check((await P[0].post(u, body)).status === 403, `player POST ${u} refused`);
+    check((await lanTv.post(u, body)).status === 403, `POST ${u} with the LAN Host refused`);
+    check((await tv.post(u, body, { origin: 'http://evil.example' })).status === 403, `POST ${u} bad Origin refused`);
+    check((await tv.post(u, body, { origin: null })).status === 403, `POST ${u} missing Origin refused`);
+    check((await tv.post(u, body, { ctype: 'text/plain' })).status === 415, `POST ${u} wrong content-type refused`);
+  }
+  check(!fs.existsSync(SAVED), 'nothing written by refused requests');
+  await sleep(1100);
+  const big = await tv.post('/api/sparade', { name: 'x'.repeat(5000) }).catch(() => ({ status: 'cut' }));
+  check([400, 'cut'].includes(big.status), `POST /api/sparade over 4 KB refused (${big.status})`);
+  let r = await tv.post('/api/sparade', { name: '   ' });
+  check(r.status === 400 && /Skriv ett namn/.test(r.body.error) && r.body.error_en, 'empty name refused');
+  r = await tv.post('/api/sparade', { name: 'x'.repeat(41) });
+  check(r.status === 400 && /40/.test(r.body.error), 'long name refused');
+  // Save the custom round in the lobby.
+  const NAME = 'Julafton e2e';
+  r = await tv.post('/api/sparade', { name: `  ${NAME}  ` });
+  check(r.status === 200 && r.body.ok && /^sparad-[0-9a-f]{10}$/.test(r.body.saved.id) && r.body.saved.name === `${NAME}`, `save: ${r.text}`);
+  const id = r.body.saved.id;
+  check((fs.statSync(SAVED).mode & 0o777) === 0o600, 'saved-boards.json is 0600');
+  let file = readSaved();
+  const rnd = JSON.parse(fs.readFileSync(STATE, 'utf8')).game.rnd;
+  check(file.v === 1 && file.saved.length === 1 && file.saved[0].id === id && JSON.stringify(file.saved[0].board.categories.map((c) => c.clues)) === JSON.stringify(rnd.categories.map((c) => c.clues))
+    && file.saved[0].board.final === rnd.final && Object.keys(file.saved[0].board).join() === 'categories,final,tiebreak', 'the file holds the round in id form');
+  await tv.waitFor((s) => s.boards.at(-1).name === NAME && s.boards.at(-1).saved === true, 'the lobby shows the saved name');
+  await sleep(150);
+  r = await tv.post('/api/sparade', { name: NAME.toUpperCase() });
+  check(r.status === 400 && /redan en sparad omgång/.test(r.body.error) && /already a saved round/.test(r.body.error_en), 'duplicate name refused');
+  // The list: names and category headings only, no question text.
+  r = await tv.get('/api/sparade');
+  check(r.status === 200 && r.body.max === 200 && r.body.saved.length === 1 && Object.keys(r.body.saved[0]).join() === 'id,name,at,cats', `GET /api/sparade: ${r.text}`);
+  check(!BANK.questions.some((q) => r.text.includes(q.q)), 'the list holds no question text');
+  // Roll a new random round, rename the saved one, then choose it again.
+  check((await tv.act('random')).ok, 'roll another random round');
+  await tv.waitFor((s) => s.boards.at(-1).name === RANDOM.name && !s.boards.at(-1).saved, 'new random round, not saved');
+  await sleep(150);
+  r = await tv.post('/api/sparade/rename', { id, name: 'Nyårsafton e2e' });
+  check(r.status === 200 && r.body.saved.name === 'Nyårsafton e2e' && readSaved().saved[0].name === 'Nyårsafton e2e', `rename: ${r.text}`);
+  check(tv.st.boards.at(-1).name === RANDOM.name, 'renaming another saved round leaves the random round alone');
+  await sleep(150);
+  r = await tv.post('/api/sparade/start', { id: 'sparad-0000000000' });
+  check(r.status === 400 && /finns inte längre/.test(r.body.error), 'unknown id refused');
+  r = await tv.post('/api/sparade/start', { id });
+  check(r.status === 200 && r.body.ok && r.body.repaired === false, `choose the saved round: ${r.text}`);
+  await tv.waitFor((s) => s.boards.at(-1).name === 'Nyårsafton e2e' && s.pick === s.boards.length - 1, 'saved round chosen in the lobby');
+  const saved = readSaved().saved[0].board;
+  check(tv.st.cats.join('|') === saved.categories.map((c) => BANK.cats[c.cat] ? BANK.cats[c.cat].sv : c.name).join('|'), `saved categories on the TV: ${tv.st.cats}`);
+  // Play it: the history is stamped like any round, and a clue is the saved question.
+  const H0 = readHistory();
+  check((await tv.act('start')).ok, 'start the saved round');
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'board' && s.round === 'Nyårsafton e2e', 'saved round board')));
+  const H = readHistory();
+  const allIds = [...saved.categories.flatMap((c) => c.clues), saved.final, ...saved.tiebreak];
+  check(H.round === H0.round + 1 && allIds.every((x) => H.used[x] === H.round), 'the saved round stamps the history');
+  check((await hostC.act('select', { c: 0, r: 0 })).ok, 'select a saved square');
+  await hostC.waitFor((s) => s.phase === 'clue' && s.clue.q === BANK.questions.find((q) => q.id === saved.categories[0].clues[0]).q, 'the saved question');
+  r = await tv.post('/api/sparade/start', { id });
+  check(r.status === 400 && /inte i lobbyn/.test(r.body.error), 'choosing a saved round mid-game refused');
+  check((await hostC.act('reveal')).ok, 'reveal saved square');
+  await hostC.waitFor((s) => s.phase === 'reveal', 'reveal saved');
+  // Restart: the saved round resumes.
+  console.log('restarting server on a saved round');
+  await stopServer(); await sleep(300); await startServer();
+  await Promise.all([tv, hostC, ...P].map((c) => c.waitFor((s) => s.phase === 'reveal' && s.role !== 'guest' && s.round === 'Nyårsafton e2e', 'resume saved round', 6000)));
+  r = await tv.get('/api/sparade');
+  check(r.body.saved.length === 1 && r.body.saved[0].name === 'Nyårsafton e2e', 'saved rounds loaded from the file after restart');
+  check((await hostC.act('next')).ok, 'next after restart');
+  await hostC.waitFor((s) => s.phase === 'board', 'board after restart');
+  // A saved round whose question is gone: written by hand, read at startup, repaired when chosen.
+  await toLobby(tv, hostC);
+  file = readSaved();
+  const broken = JSON.parse(JSON.stringify(file.saved[0]));
+  Object.assign(broken, { id: 'sparad-abcdef0123', name: 'Trasig', at: Date.now() });
+  broken.board.categories[0].clues[3] = 'finns-inte-alls';
+  fs.writeFileSync(SAVED, JSON.stringify({ v: 1, saved: [...file.saved, broken] }));
+  await stopServer(); await sleep(300); await startServer();
+  await tv.waitFor((s) => s.phase === 'lobby' && s.role === 'tv', 'lobby after restart');
+  await sleep(1100);
+  r = await tv.post('/api/sparade/start', { id: broken.id });
+  check(r.status === 200 && r.body.repaired === true, `missing question repaired: ${r.text}`);
+  await tv.waitFor((s) => s.boards.at(-1).name === 'Trasig' && s.notice && /bytts mot andra/.test(s.notice.error), 'repair notice on the TV');
+  const live = JSON.parse(fs.readFileSync(STATE, 'utf8')).game.rnd.categories[0].clues[3];
+  check(live !== 'finns-inte-alls' && BANK.questions.some((q) => q.id === live && q.kind === 'clue'), `repaired square: ${live}`);
+  // Delete both: the lobby keeps the round, without the saved mark.
+  await sleep(150);
+  check((await tv.post('/api/sparade/delete', { id: broken.id })).status === 200, 'delete the repaired one');
+  await tv.waitFor((s) => !s.boards.at(-1).saved && s.boards.at(-1).name === 'Trasig', 'mark gone, name kept');
+  await sleep(150);
+  check((await tv.post('/api/sparade/delete', { id })).status === 200, 'delete the other');
+  r = await tv.post('/api/sparade/delete', { id });
+  check(r.status === 400 && /finns inte längre/.test(r.body.error), 'delete twice refused');
+  check(readSaved().saved.length === 0, 'the file is empty');
+  await sleep(1100);
+  const many = await Promise.all(Array.from({ length: 14 }, () => tv.post('/api/sparade/delete', { id })));
+  check(many.some((x) => x.status === 429), 'rate limit on /api/sparade');
 }
 
 main().catch((e) => { failures.push('EXCEPTION ' + e.stack); console.log(e.stack); })

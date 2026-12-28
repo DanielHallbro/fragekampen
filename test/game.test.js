@@ -283,12 +283,14 @@ test('slutfrågan hela vägen: insatser, svar, rättning, avslöjande, poäng', 
   assert.ok(s.run(TV, 'fnext'));
   assert.equal(s.g.act(HOST, { type: 'fnext', seq }), false, 'dubbeltryck');
   let shown = s.g.view(TV).fin.shown;
-  assert.deepEqual(shown[0], { id: b, answer: 'Annat svar', ok: true, bet: 500, noBet: false, before: -300, after: 200 });
-  assert.equal(s.S.players[1].score, 200);
+  // Bert (-300) och Cilla (400) når inte Anna (1200) ens med max insats: Bert får dubbelt betalt.
+  assert.deepEqual(s.g.view(TV).fin.behind, [b, c]);
+  assert.deepEqual(shown[0], { id: b, answer: 'Annat svar', ok: true, bet: 500, noBet: false, double: true, gain: 1000, before: -300, after: 700 });
+  assert.equal(s.S.players[1].score, 700);
   assert.equal(s.S.players[0].score, 1200, 'Anna inte avslöjad än');
   s.run(TV, 'fnext'); s.run(TV, 'fnext'); s.run(TV, 'fnext');
   shown = s.g.view(TV).fin.shown;
-  assert.deepEqual(shown.map((x) => [x.ok, x.bet, x.after]), [[true, 500, 200], [false, 0, 400], [false, 0, 800], [true, 1200, 2400]]);
+  assert.deepEqual(shown.map((x) => [x.ok, x.bet, x.after]), [[true, 500, 700], [false, 0, 400], [false, 0, 800], [true, 1200, 2400]]);
   assert.equal(shown[2].noBet, true);
   assert.equal(s.g.view(TV).fin.a, undefined, 'svaret visas efter alla spelare');
   assert.ok(s.run(TV, 'fnext'));
@@ -296,8 +298,8 @@ test('slutfrågan hela vägen: insatser, svar, rättning, avslöjande, poäng', 
   assert.equal(s.g.view(TV).fin.fact, 'Rolig fakta');
   assert.ok(s.run(TV, 'fnext'));
   assert.equal(s.S.phase, 'end');
-  assert.deepEqual(s.S.players.map((p) => p.score), [2400, 200, 400, 800]);
-  assert.deepEqual(s.g.view(P(c)).ranks.map((r) => [r.id, r.place]), [[a, 1], [d, 2], [c, 3], [b, 4]]);
+  assert.deepEqual(s.S.players.map((p) => p.score), [2400, 700, 400, 800]);
+  assert.deepEqual(s.g.view(P(c)).ranks.map((r) => [r.id, r.place]), [[a, 1], [d, 2], [b, 3], [c, 4]]);
 });
 
 test('slutfrågan: inga läckor till spelare eller TV', (t) => {
@@ -2718,4 +2720,85 @@ test('lika snabba i skiljefrågan: omtag mellan bara de två', (t) => {
   assert.ok(s.run(HOST, 'judge', { ok: true }));
   assert.equal(s.S.tie.winner, c);
   assert.deepEqual(s.S.players.map((p) => p.score), [400, 400, 400, 100], 'skiljefrågan ändrar inga poäng');
+});
+
+// Ikappregeln i slutfrågan
+const { outOfReach, BET_FLOOR } = require('../game.js');
+test('ikappregeln: vem som inte når ledaren ens med max insats', () => {
+  const ps = (...xs) => xs.map((score, i) => ({ id: `p${i}`, score }));
+  // Gränsen: s + max(s) == ledaren räknas som att man når. 600 + 600 = 1200.
+  assert.deepEqual(outOfReach(ps(1200, 600, 599)), ['p2']);
+  // Under BET_FLOOR får man satsa BET_FLOOR: 200 + 500 = 700 < 800, men 300 + 500 = 800 når.
+  assert.equal(BET_FLOOR, 500);
+  assert.deepEqual(outOfReach(ps(800, 300, 200)), ['p2']);
+  // Minuspoäng satsar också upp till BET_FLOOR.
+  assert.deepEqual(outOfReach(ps(400, -200, -100)), ['p1']);
+  // Ledaren och den som delar ledningen är aldrig med, inte heller när alla har lite.
+  assert.deepEqual(outOfReach(ps(5000, 5000, 100)), ['p2']);
+  assert.deepEqual(outOfReach(ps(0, 0)), []);
+  assert.deepEqual(outOfReach(ps(-900, -2000)), ['p1']);
+  assert.deepEqual(outOfReach([]), []);
+});
+
+test('ikappregeln: dubbelt betalt för rätt svar, vanlig förlust för fel, synligt för alla och kvar efter omstart', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const s = start(t, { players: ['Anna', 'Bert', 'Cilla', 'Dan'] });
+  const [a, b, c, d] = s.ids;
+  // Anna leder med 2000. Bert 1000 når precis (1000 + 1000). Cilla 900 och Dan 100 når inte.
+  toFinal(s, [2000, 1000, 900, 100]);
+  assert.deepEqual(s.S.fin.behind, [c, d]);
+  for (const v of [s.g.view(TV), s.g.view(HOST), s.g.view(P(a)), s.g.view(P(c))]) assert.deepEqual(v.fin.behind, [c, d], `${v.role} ser vilka som får dubbelt`);
+  // Gränserna för insatsen ändras inte.
+  assert.equal(s.g.view(P(c)).fin.max, 900);
+  assert.equal(s.g.view(P(d)).fin.max, 500);
+  assert.equal(s.g.act(P(d), { type: 'bet', amount: 501 }), false);
+  const bet = (id, n) => assert.ok(s.g.act(P(id), { type: 'bet', amount: n }));
+  bet(a, 0); bet(b, 1000); bet(c, 900); bet(d, 500);
+  // Bara den egna insatsen syns, trots ikappregeln.
+  assert.equal(json(s.g.view(P(a))).includes('900'), true, 'Cillas poäng är offentliga');
+  assert.equal(s.g.view(P(a)).fin.myBet, 0);
+  assert.equal(s.g.view(TV).fin.bets, undefined);
+  // Poängen ändras under slutfrågan (värden rättar) men listan står kvar, också efter en omstart.
+  s.S.players[3].score = 1900;
+  let g2 = createGame({ boards: BOARDS, saved: JSON.parse(json(s.S)), randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {} });
+  assert.deepEqual(g2.state().fin.behind, [c, d], 'samma lista efter omstart');
+  g2.state().players[3].score = 100;
+  const run = (who, type, x) => g2.act(who, { type, seq: g2.state().seq, ...x });
+  assert.ok(run(HOST, 'fq'));
+  for (const [id, text] of [[a, 'x'], [b, 'y'], [c, 'z'], [d, 'w']]) assert.ok(g2.act(P(id), { type: 'answer', text }));
+  assert.ok(run(HOST, 'fstop'));
+  for (const [id, ok] of [[a, true], [b, true], [c, false], [d, true]]) assert.ok(run(HOST, 'fjudge', { id, ok }));
+  assert.ok(run(HOST, 'freveal'));
+  // Omstart mitt i avslöjandet: samma lista.
+  g2 = createGame({ boards: BOARDS, saved: JSON.parse(json(g2.state())), randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {} });
+  assert.deepEqual(g2.state().fin.behind, [c, d]);
+  for (let i = 0; i < 4; i++) assert.ok(run(TV, 'fnext'));
+  const shown = Object.fromEntries(g2.view(TV).fin.shown.map((x) => [x.id, x]));
+  assert.deepEqual([shown[d].double, shown[d].gain, shown[d].after], [true, 1000, 1100], 'Dan: rätt och dubbelt');
+  assert.deepEqual([shown[c].double, shown[c].gain, shown[c].after], [true, -900, 0], 'Cilla: fel kostar som vanligt');
+  assert.deepEqual([shown[b].double, shown[b].gain, shown[b].after], [false, 1000, 2000], 'Bert: vanligt');
+  assert.deepEqual([shown[a].double, shown[a].gain, shown[a].after], [false, 0, 2000], 'Anna: ledaren');
+  // Spelaren ser sitt eget resultat med det dubbla beloppet.
+  assert.equal(g2.view(P(d)).fin.mine.gain, 1000);
+  // Lika i toppen efter slutfrågan: skiljefråga som vanligt, på poängen efteråt.
+  assert.ok(run(TV, 'fnext'));
+  assert.ok(run(TV, 'fnext'));
+  assert.equal(g2.state().phase, 'tiebreak');
+  assert.deepEqual(g2.state().tie.ids, [a, b]);
+});
+
+test('ikappregeln: sparat spel utan listan räknar den från poängen', () => {
+  const s = start(null);
+  const [, , c] = s.ids;
+  toFinal(s, [1500, 1000, 100]);
+  const saved = JSON.parse(json(s.S));
+  delete saved.fin.behind;
+  const g2 = createGame({ boards: BOARDS, saved, randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {} });
+  assert.deepEqual(g2.state().fin.behind, [c]);
+});
+
+test('ikappregeln står i genomgången på båda språken', () => {
+  const last = slides(3000, 60000).find((x) => x.title === 'Slutfrågan');
+  assert.ok(last.lines.some((x) => /komma ikapp/.test(x) && /dubbelt/.test(x)));
+  assert.ok(last.lines_en.some((x) => /catch up/.test(x) && /double/.test(x)));
 });

@@ -70,7 +70,8 @@ function slides(countdownMs, finalMs) {
       'Sist kommer en slutfråga. Först får ni bara veta kategorin.',
       `Då satsar alla i hemlighet på mobilen, upp till alla sina poäng. Har du under ${BET_FLOOR} får du ändå satsa upp till ${BET_FLOOR}.`,
       `Sedan visas frågan och alla skriver sitt svar. Ni har ${secs(finalMs)} på er.`,
-      'Rätt svar ger det du satsat, fel svar tar det. Svaren visas ett i taget, och sist ser vi vem som vann.'] },
+      'Rätt svar ger det du satsat, fel svar tar det. Svaren visas ett i taget, och sist ser vi vem som vann.',
+      'Kan du inte komma ikapp ens med allt rätt, får du dubbelt betalt för rätt svar.'] },
   ];
   const english = [
     { title: 'How it works', lines: [
@@ -92,7 +93,8 @@ function slides(countdownMs, finalMs) {
       'Last comes a final question. At first you only get to know the category.',
       `Then everyone bets in secret on their phone, up to all their points. If you have less than ${BET_FLOOR}, you can still bet up to ${BET_FLOOR}.`,
       `Then the question appears and everyone types their answer. You have ${secsEn(finalMs)}.`,
-      'A right answer wins what you bet, a wrong answer loses it. The answers are shown one at a time, and at the end we see who won.'] },
+      'A right answer wins what you bet, a wrong answer loses it. The answers are shown one at a time, and at the end we see who won.',
+      "If you can't catch up even with a full bet and a right answer, a right answer pays double."] },
   ];
   return sv.map((x, i) => ({ ...x, title_en: english[i].title, lines_en: english[i].lines }));
 }
@@ -151,6 +153,14 @@ function checkBoards(B) {
     }
   }
   return null;
+}
+
+// Ikappregeln: id för dem som inte kan nå ledarens poäng ens om de satsar max och svarar rätt.
+// Ledaren och den som delar ledningen är aldrig med. Exakt ikapp (s + max = ledaren) räknas som att man når.
+function outOfReach(players) {
+  if (!players.length) return [];
+  const lead = Math.max(...players.map((p) => p.score));
+  return players.filter((p) => p.score + Math.max(p.score, BET_FLOOR) < lead).map((p) => p.id);
 }
 
 // Placering med delade platser: 300, 300, 100 ger 1, 1, 3.
@@ -228,6 +238,11 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   if (S.phase === 'open' || S.phase === 'countdown') { S.phase = 'clue'; if (S.clue) S.clue.early = []; }
   if ((FINAL.includes(S.phase) && !S.fin) || (['clue', 'buzzed', 'reveal'].includes(S.phase) && !S.clue)) S.phase = S.tie ? 'tiebreak' : S.practice ? 'practice' : 'board';
   if (S.phase === 'buzzed' && !S.clue.buzz) S.phase = 'clue';
+  // Ett sparat spel från en äldre version saknar ikappregeln. Poängen ändras inte förrän avslöjandet, så de räknas från dem
+  // (under avslöjandet från poängen före).
+  if (S.fin && !Array.isArray(S.fin.behind)) {
+    S.fin.behind = outOfReach(S.players.map((p) => ({ id: p.id, score: has(S.fin.before || {}, p.id) ? S.fin.before[p.id] : p.score })));
+  }
   if (S.phase === 'intro' && !(S.intro && Number.isInteger(S.intro.step) && S.intro.step >= 0 && S.intro.step < SLIDES.length)) S.intro = { step: 0 };
   if (S.phase === 'practice') S.practice = true;
   // from och to är när tiden för läget började och tar slut, i serverns tid. Mobilerna räknar ner mot samma tider.
@@ -246,6 +261,10 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   const field = (k) => (k.rerace ? k.rerace : k.tb ? S.tie.ids : S.players.map((p) => p.id));
   const tbOn = () => !!S.tie && (S.phase === 'tiebreak' || (ASKING.includes(S.phase) && !!S.clue && !!S.clue.tb));
   const maxBet = (p) => Math.max(p.score, BET_FLOOR);
+  // Ikappregeln i slutfrågan: den som inte kan nå ledarens poäng ens med största insatsen och rätt svar
+  // får dubbelt betalt för rätt svar. Räknas en gång, när insatserna öppnar, och gäller hela slutfrågan.
+  const behindIds = (ps) => outOfReach(ps.map((p) => ({ id: p.id, score: p.score })));
+  const paysDouble = (id) => !!S.fin && Array.isArray(S.fin.behind) && S.fin.behind.includes(id);
   const allBet = () => S.players.every((p) => !isOnline(p.id) || has(S.fin.bets, p.id));
   const allJudged = () => S.players.every((p) => !has(S.fin.answers, p.id) || has(S.fin.judged, p.id));
   // Statistik för frågebanken: en ruta på tavlan är klar. Rätt om någon svarade rätt.
@@ -383,7 +402,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   function toFinal() {
     S.clue = null;
     S.fresh = false;
-    S.fin = { bets: {}, answers: {}, judged: {}, before: {}, order: [], step: 0 };
+    S.fin = { bets: {}, answers: {}, judged: {}, before: {}, order: [], step: 0, behind: behindIds(S.players) };
     setPhase('final-bet');
   }
   // Den som inte svarade räknas som fel.
@@ -393,7 +412,8 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   }
   function result(id) {
     const F = S.fin, ok = F.judged[id] === true, bet = has(F.bets, id) ? F.bets[id] : 0, before = F.before[id];
-    return { id, answer: has(F.answers, id) ? F.answers[id] : null, ok, bet, noBet: !has(F.bets, id), before, after: before + (ok ? bet : -bet) };
+    const double = paysDouble(id), gain = ok ? bet * (double ? 2 : 1) : -bet;
+    return { id, answer: has(F.answers, id) ? F.answers[id] : null, ok, bet, noBet: !has(F.bets, id), double, gain, before, after: before + gain };
   }
   // Nästa skiljefråga. När de är slut blir det delad seger.
   function tieClue() {
@@ -419,7 +439,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       v.used = S.used; v.won = S.won || {}; v.left = total() - S.used.length;
       if (p === 'lobby') {
         v.pick = S.board;
-        v.boards = all().map((x) => ({ name: x.name, name_en: en(x, 'name'), played: S.played.includes(x.name), ...(x.random ? { random: true } : {}) }));
+        v.boards = all().map((x) => ({ name: x.name, name_en: en(x, 'name'), played: S.played.includes(x.name), ...(x.random ? { random: true } : {}), ...(x.saved ? { saved: true } : {}) }));
         if (S.notice) v.notice = { error: S.notice.error, error_en: S.notice.error_en };
       }
     }
@@ -467,7 +487,8 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   }
   function finView(role, me) {
     const F = S.fin, f = B().final, p = S.phase, n = F.order.length;
-    const o = { cat: f.cat, cat_en: en(f, 'cat') };
+    // Vilka som får dubbelt betalt är offentligt: det följer av poängen som alla ser.
+    const o = { cat: f.cat, cat_en: en(f, 'cat'), behind: F.behind };
     if (p !== 'final-bet' || role === 'host') Object.assign(o, { q: f.q, q_en: en(f, 'q') });
     if (role === 'player') {
       o.max = maxBet(me);
@@ -768,6 +789,47 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   // Frågebanken har ändrats medan servern kör (egna frågor och kategorier). Den slumpade omgången slås upp igen och lagas vid behov.
   // Returnerar true om något ändrades.
   function bankChanged() { const had = !!S.rnd, renamed = renameCats(); return refreshRnd() || renamed || had; }
-  return { state: () => S, view, join, act, bankChanged };
+
+  // Sparade omgångar (saved.js). Bara servern anropar dessa, för TV:n på datorn. Mobilerna når dem inte via act().
+  // Namnet på en sparad omgång i lobbyn. Krockar det med en omgång i questions.js får det ett tillägg,
+  // eftersom spelade omgångar hålls reda på med namnet.
+  const savedName = (name) => (boards.some((b) => b.name === name || en(b, 'name') === name)
+    ? { name: `${name} (sparad)`, name_en: `${name} (saved)` } : { name, name_en: name });
+  // Den slumpade eller valda omgången har sparats som id, med namnet name. only: gäll bara om omgången redan är den sparade only
+  // (byta namn, ta bort). id = null: den sparade togs bort, och namnet står kvar. Namnet byts bara i lobbyn, så att
+  // en omgång som spelas inte byter namn mitt i. Returnerar true om något ändrades.
+  function markSaved(id, name, only) {
+    if (!S.rnd || (only !== undefined && S.rnd.saved !== only)) return false;
+    const next = { ...S.rnd, ...(name && S.phase === 'lobby' ? savedName(name) : {}) };
+    if (id === null) delete next.saved; else next.saved = id;
+    setRnd(next);
+    S.seq++;
+    return true;
+  }
+  // Väljer en sparad omgång i lobbyn, som en slumpad omgång. Frågor som inte finns längre (en borttagen egen fråga)
+  // byts som vanligt av repairBoard. Går den inte att laga står den förra omgången kvar.
+  // Returnerar { ok, repaired } eller { error, error_en }.
+  function useSaved(entry) {
+    if (S.phase !== 'lobby') return { error: 'Spelet är inte i lobbyn. Avsluta omgången först.', error_en: 'The game is not in the lobby. Finish the round first.' };
+    // Kategorierna får sina namn från banken som de heter nu.
+    const categories = entry.board.categories.map((c) => (has(bank.cats, c.cat) ? { ...c, name: bank.cats[c.cat].sv, name_en: bank.cats[c.cat].en } : c));
+    const raw = { ...savedName(entry.name), random: true, saved: entry.id, ...entry.board, categories };
+    const fixed = repairBoard(raw, { bank, rand, history: history.data() });
+    const x = fixed ? resolveBoards([fixed], bank) : { error: true };
+    if (x.error || !x.boards[0] || !x.boards[0].categories.length) {
+      return { error: 'Omgången går inte att spela längre: för många av dess frågor finns inte kvar i banken.',
+        error_en: 'The round can no longer be played: too many of its questions are gone from the bank.' };
+    }
+    setRnd(fixed);
+    if (!rndBoard) return { error: 'Omgången gick inte att välja.', error_en: 'The round could not be chosen.' };
+    S.played = S.played.filter((n) => n !== rndBoard.name);
+    S.board = boards.length;
+    const repaired = fixed !== raw;
+    S.notice = repaired ? { error: 'Några frågor i den sparade omgången finns inte längre och har bytts mot andra på samma nivå.',
+      error_en: 'Some questions in the saved round no longer exist and were replaced with others at the same level.' } : null;
+    S.seq++;
+    return { ok: true, repaired };
+  }
+  return { state: () => S, view, join, act, bankChanged, markSaved, useSaved };
 }
-if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, hundredths, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, RERACE_MS, PRACTICE, TIEBREAK, PICKED_NAME, slides };
+if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, outOfReach, BET_FLOOR, hundredths, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, RERACE_MS, PRACTICE, TIEBREAK, PICKED_NAME, slides };

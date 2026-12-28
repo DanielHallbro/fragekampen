@@ -10,7 +10,7 @@ const DATA_DIR_NAME = 'Frågekampen';
 // annars i projektmappen som förut. dataDir (flaggan --data-dir) eller env.FRAGEKAMPEN_HOME väljer en annan datamapp,
 // i båda lägena, med samma innehåll som ~/Frågekampen. Det behövs när koden ligger i en mapp som inte går att skriva i,
 // som när den installeras med Homebrew. Ett ~ först byts mot hemkatalogen.
-// Miljövariablerna STATE_FILE, HISTORY_FILE och EGNA_FILE gäller alltid före.
+// Miljövariablerna STATE_FILE, HISTORY_FILE, EGNA_FILE och SAVED_FILE gäller alltid före.
 // own = datamappen är en egen mapp (inte projektmappen), så server.js skapar den.
 // override = där en egen questions.js kan ligga (bara i en egen datamapp, annars null).
 function dataPaths({ sea, home, projectDir, env = {}, platform = process.platform, dataDir }) {
@@ -24,6 +24,8 @@ function dataPaths({ sea, home, projectDir, env = {}, platform = process.platfor
     state: env.STATE_FILE || P.join(dir, 'state.json'),
     history: env.HISTORY_FILE || P.join(dir, 'history.json'),
     egna: env.EGNA_FILE || P.join(dir, 'bank', 'egna.json'),
+    // Sparade omgångar (saved.js).
+    saved: env.SAVED_FILE || P.join(dir, 'saved-boards.json'),
     override: own ? P.join(dir, 'questions.js') : null,
   };
 }

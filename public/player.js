@@ -134,7 +134,7 @@ function playerView() {
   if (p === 'final-judge') { label = t('hostChecks'); note = F.myAnswer ? t('yourAnswerIs', F.myAnswer) : t('noTime'); }
   if (p === 'final-reveal') {
     const r = F.mine;
-    if (r) { label = r.ok ? t('correct') : t('wrong'); cls = r.ok ? 'mine' : ''; note = t('youNow', signed(r.ok ? r.bet : -r.bet), score(r.after)); } else { label = t('watchTv'); note = t('oneAtATime'); }
+    if (r) { label = r.ok ? t('correct') : t('wrong'); cls = r.ok ? 'mine' : ''; note = t(r.double && r.ok ? 'youNowDouble' : 'youNow', signed(r.gain), score(r.after)); } else { label = t('watchTv'); note = t('oneAtATime'); }
   }
   if (p === 'end') {
     const r = (st.ranks || []).find((x) => x.id === me.id);
@@ -176,7 +176,9 @@ function betForm() {
   const el = h('div', { class: `play fq c${me.color}` }, lang(),
     h('header', null, h('span', null, me.name), pts),
     h('h1', null, t('final')), h('p', { class: 'cat' }, t('category') + cat, catOther && h('small', { class: 'other' }, catOther)),
-    h('p', { class: 'rules' }, t('betRules', max)), form);
+    h('p', { class: 'rules' }, t('betRules', max)),
+    // Ikappregeln: bara den som ligger för långt efter ser raden.
+    (st.fin.behind || []).includes(st.me) && h('p', { class: 'dbl' }, t('doubleMe')), form);
   const update = () => {
     pts.textContent = score(byId(st.me).score);
     const b = st.fin.myBet;
@@ -256,6 +258,7 @@ function hostView() {
     kids.push(h('h1', null, t('final')), h('p', { class: 'meta' }, t('category') + tx(F, 'cat')),
       h('p', { class: 'note' }, t('readCat')),
       list(st.players.map((x) => [x, F.betIds.includes(x.id) ? t('hasBet') : t('notYet'), F.betIds.includes(x.id)])),
+      (F.behind || []).length > 0 && h('p', { class: 'note dblpay' }, t('doublePay', F.behind.map(nameOf))),
       h('p', { class: 'meta' }, t('dontRead')), twin('p', 'q', F.q, F.q_en), secret(F, true),
       h('div', { class: 'foot' }, F.ready ? big(t('showQ'), 'go', () => act('fq'))
         : [h('p', { class: 'note' }, t('waitingBets')), h('button', { class: 'wide', onclick: () => act('fq', { force: true }) }, t('forceQ'))]));
@@ -278,7 +281,7 @@ function hostView() {
     const last = F.shown[F.shown.length - 1];
     if (F.step > F.count) kids.push(h('h1', null, t('rightAnswer')), twin('p', 'q', F.a, F.a_en), F.fact && twin('p', 'note', F.fact, F.fact_en));
     else if (last) kids.push(h('p', { class: `who c${byId(last.id).color}` }, nameOf(last.id)), h('p', { class: 'q' }, last.answer === null ? t('noAnswer') : last.answer),
-      h('p', { class: 'meta' }, t('verdict', last.ok, last.noBet ? null : signed(last.ok ? last.bet : -last.bet), score(last.after))));
+      h('p', { class: 'meta' }, t('verdict', last.ok, last.noBet ? null : signed(last.gain) + (last.double && last.ok ? ` (${t('doubleTag')})` : ''), score(last.after))));
     else kids.push(h('h1', null, t('reveal')), h('p', { class: 'note' }, t('revealOrder')));
     const label = F.step < F.count ? t('showNext', F.step + 1, F.count) : t(F.step === F.count ? 'showRight' : 'showWinner');
     kids.push(h('div', { class: 'foot' }, big(label, 'go', () => act('fnext'))));

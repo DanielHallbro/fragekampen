@@ -8,7 +8,7 @@ test('datamappen: node server.js använder projektmappen som förut', () => {
   const p = dataPaths({ sea: false, home: '/Users/anna', projectDir: '/kod/fragekampen', env: {}, platform: 'darwin' });
   assert.deepEqual(p, {
     dir: '/kod/fragekampen', own: false, state: '/kod/fragekampen/state.json', history: '/kod/fragekampen/history.json',
-    egna: '/kod/fragekampen/bank/egna.json', override: null,
+    egna: '/kod/fragekampen/bank/egna.json', saved: '/kod/fragekampen/saved-boards.json', override: null,
   });
 });
 
@@ -19,6 +19,7 @@ test('datamappen: den packade appen sparar i ~/Frågekampen på Mac', () => {
   assert.equal(p.state, '/Users/anna/Frågekampen/state.json');
   assert.equal(p.history, '/Users/anna/Frågekampen/history.json');
   assert.equal(p.egna, '/Users/anna/Frågekampen/bank/egna.json');
+  assert.equal(p.saved, '/Users/anna/Frågekampen/saved-boards.json');
   assert.equal(p.override, '/Users/anna/Frågekampen/questions.js');
 });
 
@@ -30,17 +31,19 @@ test('datamappen: Windows får sökvägar med \\', () => {
 });
 
 test('datamappen: miljövariablerna gäller före, i båda lägena', () => {
-  const env = { STATE_FILE: '/tmp/s.json', HISTORY_FILE: '/tmp/h.json', EGNA_FILE: '/tmp/e.json' };
+  const env = { STATE_FILE: '/tmp/s.json', HISTORY_FILE: '/tmp/h.json', EGNA_FILE: '/tmp/e.json', SAVED_FILE: '/tmp/sb.json' };
   for (const sea of [false, true]) {
     const p = dataPaths({ sea, home: '/Users/anna', projectDir: '/kod/fk', env, platform: 'darwin' });
     assert.equal(p.state, '/tmp/s.json');
     assert.equal(p.history, '/tmp/h.json');
     assert.equal(p.egna, '/tmp/e.json');
+    assert.equal(p.saved, '/tmp/sb.json');
   }
   // Bara en av dem: de andra följer datamappen.
   const p = dataPaths({ sea: true, home: '/Users/anna', projectDir: '/x', env: { STATE_FILE: '/tmp/s.json' }, platform: 'darwin' });
   assert.equal(p.state, '/tmp/s.json');
   assert.equal(p.history, '/Users/anna/Frågekampen/history.json');
+  assert.equal(p.saved, '/Users/anna/Frågekampen/saved-boards.json');
 });
 
 test('datamappen: FRAGEKAMPEN_HOME ger node server.js samma mapp som den packade appen', () => {

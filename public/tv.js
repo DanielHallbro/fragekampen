@@ -7,7 +7,7 @@ const act = (type, extra) => post('/api/action', { type, seq: st.seq, ...extra }
 const offline = document.querySelector('.tv .offline');
 // TV:n på svenska visar bara svenskan. På engelska visas svenskan mindre under, om den skiljer sig.
 const tw = (tag, cls, sv, en) => twin(tag, cls, sv, en, true);
-const lang = () => langBtn(() => { offline.textContent = t('lostTv'); render(); });
+const lang = () => langBtn(() => { offline.textContent = t('lostTv'); render(); renderModal(); });
 offline.textContent = t('lostTv');
 
 // Ljud
@@ -110,13 +110,91 @@ function qrSvg(text) {
   p.setAttribute('d', d); s.append(p);
   return s;
 }
-function confirmBtn(id, label, sure, fn) {
+// redraw: det som ritas om när knappen byter text (lobbyn eller rutan med sparade omgångar).
+function confirmBtn(id, label, sure, fn, redraw = render) {
   const on = confirming === id;
   return h('button', { class: on ? 'warn' : '', onclick: () => {
     if (on) { confirming = null; fn(); return; }
-    confirming = id; render();
-    setTimeout(() => { if (confirming === id) { confirming = null; render(); } }, 4000);
+    confirming = id; redraw();
+    setTimeout(() => { if (confirming === id) { confirming = null; redraw(); } }, 4000);
   } }, on ? sure : label);
+}
+
+// Sparade omgångar: en ruta ovanpå lobbyn. Den ligger utanför app, så att den inte ritas om när servern skickar nytt läge
+// och det man skriver står kvar. dlg = null (stängd), { mode: 'save', name, err } eller
+// { mode: 'list', items, max, maxName, err, msg, edit, editName }. Listan hämtas från /api/sparade (bara på datorn).
+const modal = document.querySelector('.tv .modal');
+let dlg = null;
+const closeDlg = () => { dlg = null; renderModal(); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg) closeDlg(); });
+function openSave() { dlg = { mode: 'save', name: '', err: '' }; renderModal(); }
+async function openSaved(msg = '') {
+  dlg = { mode: 'list', items: null, err: '', msg, edit: null, editName: '' };
+  renderModal();
+  const r = await getJson('/api/sparade');
+  if (!dlg || dlg.mode !== 'list') return;
+  if (r.error) dlg.err = loc(r.error, r.error_en);
+  else Object.assign(dlg, { items: r.saved, max: r.max, maxName: r.maxName });
+  renderModal();
+}
+// Ett anrop från rutan. Felet visas i rutan, på enhetens språk. Returnerar svaret, eller null vid fel.
+async function savedCall(url, body) {
+  const r = await post(url, body);
+  if (!dlg) return null;
+  if (r.error || !r.ok) { dlg.err = r.error ? loc(r.error, r.error_en) : t('tryAgain'); dlg.msg = ''; renderModal(); return null; }
+  return r;
+}
+const nameInput = (id, value, set) => h('input', { id, value, maxlength: 40, autocomplete: 'off', enterkeyhint: 'done',
+  oninput: (e) => { set(e.target.value); } });
+function saveForm() {
+  const input = nameInput('savename', dlg.name, (v) => { dlg.name = v; });
+  const el = h('form', { class: 'dialog', role: 'dialog', 'aria-label': t('saveRound'), onsubmit: async (e) => {
+    e.preventDefault();
+    if (await savedCall('/api/sparade', { name: dlg.name })) closeDlg();
+  } }, h('h2', null, t('saveRound')), h('p', null, t('saveRoundText')),
+  h('label', { for: 'savename' }, t('roundName')), input,
+  dlg.err && h('p', { class: 'notice', role: 'alert' }, dlg.err),
+  h('div', { class: 'row' }, h('button', { class: 'go' }, t('save')), h('button', { type: 'button', class: 'alt', onclick: closeDlg }, t('cancel'))));
+  return { el, input };
+}
+function savedList() {
+  const D = dlg, items = D.items;
+  const day = (ms) => new Date(ms).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'sv-SE');
+  const row = (x) => {
+    if (D.edit === x.id) {
+      return h('li', { class: 'saved on' }, h('form', { class: 'rename', onsubmit: async (e) => {
+        e.preventDefault();
+        if (await savedCall('/api/sparade/rename', { id: x.id, name: D.editName })) openSaved(t('renamedRound'));
+      } }, h('label', { for: 'rename' }, t('newName')), nameInput('rename', D.editName, (v) => { D.editName = v; }),
+      h('button', { class: 'go' }, t('saveName')), h('button', { type: 'button', class: 'alt', onclick: () => { D.edit = null; D.err = ''; renderModal(); } }, t('cancel'))));
+    }
+    return h('li', { class: 'saved' },
+      h('div', { class: 'sname' }, h('b', null, x.name), h('small', null, `${x.cats.map((c) => loc(c.name, c.name_en)).join(', ')} · ${t('savedOn', day(x.at))}`)),
+      h('button', { class: 'go', onclick: async () => { if (await savedCall('/api/sparade/start', { id: x.id })) closeDlg(); } }, t('chooseSaved')),
+      h('button', { class: 'alt', onclick: () => { Object.assign(D, { edit: x.id, editName: x.name, err: '', msg: '' }); renderModal(); } }, t('renameCat')),
+      confirmBtn(`del.${x.id}`, t('delCat'), t('delCatSure'), async () => { if (await savedCall('/api/sparade/delete', { id: x.id })) openSaved(t('deletedRound')); }, renderModal));
+  };
+  return h('div', { class: 'dialog', role: 'dialog', 'aria-label': t('savedRounds') },
+    h('h2', null, items ? t('savedTitle', items.length, D.max) : t('savedRounds')),
+    !items && !D.err && h('p', null, t('loading')),
+    items && !items.length && h('p', null, t('noSaved')),
+    items && items.length > 0 && h('ul', { class: 'savedlist' }, items.map(row)),
+    D.msg && h('p', { class: 'ok', role: 'status' }, D.msg),
+    D.err && h('p', { class: 'notice', role: 'alert' }, D.err),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'alt', onclick: closeDlg }, t('close'))));
+}
+function renderModal() {
+  modal.hidden = !dlg;
+  if (!dlg) { modal.replaceChildren(); return; }
+  if (dlg.mode === 'save') {
+    const f = saveForm();
+    modal.replaceChildren(f.el);
+    if (f.input.focus) f.input.focus();
+  } else {
+    modal.replaceChildren(savedList());
+    const input = dlg.edit && modal.querySelector('input');
+    if (input && input.focus) input.focus();
+  }
 }
 
 const qrCard = (title, text, link, cls) => h('section', { class: `card ${cls}` }, h('h2', null, title), h('div', { class: 'qr' }, qrSvg(link)), h('p', null, text));
@@ -140,7 +218,10 @@ function lobby() {
       h('button', { class: 'dice', onclick: () => act('random') }, t(st.boards.some((b) => b.random) ? 'randomAgain' : 'randomRound')),
       // Kategoriväljaren och redigeraren är egna sidor på datorn.
       h('a', { class: 'dice', href: '/tv/kategorier' }, t('pickTitle')),
-      h('a', { class: 'dice', href: '/tv/egna' }, t('ownTitle'))),
+      h('a', { class: 'dice', href: '/tv/egna' }, t('ownTitle')),
+      h('button', { class: 'dice', onclick: () => openSaved() }, t('savedRounds')),
+      // En slumpad eller vald omgång som är vald och inte redan sparad kan sparas.
+      chosen.random && !chosen.saved && h('button', { class: 'dice save', onclick: openSave }, t('saveRound'))),
     st.notice && h('p', { class: 'notice' }, loc(st.notice.error, st.notice.error_en)),
     h('div', { class: 'starts' },
       h('button', { class: 'go', disabled: !ready, onclick: () => act('start', { intro: true }) }, ready ? t('startWith', loc(chosen.name, chosen.name_en)) : st.hasHost ? t('needTwo') : t('needHost')),
@@ -270,12 +351,18 @@ function tiebreak() {
 
 // Slutfrågan
 const hostQr = () => !st.hasHost && h('div', { class: 'join small' }, qrCard(t('newHost'), t('newHostText'), st.hostLink, 'hostcard'));
-const ticks = (ids, yes, no) => h('ul', { class: 'ticks' }, st.players.map((p) => h('li', { class: `c${p.color}${ids.includes(p.id) ? ' done' : ''}${p.online ? '' : ' off'}` },
-  h('span', null, p.name), h('small', null, ids.includes(p.id) ? yes : p.online ? no : t('offline')))));
+// dbl: de som får dubbelt betalt får ett märke ×2 vid namnet.
+const ticks = (ids, yes, no, dbl = []) => h('ul', { class: 'ticks' }, st.players.map((p) => h('li', { class: `c${p.color}${ids.includes(p.id) ? ' done' : ''}${p.online ? '' : ' off'}` },
+  h('span', null, p.name, dbl.includes(p.id) && h('em', { class: 'x2', title: t('doubleTag') }, '×2')), h('small', null, ids.includes(p.id) ? yes : p.online ? no : t('offline')))));
+// Vilka som får dubbelt betalt för rätt svar i slutfrågan (ikappregeln).
+const behindLine = () => {
+  const xs = (st.fin.behind || []).map(byId).filter(Boolean);
+  return xs.length > 0 && h('p', { class: 'dblpay' }, t('doublePay', xs.map((x) => x.name)));
+};
 function finalBet() {
   return h('div', { class: 'fin' }, h('h1', null, t('final')), tw('p', 'cat', st.fin.cat, st.fin.cat_en),
-    h('ul', { class: 'rules' }, h('li', null, t('finRule1')), h('li', null, t('finRule2')), h('li', null, t('finRule3'))),
-    ticks(st.fin.betIds, t('hasBet'), t('betting')), hostQr());
+    h('ul', { class: 'rules' }, h('li', null, t('finRule1')), h('li', null, t('finRule2')), h('li', null, t('finRule3')), h('li', null, t('finRule4'))),
+    behindLine(), ticks(st.fin.betIds, t('hasBet'), t('betting'), st.fin.behind), hostQr());
 }
 // Rubriken och frågan, som de flesta lägen i slutfrågan börjar med.
 const finHead = (F) => [h('p', { class: 'meta' }, t('finalCat', tx(F, 'cat'))), tw('p', 'q', F.q, F.q_en)];
@@ -315,7 +402,7 @@ function finalReveal() {
       h('h2', null, p.name),
       h('p', { class: 'ans' }, last.answer === null ? t('noAnswer') : last.answer),
       h('p', { class: 'verdict' }, last.ok ? t('correct') : t('wrong')),
-      h('p', { class: 'bet' }, last.noBet ? t('noBet') : t('betWas', last.bet, signed(last.ok ? last.bet : -last.bet))),
+      h('p', { class: 'bet' }, last.noBet ? t('noBet') : last.double && last.ok ? t('betWasDouble', last.bet, signed(last.gain)) : t('betWas', last.bet, signed(last.gain))),
       num),
     done);
 }
@@ -389,6 +476,8 @@ function render() {
   if (!st || st.role !== 'tv') return;
   const p = st.phase;
   if (p !== 'board') showQr = false;
+  // Rutan med sparade omgångar hör till lobbyn.
+  if (p !== 'lobby' && dlg) closeDlg();
   app.replaceChildren((VIEWS[p] || clue)());
   // Tidslinjen räknas mot serverns tid, så den går lika på alla skärmar.
   const line = app.querySelector('.timer');

@@ -11,6 +11,7 @@ const { createGame, checkBoards } = require('./game.js');
 const { loadAll, catCounts, boardIds } = require('./bank.js');
 const { upsertOwn, deleteOwn, saveOwn, catMap, upsertCat, deleteCat, MAX_OWN, MAX_OWN_CATS } = require('./egna.js');
 const { createHistory, loadHistory, saveHistory } = require('./history.js');
+const { addSaved, renameSaved, deleteSaved, summary, loadSaved, saveSaved, MAX_SAVED, MAX_SAVED_NAME } = require('./saved.js');
 const { dataPaths, parseArgs, USAGE, questionsSource, pickLan, openCommand } = require('./platform.js');
 
 // Den packade appen (tools/build.js) är en enda fil med Node och spelet i. Då finns sidorna och frågorna inbyggda,
@@ -53,9 +54,15 @@ const { bank: BANK, boards: QUESTIONS, base: BASE, baseCats: BASE_CATS } = loade
 let OWN = loaded.own, OWN_CATS = loaded.ownCats;
 const problem = checkBoards(QUESTIONS);
 if (problem) fatal(`Fel i ${Q_NAME}: ${problem}\nRätta filen och starta igen. ${SEA ? HOW : 'Se README.md för hur den ska se ut.'}`);
+// Sparade omgångar: JSON som servern skriver, och som aldrig körs. En trasig fil stoppar servern, som egna.json,
+// så att den inte skrivs över av misstag.
+const SAVED_FILE = PATHS.saved;
+const savedLoaded = loadSaved(SAVED_FILE);
+if (savedLoaded.error) fatal(`${savedLoaded.error}\nRätta eller flytta filen och starta igen.`);
+let SAVED = savedLoaded.list;
 // --check: banken, de egna frågorna och omgångarna gick att läsa. Inget skrivs, och ingen server startas.
 if (ARGS.check) {
-  console.log(`OK: ${BASE.length} frågor i banken, ${OWN.length} egna, ${QUESTIONS.length} omgångar (${Q_NAME}).`);
+  console.log(`OK: ${BASE.length} frågor i banken, ${OWN.length} egna, ${QUESTIONS.length} omgångar (${Q_NAME}), ${SAVED.length} sparade.`);
   process.exit(0);
 }
 // En egen datamapp (packade appen, FRAGEKAMPEN_HOME eller --data-dir) skapas, privat för användaren.
@@ -258,6 +265,39 @@ async function ownApi(url, req, res) {
   return json(res, 200, r.question ? { ok: true, question: r.question, same: r.same } : { ok: true });
 }
 
+// Sparade omgångar, bara från datorn som kör spelet. Spara den slumpade eller valda omgången, byt namn, ta bort, och välj en i lobbyn.
+async function savedApi(url, req, res) {
+  if (limited(req.socket.remoteAddress, 10, 'sparade')) return fail(res, 'Vänta en sekund och försök igen.', 'Wait a second and try again.', 429);
+  const m = await readJson(req, 4096);
+  const G = game.state();
+  if (url === '/api/sparade/start') {
+    const entry = typeof m.id === 'string' && SAVED.find((x) => x.id === m.id);
+    if (!entry) return fail(res, 'Omgången finns inte längre. Öppna listan igen.', 'The round no longer exists. Open the list again.');
+    const r = game.useSaved(entry);
+    if (r.error) return json(res, 400, r);
+    commit();
+    return json(res, 200, { ok: true, repaired: r.repaired });
+  }
+  let r;
+  if (url === '/api/sparade') {
+    if (G.phase !== 'lobby') return fail(res, 'Spelet är inte i lobbyn. Avsluta omgången först.', 'The game is not in the lobby. Finish the round first.');
+    if (!G.rnd) return fail(res, 'Det finns ingen slumpad eller vald omgång att spara.', 'There is no random or custom round to save.');
+    r = addSaved(SAVED, { name: m.name, board: G.rnd }, { newId: () => `sparad-${crypto.randomBytes(5).toString('hex')}` });
+  } else if (url === '/api/sparade/rename') r = renameSaved(SAVED, m.id, m.name);
+  else r = deleteSaved(SAVED, m.id);
+  if (r.error) return json(res, 400, r);
+  try { saveSaved(SAVED_FILE, r.list); } catch (e) {
+    console.error('Kunde inte spara omgångarna:', e.message);
+    return fail(res, 'Kunde inte spara filen.', 'Could not save the file.', 500);
+  }
+  SAVED = r.list;
+  // Den valda omgången i lobbyn får det sparade namnet, eller tappar kopplingen när den sparade tas bort.
+  const changed = url === '/api/sparade' ? game.markSaved(r.entry.id, r.entry.name)
+    : url === '/api/sparade/rename' ? game.markSaved(r.entry.id, r.entry.name, r.entry.id) : game.markSaved(null, null, m.id);
+  if (changed) commit();
+  return json(res, 200, r.entry ? { ok: true, saved: summary([r.entry])[0] } : { ok: true });
+}
+
 async function handle(req, res) {
   const ip = req.socket.remoteAddress;
   if (!ALLOWED_HOSTS.has(req.headers.host)) return send(res, 403, 'Fel adress');
@@ -267,7 +307,7 @@ async function handle(req, res) {
 
   if (req.method === 'GET') {
     if (TV_ONLY.has(url) && !ctx.tv) return send(res, 403, 'TV-vyn öppnas bara på datorn som kör spelet.\nThe TV view only opens on the computer running the game.');
-    if (url === '/api/kategorier' || url === '/api/egna') return getApi(url, req, res, ctx);
+    if (url === '/api/kategorier' || url === '/api/egna' || url === '/api/sparade') return getApi(url, req, res, ctx);
     if (/^\/[jv]\/[\w-]{22}$/.test(url)) return send(res, 200, FILES['/'].body, 'text/html');
     if (Object.hasOwn(FILES, url)) return send(res, 200, FILES[url].body, FILES[url].type);
     if (url === '/events') return events(req, res, { ...ctx, tv: ctx.tv && /[?&]tv=1/.test(req.url) });
@@ -303,6 +343,10 @@ async function handle(req, res) {
     if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
     return ownApi(url, req, res);
   }
+  if (url === '/api/sparade' || url === '/api/sparade/rename' || url === '/api/sparade/delete' || url === '/api/sparade/start') {
+    if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
+    return savedApi(url, req, res);
+  }
   return send(res, 404, '');
 }
 // GET /api/kategorier: kategorierna och hur många frågor som finns att ta per nivå och filter (inga frågetexter).
@@ -315,6 +359,7 @@ function getApi(url, req, res, ctx) {
   if (url === '/api/kategorier') {
     return json(res, 200, { seq: G.seq, phase: G.phase, cats: catCounts({ bank: BANK, history: HISTORY.data() }), own: OWN.length });
   }
+  if (url === '/api/sparade') return json(res, 200, { saved: summary(SAVED), max: MAX_SAVED, maxName: MAX_SAVED_NAME, phase: G.phase });
   if (url === '/api/egna') {
     return json(res, 200, { cats: BANK.cats, ownCats: OWN_CATS, maxCats: MAX_OWN_CATS, own: OWN, bank: BASE, max: MAX_OWN, curated: OWN.filter((q) => CURATED_IDS.has(q.id)).map((q) => q.id) });
   }

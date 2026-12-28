@@ -10,6 +10,8 @@ The UI is in Swedish and English, with a language toggle on every device, so one
 - Random rounds built from the bank, a category picker, and your own questions and categories in an editor.
 - Fair buzzers: every phone syncs its clock to the server, so the fastest reaction wins even over slow wifi. The TV shows everyone's reaction time.
 - Double-points squares, an answer timer, and a betting final with a tiebreaker.
+- A catch-up rule in the final: if you can't reach the leader even with a full bet, a right answer pays double.
+- Save a random or picked round and play it again later.
 - An optional rules walkthrough with a practice question that doesn't count.
 - Music and sound effects synthesized in the browser (Web Audio), with no audio files.
 - Nothing to install beyond Node, and no internet needed during play.
@@ -131,6 +133,7 @@ Then put the browser in full screen on the TV (connect the computer by HDMI or s
 | `STATE_FILE=/path/state.json` | Where the running game is saved. |
 | `HISTORY_FILE=/path/history.json` | Where question history and statistics are saved. |
 | `EGNA_FILE=/path/egna.json` | Where your own questions and categories are saved. |
+| `SAVED_FILE=/path/saved-boards.json` | Where saved rounds are kept. |
 | `NO_OPEN=1` | Don't open the TV view in the browser at start (macOS, and Windows in the packaged app). |
 
 Flags: `--data-dir <folder>` (like `FRAGEKAMPEN_HOME`), `--check` (load and check the bank, your own questions and the rounds, print a summary and exit without writing anything), `--help`.

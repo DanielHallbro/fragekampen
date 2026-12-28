@@ -26,10 +26,11 @@ class El {
 function page(file, cls, lang = 'sv', pathname = '/', route) {
   const body = new El('body'); body.root = true;
   const appEl = new El('main'); appEl.className = 'app'; const bar = new El('footer'); bar.className = 'bar'; const off = new El('div'); off.className = 'offline';
-  body.append(appEl, bar, off);
+  const modal = new El('div'); modal.className = 'modal';
+  body.append(appEl, bar, off, modal);
   let es = null; const posts = [];
   const ctx = {
-    document: { createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), addEventListener() {}, hidden: false, querySelector: (s) => (s.endsWith('.app') ? appEl : s.endsWith('.bar') ? bar : s.endsWith('.offline') ? off : body.querySelector(s)), documentElement: {} },
+    document: { createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), addEventListener() {}, hidden: false, querySelector: (s) => (s.endsWith('.app') ? appEl : s.endsWith('.bar') ? bar : s.endsWith('.offline') ? off : s.endsWith('.modal') ? modal : body.querySelector(s)), documentElement: {} },
     location: { pathname }, history: { replaceState() {} }, navigator: {}, localStorage: { getItem: (k) => (k === 'sprak' && lang === 'en' ? 'en' : null), setItem() {} },
     EventSource: class { constructor() { es = this; this.listeners = {}; } addEventListener(t, f) { this.listeners[t] = f; } close() {} },
     fetch: async (u, o = {}) => { const b = o.body ? JSON.parse(o.body) : null; if (b) posts.push({ url: u, ...b }); const r = route ? route(u, b) : { ok: true }; return { ok: true, json: async () => r }; },
@@ -40,10 +41,11 @@ function page(file, cls, lang = 'sv', pathname = '/', route) {
   vm.createContext(ctx);
   if (cls === 'desk') body.kids = [appEl];
   for (const f of ['common.js', ...(cls === 'tv' ? ['music.js'] : []), file]) vm.runInContext(fs.readFileSync(path.join(ROOT, 'public', f), 'utf8'), ctx, { filename: f });
-  const labels = () => [...appEl.all(), ...bar.all()].map((e) => e.attrs['aria-label']).filter(Boolean).join(' | ');
+  const labels = () => [...appEl.all(), ...bar.all(), ...modal.all()].map((e) => e.attrs['aria-label']).filter(Boolean).join(' | ');
   // Ett tryck på den stora knappen, som med ett finger.
   const tap = () => { const b = appEl.all().find((e) => e.className.split(' ').includes('buzz')); (b.listeners.pointerdown || []).forEach((f) => f({ preventDefault() {}, timeStamp: 0 })); };
-  return { tap, feed: (v) => es.onmessage({ data: JSON.stringify(v) }), text: () => appEl.textContent.replace(/\s+/g, ' ') + ' || ' + bar.textContent.replace(/\s+/g, ' '), labels, app: appEl, bar, off, posts, ctx };
+  return { tap, feed: (v) => es.onmessage({ data: JSON.stringify(v) }), text: () => appEl.textContent.replace(/\s+/g, ' ') + ' || ' + bar.textContent.replace(/\s+/g, ' ') + (modal.kids.length ? ` || ${modal.textContent.replace(/\s+/g, ' ')}` : ''),
+    labels, app: appEl, bar, off, modal, posts, ctx };
 }
 // Svenska som får synas i engelskt läge: namn, skrivna svar och frågor som saknar engelska.
 // Språkknappen i engelskt läge heter "Svenska" och har en svensk etikett, med flit.
@@ -62,6 +64,7 @@ let svT = null;
 // Engelskt innehåll som TV:n på svenska inte ska visa. Mobilerna visar alltid det andra språket smått.
 const EN_CONTENT = ['Round 1', 'Geography', 'G1 question', 'G1 answer', 'G1 fact', 'Christmas', 'Final question one', 'Final answer one', 'Fun fact', PRACTICE.q_en, PRACTICE.fact_en,
   ...TIEBREAK.map((x) => x.q_en), 'Tiebreaker', 'DOUBLE POINTS'];
+const en = (lang) => lang === 'en';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Väntar tills spelet är i ett visst läge, högst en stund.
 async function until(S, phase) { for (let i = 0; i < 100 && S.phase !== phase; i++) await sleep(10); if (S.phase !== phase) { console.log(`!! fastnade, väntade på ${phase} men är i ${S.phase}`); process.exitCode = 1; } }
@@ -200,15 +203,29 @@ async function flow(lang, board) {
   g.act({ host: true }, { type: 'judge', ok: true, seq: S.seq }); run('next');
   S.players[0].score = 1200; S.players[2].score = -300;
   run('finish'); show();
+  // Ikappregeln: Cilla (-300) når inte Anna (1200) ens med max insats och får dubbelt betalt för rätt svar.
+  if (!S.fin.behind.includes(ids[2]) || S.fin.behind.includes(ids[0])) { console.log(`!! fel lista för dubbelt betalt: ${S.fin.behind}`); process.exitCode = 1; }
+  expect(tv, 'TV', 'dubbelt betalt', en(lang) ? /Double payout for a right answer: Cilla/ : /Dubbelt betalt för rätt svar: Cilla/,
+    en(lang) ? /If you can't catch up even with a full bet, a right answer pays double/ : /Kan du inte komma ikapp ens med allt rätt/, /Cilla ×2/);
+  expect(cl, 'CILLA', 'dubbelt betalt', en(lang) ? /You're far behind: a right answer pays double!/ : /Du ligger långt efter: rätt svar ger dubbelt!/);
+  if (/far behind|långt efter/.test(pl.text())) { console.log('!! Anna fick raden om dubbelt betalt'); process.exitCode = 1; }
+  expect(host, 'VÄRD', 'dubbelt betalt', en(lang) ? /Double payout for a right answer: Cilla/ : /Dubbelt betalt för rätt svar: Cilla/);
+  g.act({ pid: ids[2] }, { type: 'bet', amount: 500 });
   g.act({ pid: ids[0] }, { type: 'bet', amount: 700 }); show('Anna har satsat');
   // Samma seq: formuläret ska stå kvar (samma objekt).
   const before = pl.app.kids[0]; pl.feed(g.view({ pid: ids[0] })); console.log('formulär kvar:', pl.app.kids[0] === before);
   run('fq', { force: true }); show();
-  g.act({ pid: ids[0] }, { type: 'answer', text: 'Slutsvar ett' }); g.act({ pid: ids[1] }, { type: 'answer', text: 'Gissning' }); show('två svar');
+  g.act({ pid: ids[0] }, { type: 'answer', text: 'Slutsvar ett' }); g.act({ pid: ids[1] }, { type: 'answer', text: 'Gissning' }); g.act({ pid: ids[2] }, { type: 'answer', text: 'Slutsvar ett' }); show('tre svar');
   run('fstop'); show();
-  g.act({ host: true }, { type: 'fjudge', id: ids[0], ok: true, seq: S.seq }); g.act({ host: true }, { type: 'fjudge', id: ids[1], ok: false, seq: S.seq }); show('rättat');
+  g.act({ host: true }, { type: 'fjudge', id: ids[0], ok: true, seq: S.seq }); g.act({ host: true }, { type: 'fjudge', id: ids[1], ok: false, seq: S.seq });
+  g.act({ host: true }, { type: 'fjudge', id: ids[2], ok: true, seq: S.seq }); show('rättat');
   run('freveal'); show();
-  for (let i = 0; i < 4; i++) { run('fnext'); show(`steg ${S.fin && S.fin.step}`); }
+  // Cilla har lägst poäng och visas först: insatsen 500 ger +1000.
+  run('fnext'); show('steg 1, Cilla dubbelt');
+  expect(tv, 'TV', 'dubbelt i avslöjandet', en(lang) ? /Bet 500, double payout: \+1000/ : /Insats 500, dubbelt betalt: \+1000/);
+  expect(cl, 'CILLA', 'dubbelt i avslöjandet', en(lang) ? /\+1000 points, double payout! You now have 700\./ : /\+1000 poäng, dubbelt betalt! Nu har du 700\./);
+  expect(host, 'VÄRD', 'dubbelt i avslöjandet', en(lang) ? /Right, \+1000 \(double\)\. Now 700 points/ : /Rätt, \+1000 \(dubbelt\)\. Nu 700 poäng/);
+  for (let i = 1; i < 4; i++) { run('fnext'); show(`steg ${S.fin && S.fin.step}`); }
   // Lika poäng i toppen: skiljefråga.
   S.players[1].score = S.players[0].score;
   run('fnext'); show('skiljefråga');
@@ -497,7 +514,97 @@ async function editorPage(lang) {
   if (X.own().some((q) => q.id === 'egen-s6')) { console.log('!! frågan togs inte bort'); process.exitCode = 1; }
   if (en) { checked++; leftovers(pg, 'REDIGERARE', 'borttagen'); }
 }
+// Sparade omgångar: spara knappen i lobbyn, rutan med listan, byt namn, välj, ta bort. Som servern, med saved.js.
+const SV = require(path.join(ROOT, 'saved.js'));
+['Julafton', 'julafton', 'Nyår'].forEach((x) => CONTENT.add(x));
+async function savedModal(lang) {
+  const en = lang === 'en';
+  let n = 0, k = 0, list = [];
+  const bank = require(path.join(ROOT, 'test/fixture-bank.js'));
+  const g = createGame({ boards: BOARDS, bank, rand: () => 0.5, randInt: () => 0, newId: () => `p${++n}`, isOnline: () => true, onChange: () => {} });
+  const S = g.state(); ['Anna', 'Bert'].forEach((x) => g.join(x)); S.host = 'h';
+  const route = (u, b) => {
+    if (!b && u === '/api/sparade') return { saved: SV.summary(list), max: SV.MAX_SAVED, maxName: SV.MAX_SAVED_NAME, phase: S.phase };
+    if (u === '/api/action') return { ok: g.act({ tv: true }, b) };
+    if (u === '/api/sparade/start') { const e = list.find((x) => x.id === b.id); const r = g.useSaved(e); return r.error ? r : { ok: true }; }
+    const r = u === '/api/sparade' ? SV.addSaved(list, { name: b.name, board: S.rnd }, { newId: () => `sparad-${String(++k).padStart(10, '0')}` })
+      : u === '/api/sparade/rename' ? SV.renameSaved(list, b.id, b.name) : SV.deleteSaved(list, b.id);
+    if (r.error) return r;
+    list = r.list;
+    if (u === '/api/sparade') g.markSaved(r.entry.id, r.entry.name);
+    else if (u === '/api/sparade/rename') g.markSaved(r.entry.id, r.entry.name, r.entry.id);
+    else g.markSaved(null, null, b.id);
+    return { ok: true };
+  };
+  const tv = page('tv.js', 'tv', lang, '/', route);
+  const feed = () => tv.feed(g.view({ tv: true }));
+  const mbtn = (label) => tv.modal.all().find((e) => e.tag === 'button' && e.textContent.trim() === label);
+  const lbtn = (label) => tv.app.all().find((e) => e.tag === 'button' && e.textContent.trim() === label);
+  const type = (v) => { const i = tv.modal.querySelector('input'); i.value = v; i.listeners.input[0]({ target: i }); };
+  const submit = () => tv.modal.all().find((e) => e.tag === 'form').listeners.submit[0]({ preventDefault() {} });
+  const say = (where) => { console.log(`SPARADE ${lang} ${where}: ${tv.text()}`.slice(0, 500)); if (en) { checked++; leftovers(tv, 'TV', `sparade ${where}`); } };
+  // En curated omgång är vald: bara knappen Sparade omgångar, ingen spara-knapp.
+  feed();
+  expect(tv, 'TV', 'lobby', en ? /Saved rounds/ : /Sparade omgångar/);
+  if (lbtn(en ? 'Save round' : 'Spara omgången')) { console.log('!! spara-knappen syns för en omgång ur questions.js'); process.exitCode = 1; }
+  // Tom lista.
+  lbtn(en ? 'Saved rounds' : 'Sparade omgångar').click(); await sleep(5);
+  expect(tv, 'TV', 'tom lista', en ? /Saved rounds \(0 of at most 200\)/ : /Sparade omgångar \(0 av högst 200\)/, en ? /No saved rounds yet/ : /Inga sparade omgångar än/);
+  say('tom lista');
+  mbtn(en ? 'Close' : 'Stäng').click();
+  if (tv.modal.kids.length || !tv.modal.hidden) { console.log('!! rutan stängdes inte'); process.exitCode = 1; }
+  // Slumpa: spara-knappen syns. Spara som Julafton.
+  g.act({ tv: true }, { type: 'random', seq: S.seq }); feed();
+  lbtn(en ? 'Save round' : 'Spara omgången').click();
+  expect(tv, 'TV', 'spara', en ? /Name of the round/ : /Namn på omgången/);
+  say('spara');
+  // Ett tomt namn ger ett fel i rutan.
+  type('  '); submit(); await sleep(5);
+  expect(tv, 'TV', 'tomt namn', en ? /Write a name for the round/ : /Skriv ett namn på omgången/);
+  type('Julafton'); submit(); await sleep(5);
+  if (tv.modal.kids.length || list.length !== 1 || S.rnd.saved !== list[0].id || S.rnd.name !== 'Julafton') { console.log(`!! sparades inte: ${JSON.stringify(list)} ${JSON.stringify(S.rnd && S.rnd.name)}`); process.exitCode = 1; }
+  feed();
+  expect(tv, 'TV', 'sparad i lobbyn', en ? /Start Julafton with the rules/ : /Starta Julafton med genomgång/);
+  if (lbtn(en ? 'Save round' : 'Spara omgången')) { console.log('!! spara-knappen syns för en redan sparad omgång'); process.exitCode = 1; }
+  say('sparad i lobbyn');
+  // En ny slumpad omgång med samma namn (andra bokstäver) går inte.
+  g.act({ tv: true }, { type: 'random', seq: S.seq }); feed();
+  lbtn(en ? 'Save round' : 'Spara omgången').click(); type('julafton'); submit(); await sleep(5);
+  expect(tv, 'TV', 'samma namn', en ? /There is already a saved round called julafton/ : /Det finns redan en sparad omgång som heter julafton/);
+  mbtn(en ? 'Cancel' : 'Avbryt').click();
+  // Listan: namn, kategorier, knapparna.
+  lbtn(en ? 'Saved rounds' : 'Sparade omgångar').click(); await sleep(5);
+  expect(tv, 'TV', 'lista', en ? /Saved rounds \(1 of at most 200\)/ : /Sparade omgångar \(1 av högst 200\)/, /Julafton/, en ? /Geography/ : /Geografi/,
+    en ? /saved \d/ : /sparad \d/, en ? /Choose Rename Delete/ : /Välj Byt namn Ta bort/);
+  say('lista');
+  // Byt namn.
+  mbtn(en ? 'Rename' : 'Byt namn').click();
+  if (tv.modal.querySelector('input').value !== 'Julafton') { console.log('!! namnfältet fylldes inte i'); process.exitCode = 1; }
+  say('byt namn');
+  type('Nyår'); submit(); await sleep(5);
+  expect(tv, 'TV', 'nytt namn', /Nyår/, en ? /The name is changed\./ : /Namnet är bytt\./);
+  if (list[0].name !== 'Nyår') { console.log('!! namnet byttes inte'); process.exitCode = 1; }
+  // Välj: den sparade blir vald i lobbyn, som en slumpad omgång.
+  mbtn(en ? 'Choose' : 'Välj').click(); await sleep(5);
+  if (tv.modal.kids.length || S.rnd.saved !== list[0].id || S.board !== BOARDS.length || S.rnd.name !== 'Nyår') { console.log('!! den sparade valdes inte'); process.exitCode = 1; }
+  feed();
+  expect(tv, 'TV', 'vald', en ? /Start Nyår with the rules/ : /Starta Nyår med genomgång/);
+  // Ta bort, i två steg. Omgången står kvar i lobbyn och kan sparas igen.
+  lbtn(en ? 'Saved rounds' : 'Sparade omgångar').click(); await sleep(5);
+  mbtn(en ? 'Delete' : 'Ta bort').click();
+  expect(tv, 'TV', 'säker', en ? /Sure\?/ : /Säker\?/);
+  mbtn(en ? 'Sure?' : 'Säker?').click(); await sleep(5);
+  expect(tv, 'TV', 'borttagen', en ? /The round is deleted\./ : /Omgången är borttagen\./, en ? /No saved rounds yet/ : /Inga sparade omgångar än/);
+  say('borttagen');
+  if (list.length || S.rnd.saved) { console.log('!! omgången togs inte bort'); process.exitCode = 1; }
+  feed();
+  if (!lbtn(en ? 'Save round' : 'Spara omgången')) { console.log('!! spara-knappen kom inte tillbaka'); process.exitCode = 1; }
+  // Rutan stängs när spelet lämnar lobbyn.
+  g.act({ tv: true }, { type: 'start', seq: S.seq }); feed();
+  if (tv.modal.kids.length) { console.log('!! rutan står kvar efter start'); process.exitCode = 1; }
+}
 (async () => {
+  for (const lang of ['sv', 'en']) await savedModal(lang);
   for (const lang of ['sv', 'en']) { await pickerPage(lang); await editorPage(lang); }
   randomLobby('sv');
   randomLobby('en');

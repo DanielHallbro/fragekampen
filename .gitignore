@@ -6,3 +6,5 @@ bank/egna.json
 bank/egna.json.tmp
 dist/
 .DS_Store
+saved-boards.json
+saved-boards.json.tmp
