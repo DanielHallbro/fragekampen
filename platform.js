@@ -153,26 +153,141 @@ function appMode({ sea, execPath = '', env = {} }) {
   return !!sea && /\.app\/Contents\/MacOS\/[^/]+$/.test(execPath);
 }
 
-// Rutan som Mac-appen visar när den körs från skivavbilden eller platsen där den laddades ner (protectedLocation
-// gav 'translocated' eller 'volume'). Först svenska, sedan engelska. Knapparna: avsluta eller fortsätta ändå.
+// Mac-appen flyttar sig själv till Appar när den startas från skivavbilden, en flyttad kopia (translocated) eller
+// Hämtade filer, Skrivbord eller Dokument. Här finns bara besluten och texterna, utan filer. Det som gör något
+// (kopierar, kontrollerar signaturen, byter ut, startar kopian) ligger i macapp.js, moveApp.
+// Samma id som i tools/build.js (Info.plist). Bara ett appaket med det id:t får bytas ut i Appar.
+const BUNDLE_ID = 'io.github.danielhallbro.fragekampen';
+// macOS-sökvägar kan komma i NFD och APFS skiljer oftast inte på stora och små bokstäver.
+const samePath = (a, b) => String(a).normalize('NFC').toLowerCase().replace(/\/+$/, '') === String(b).normalize('NFC').toLowerCase().replace(/\/+$/, '');
+
+// Appaketet som den körda filen ligger i: /x/Fragekampen.app för /x/Fragekampen.app/Contents/MacOS/Fragekampen.
+// null om filen inte ligger i ett appaket (node server.js, den lösa filen).
+function appBundle(execPath) {
+  const m = /^(\/.*[^/]\.app)\/Contents\/MacOS\/[^/]+$/.exec(String(execPath || ''));
+  return m ? m[1] : null;
+}
+// Mappen som appen kopieras till. override = env.FRAGEKAMPEN_APPS_DIR (testerna, bara en absolut sökväg), annars
+// /Applications om den går att skriva i (administratörer), annars Applications i hemmappen (skapas, 0755).
+// where: 'system', 'home' eller 'custom' (bestämmer bara texten i rutan).
+function appsDirFor({ override, systemWritable, home }) {
+  if (typeof override === 'string' && override.startsWith('/') && !override.includes('\0')) return { dir: path.posix.resolve(override), where: 'custom' };
+  if (systemWritable || !home) return { dir: '/Applications', where: 'system' };
+  return { dir: path.posix.join(home, 'Applications'), where: 'home' };
+}
+// CFBundleIdentifier ur en Info.plist i XML (som build.js skriver). null om den inte finns, eller om filen är binär.
+function plistBundleId(text) {
+  const m = /<key>\s*CFBundleIdentifier\s*<\/key>\s*<string>([^<]*)<\/string>/.exec(String(text || ''));
+  return m ? decodeXml(m[1]).trim() : null;
+}
+function decodeXml(s) {
+  return s.replace(/&(amp|lt|gt|quot|apos|#\d{1,7}|#x[0-9a-f]{1,6});/gi, (all, e) => {
+    const k = e.toLowerCase();
+    if (k[0] === '#') { const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10); return n <= 0x10ffff ? String.fromCodePoint(n) : all; }
+    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[k];
+  });
+}
+// Om volume (t.ex. /Volumes/Frågekampen) är en monterad skivavbild enligt `hdiutil info -plist`. Bara då matas den ut,
+// så att en vanlig extern disk där någon har lagt appen aldrig matas ut.
+function imageMounted(plistText, volume) {
+  if (!volume) return false;
+  for (const m of String(plistText || '').matchAll(/<key>mount-point<\/key>\s*<string>([^<]*)<\/string>/g)) {
+    if (samePath(decodeXml(m[1]), volume)) return true;
+  }
+  return false;
+}
+// Ett ledigt namn i papperskorgen: Fragekampen.app, Fragekampen 2.app, Fragekampen 3.app … exists(namn) säger om det är taget.
+function trashName(name, exists) {
+  const base = name.replace(/\.app$/i, '');
+  for (let i = 1; i <= 999; i++) {
+    const n = i === 1 ? name : `${base} ${i}.app`;
+    if (!exists(n)) return n;
+  }
+  return `${base} ${Date.now()}.app`;
+}
+
+// Vad som ska hända med appen. kind = protectedLocation(...), source = appBundle(riktig execPath),
+// apps = appsDirFor(...), idAt(target) = undefined om inget finns där, annars appaketets CFBundleIdentifier (null = okänt).
+// Returnerar null (ingen ruta: appen ligger redan rätt eller är inget appaket), eller
+// { kind, source, name, target, apps, action, trash, volume }:
+//   action 'copy' (inget med samma namn finns), 'replace' (en äldre Frågekampen finns: byts ut) eller
+//   'refuse' (en annan app med samma namn: den rörs inte);
+//   trash = originalet läggs i papperskorgen efteråt (bara från Hämtade filer, Skrivbord och Dokument, aldrig från en
+//   skivavbild eller en translocated kopia, vars riktiga plats macOS inte säger);
+//   volume = skivavbilden som appen kördes från (/Volumes/<namn>), som kan matas ut efteråt.
+function movePlan({ kind, source, apps, idAt, ourId = BUNDLE_ID }) {
+  if (!kind || !source || !apps || !apps.dir) return null;
+  const name = path.posix.basename(source);
+  const target = path.posix.join(apps.dir, name);
+  if (samePath(target, source)) return null;
+  const id = idAt ? idAt(target) : undefined;
+  const action = id === undefined ? 'copy' : id === ourId ? 'replace' : 'refuse';
+  const vol = kind === 'volume' ? /^(\/Volumes\/[^/]+)\//i.exec(source) : null;
+  return { kind, source, name, target, apps, action, trash: PROTECTED_DIRS.includes(kind), volume: vol ? vol[1] : null };
+}
+
+// Rutan som Mac-appen visar när den körs från fel plats. Först svenska, sedan engelska.
+// Knapparna står från vänster till höger; Flytta till Appar är förvald och står längst till höger, som på Mac.
 const MOVE_QUIT = 'Avsluta / Quit';
 const MOVE_GO_ON = 'Fortsätt ändå / Continue anyway';
-function moveAppDialog(kind) {
-  if (kind !== 'translocated' && kind !== 'volume') return null;
+const MOVE_DO = 'Flytta till Appar / Move to Applications';
+const MOVE_KINDS = ['volume', 'translocated', ...PROTECTED_DIRS];
+// Mappen Appar i texterna: [svenska, engelska].
+const appsName = (apps) => (apps && apps.where === 'home' ? ['mappen Appar i din hemmapp', 'the Applications folder in your home folder']
+  : ['Appar (heter Program på äldre Mac)', 'Applications']);
+// plan = movePlan(...) (för var kopian hamnar och om originalet slängs). Utan plan: texten för /Applications.
+function moveAppDialog(kind, plan = null) {
+  if (!MOVE_KINDS.includes(kind)) return null;
   const where = kind === 'volume' ? ['Frågekampen körs direkt från skivavbilden.', 'Frågekampen is running straight from the disk image.']
-    : ['Frågekampen körs från platsen där den laddades ner.', 'Frågekampen is running from where it was downloaded.'];
+    : kind === 'translocated' ? ['Frågekampen körs från platsen där den laddades ner.', 'Frågekampen is running from where it was downloaded.']
+      : [`Frågekampen ligger i mappen ${SV_DIR[kind]}.`, `Frågekampen is in your ${kind} folder.`];
+  const [sv, en] = appsName(plan && plan.apps);
+  const trash = plan ? plan.trash : PROTECTED_DIRS.includes(kind);
   return {
     text: [
-      `${where[0]} Flytta den till Appar först:`,
-      'dra Frågekampen till mappen Appar (heter Program på äldre Mac) och öppna den därifrån. Annars kan Macen fråga om lov varje gång.',
+      `${where[0]} Välj Flytta till Appar, så kopierar Frågekampen sig själv till ${sv} och startar därifrån.${trash ? ' Den gamla kopian läggs i papperskorgen.' : ''}`,
+      'Sedan öppnar du Frågekampen från Appar eller Launchpad.',
       '',
-      `${where[1]} Move it to Applications first:`,
-      'drag Frågekampen to the Applications folder and open it from there. Otherwise your Mac may ask for permission every time.',
+      `${where[1]} Choose Move to Applications, and Frågekampen copies itself to ${en} and starts from there.${trash ? ' The old copy goes in the Trash.' : ''}`,
+      'After that, open Frågekampen from Applications or Launchpad.',
     ].join('\n'),
-    buttons: [MOVE_QUIT, MOVE_GO_ON],
-    // Avsluta är förvalt, så att Enter inte startar spelet från fel plats.
-    default: MOVE_QUIT,
+    buttons: [MOVE_QUIT, MOVE_GO_ON, MOVE_DO],
+    default: MOVE_DO,
   };
+}
+// En annan app med samma namn ligger redan i Appar: den rörs inte, och spelet startar härifrån.
+function moveRefusedDialog(plan) {
+  const [sv, en] = appsName(plan.apps);
+  return {
+    text: `Det finns redan en annan app som heter ${plan.name} i ${sv}. Frågekampen rör den inte och startar härifrån i stället.\n\n`
+      + `There is already a different app called ${plan.name} in ${en}. Frågekampen leaves it alone and starts from here instead.`,
+    buttons: ['OK'],
+  };
+}
+// Det som gick fel när appen skulle flyttas (steget från moveApp i macapp.js): [svenska, engelska].
+const MOVE_FAIL = {
+  folder: ['mappen Appar gick inte att skriva i', 'the Applications folder could not be written to'],
+  copy: ['kopieringen misslyckades', 'copying failed'],
+  quarantine: ['macOS karantänmärkning gick inte att ta bort från kopian', "macOS's quarantine flag could not be removed from the copy"],
+  signature: ['kopian blev inte hel (signaturen stämmer inte)', 'the copy is not complete (its signature does not match)'],
+  replace: ['den gamla Frågekampen i Appar gick inte att byta ut', 'the old Frågekampen in Applications could not be replaced'],
+  open: ['kopian i Appar gick inte att starta', 'the copy in Applications could not be started'],
+};
+function moveFailedDialog(step) {
+  const [sv, en] = MOVE_FAIL[step] || MOVE_FAIL.copy;
+  return {
+    text: `Det gick inte att flytta appen: ${sv}. Frågekampen startar härifrån i stället. Du kan också dra Frågekampen till Appar själv.\n\n`
+      + `Could not move the app: ${en}. Frågekampen starts from here instead. You can also drag Frågekampen to Applications yourself.`,
+    buttons: ['OK'],
+  };
+}
+// Testerna svarar på rutorna med FRAGEKAMPEN_TEST_DIALOG_ANSWER (move, continue eller quit) i stället för osascript.
+// Har rutan inte den knappen blir svaret den förvalda (eller OK).
+function testDialogAnswer(value, d) {
+  const want = { move: MOVE_DO, continue: MOVE_GO_ON, quit: MOVE_QUIT }[value];
+  const buttons = (d && d.buttons) || ['OK'];
+  if (want && buttons.includes(want)) return want;
+  return (d && d.default) || buttons[buttons.length - 1];
 }
 // Argumenten till /usr/bin/osascript för en ruta med text och knappar. Texten skickas som argument (argv),
 // så att citattecken och annat i den aldrig blir AppleScript-kod. Svaret på stdout är "button returned:<knappen>".
@@ -226,4 +341,5 @@ function idleAction({ now, tvCount, tvGoneAt, lastActivity, tvEver = true, tvMs 
   return { awake, quit: null };
 }
 
-module.exports = { IDLE_TV_MS, IDLE_ACTIVITY_MS, AWAKE_GRACE_MS, idleLimits, idleAction, appMode, moveAppDialog, dialogArgs, dialogAnswer, isOurServer, shouldRotate, LOG_MAX, MOVE_QUIT, MOVE_GO_ON, dataPaths, expandHome, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip, DATA_DIR_NAME };
+module.exports = { IDLE_TV_MS, IDLE_ACTIVITY_MS, AWAKE_GRACE_MS, idleLimits, idleAction, appMode, moveAppDialog, moveRefusedDialog, moveFailedDialog, MOVE_FAIL, testDialogAnswer,
+  BUNDLE_ID, appBundle, appsDirFor, plistBundleId, imageMounted, trashName, movePlan, dialogArgs, dialogAnswer, isOurServer, shouldRotate, LOG_MAX, MOVE_QUIT, MOVE_GO_ON, MOVE_DO, dataPaths, expandHome, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip, DATA_DIR_NAME };

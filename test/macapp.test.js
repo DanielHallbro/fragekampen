@@ -1,5 +1,5 @@
 'use strict';
-// Mac-appens logg (macapp.js): skapas 0600, växer med tillägg och flyttas till .1 när den blivit för stor. Kör med: node --test test/*.test.js
+// Mac-appen (macapp.js): loggen, och att appen flyttar sig själv till Appar (moveApp). Kör med: node --test test/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -39,4 +39,174 @@ test('loggen: en gammal fil med andra rättigheter blir 0600', () => {
   fs.closeSync(openLog(file));
   assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   assert.equal(fs.readFileSync(file, 'utf8'), 'hej\n');
+});
+
+// Flytta appen till Appar (moveApp). Programmen (ditto, xattr, codesign, open, hdiutil) byts mot en låtsasversion,
+// så att testerna går på alla datorer. Den riktiga flytten med en byggd app testas i test/tools/e2e.js (bara på Mac).
+const { moveApp, bundleIdAt } = require('../macapp.js');
+const { movePlan, appsDirFor, BUNDLE_ID } = require('../platform.js');
+
+const plistFor = (id) => `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string></dict></plist>\n`;
+function fakeApp(dir, id = BUNDLE_ID, extra = 'spelet') {
+  fs.mkdirSync(path.join(dir, 'Contents', 'MacOS'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'Contents', 'Info.plist'), plistFor(id));
+  fs.writeFileSync(path.join(dir, 'Contents', 'MacOS', 'Fragekampen'), extra);
+  return dir;
+}
+// Låtsasprogrammen. opts.fail = programmet som misslyckas, opts.quarantineLeft = xattr hittar märkningen kvar.
+function fakeRun(opts = {}) {
+  const calls = [];
+  const run = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    const name = path.basename(cmd);
+    if (opts.fail === name) return { ok: false, out: `${name} gick fel` };
+    if (name === 'ditto') { fs.cpSync(args[0], args[1], { recursive: true }); return { ok: true, out: '' }; }
+    if (name === 'xattr' && args[0] === '-r') return { ok: true, out: opts.quarantineLeft ? `${args[1]}: com.apple.quarantine` : `${args[1]}: com.apple.provenance` };
+    if (name === 'hdiutil') return { ok: true, out: `<key>mount-point</key><string>${opts.mounted || '/Volumes/Ingen'}</string>` };
+    return { ok: true, out: '' };
+  };
+  return { run, calls };
+}
+function setup(kindDir = 'Downloads', { name = 'Fragekampen.app' } = {}) {
+  const root = dir();
+  const home = path.join(root, 'hem');
+  const source = fakeApp(path.join(home, kindDir, 'spel', name));
+  const apps = appsDirFor({ override: path.join(root, 'Appar'), home });
+  const trash = path.join(root, 'Papperskorg');
+  fs.mkdirSync(trash);
+  const lines = [];
+  const env = { FRAGEKAMPEN_TRASH_DIR: trash };
+  return { root, home, source, apps, trash, env, lines, log: (l) => lines.push(l) };
+}
+const leftovers = (appsDir) => fs.readdirSync(appsDir).filter((n) => n.startsWith('.fragekampen-flytt-'));
+
+test('flytta appen: från Hämtade filer kopieras appen, kopian startas och originalet läggs i papperskorgen', () => {
+  const s = setup('Downloads');
+  const plan = movePlan({ kind: 'Downloads', source: s.source, apps: s.apps, idAt: bundleIdAt });
+  assert.equal(plan.action, 'copy');
+  const f = fakeRun();
+  assert.deepEqual(moveApp(plan, { env: s.env, log: s.log, run: f.run, home: s.home }), { ok: true });
+  assert.equal(bundleIdAt(plan.target), BUNDLE_ID);
+  assert.equal(fs.existsSync(s.source), false);
+  assert.equal(bundleIdAt(path.join(s.trash, 'Fragekampen.app')), BUNDLE_ID);
+  assert.deepEqual(leftovers(s.apps.dir), []);
+  const names = f.calls.map((c) => path.basename(c[0]));
+  assert.deepEqual(names, ['ditto', 'xattr', 'xattr', 'codesign', 'open']);
+  // Märkningen tas bara bort från kopian, och signaturen kontrolleras på kopian innan den byts in.
+  assert.deepEqual(f.calls[1].slice(1, 3), ['-dr', 'com.apple.quarantine']);
+  assert.ok(!f.calls[1][3].startsWith(s.source));
+  assert.deepEqual(f.calls[3].slice(1, 4), ['--verify', '--deep', '--strict']);
+  assert.deepEqual(f.calls[4], ['/usr/bin/open', '-n', plan.target]);
+  assert.ok(s.lines.some((l) => /Lade originalet i papperskorgen/.test(l)));
+  // Papperskorgen har redan en Fragekampen.app: nästa får ett eget namn.
+  const s2 = setup('Desktop');
+  fakeApp(path.join(s2.trash, 'Fragekampen.app'), 'annan');
+  const p2 = movePlan({ kind: 'Desktop', source: s2.source, apps: s2.apps, idAt: bundleIdAt });
+  assert.deepEqual(moveApp(p2, { env: s2.env, log: s2.log, run: fakeRun().run, home: s2.home }), { ok: true });
+  assert.equal(bundleIdAt(path.join(s2.trash, 'Fragekampen.app')), 'annan');
+  assert.equal(bundleIdAt(path.join(s2.trash, 'Fragekampen 2.app')), BUNDLE_ID);
+});
+
+test('flytta appen: en äldre Frågekampen i Appar byts ut, utan rester', () => {
+  const s = setup('Downloads');
+  const old = fakeApp(path.join(s.apps.dir, 'Fragekampen.app'), BUNDLE_ID, 'gammal');
+  fs.writeFileSync(path.join(old, 'Contents', 'gammal.txt'), 'x');
+  const plan = movePlan({ kind: 'Downloads', source: s.source, apps: s.apps, idAt: bundleIdAt });
+  assert.equal(plan.action, 'replace');
+  assert.deepEqual(moveApp(plan, { env: s.env, log: s.log, run: fakeRun().run, home: s.home }), { ok: true });
+  assert.equal(fs.readFileSync(path.join(plan.target, 'Contents', 'MacOS', 'Fragekampen'), 'utf8'), 'spelet');
+  assert.equal(fs.existsSync(path.join(plan.target, 'Contents', 'gammal.txt')), false);
+  assert.deepEqual(leftovers(s.apps.dir), []);
+});
+
+test('flytta appen: en annan app med samma namn rörs inte, och inget körs', () => {
+  const s = setup('Downloads');
+  fakeApp(path.join(s.apps.dir, 'Fragekampen.app'), 'com.example.annan', 'annan');
+  const plan = movePlan({ kind: 'Downloads', source: s.source, apps: s.apps, idAt: bundleIdAt });
+  assert.equal(plan.action, 'refuse');
+  const f = fakeRun();
+  assert.deepEqual(moveApp(plan, { env: s.env, log: s.log, run: f.run, home: s.home }), { refused: true });
+  assert.deepEqual(f.calls, []);
+  assert.equal(fs.readFileSync(path.join(plan.target, 'Contents', 'MacOS', 'Fragekampen'), 'utf8'), 'annan');
+  assert.equal(bundleIdAt(s.source), BUNDLE_ID);
+  // En symlänk med samma namn räknas inte som vår.
+  const s2 = setup('Downloads');
+  fs.mkdirSync(s2.apps.dir, { recursive: true });
+  fs.symlinkSync(path.dirname(s2.source), path.join(s2.apps.dir, 'Fragekampen.app'));
+  assert.equal(bundleIdAt(path.join(s2.apps.dir, 'Fragekampen.app')), null);
+  assert.equal(movePlan({ kind: 'Downloads', source: s2.source, apps: s2.apps, idAt: bundleIdAt }).action, 'refuse');
+});
+
+test('flytta appen: misslyckas ett steg tas bara kopian bort, och allt annat ligger kvar', () => {
+  for (const [opts, step] of [[{ fail: 'ditto' }, 'copy'], [{ fail: 'codesign' }, 'signature'], [{ quarantineLeft: true }, 'quarantine'], [{ fail: 'xattr' }, 'quarantine']]) {
+    const s = setup('Downloads');
+    const old = fakeApp(path.join(s.apps.dir, 'Fragekampen.app'), BUNDLE_ID, 'gammal');
+    const plan = movePlan({ kind: 'Downloads', source: s.source, apps: s.apps, idAt: bundleIdAt });
+    const f = fakeRun(opts);
+    assert.deepEqual(moveApp(plan, { env: s.env, log: s.log, run: f.run, home: s.home }), { ok: false, step }, step);
+    assert.equal(fs.readFileSync(path.join(old, 'Contents', 'MacOS', 'Fragekampen'), 'utf8'), 'gammal', step);
+    assert.equal(bundleIdAt(s.source), BUNDLE_ID, step);
+    assert.deepEqual(fs.readdirSync(s.trash), [], step);
+    assert.deepEqual(leftovers(s.apps.dir), [], step);
+    assert.ok(!f.calls.some((c) => c[0] === '/usr/bin/open'), step);
+    assert.ok(s.lines.some((l) => l.startsWith(`Det gick inte att flytta appen (${step})`)), step);
+  }
+});
+
+test('flytta appen: går kopian inte att starta ligger originalet kvar', () => {
+  const s = setup('Documents');
+  const plan = movePlan({ kind: 'Documents', source: s.source, apps: s.apps, idAt: bundleIdAt });
+  assert.deepEqual(moveApp(plan, { env: s.env, log: s.log, run: fakeRun({ fail: 'open' }).run, home: s.home }), { ok: false, step: 'open' });
+  assert.equal(bundleIdAt(s.source), BUNDLE_ID);
+  assert.equal(bundleIdAt(plan.target), BUNDLE_ID);
+  assert.deepEqual(fs.readdirSync(s.trash), []);
+});
+
+test('flytta appen: ändras appen i Appar under tiden rörs den inte', () => {
+  const s = setup('Downloads');
+  fakeApp(path.join(s.apps.dir, 'Fragekampen.app'), BUNDLE_ID, 'gammal');
+  const plan = movePlan({ kind: 'Downloads', source: s.source, apps: s.apps, idAt: bundleIdAt });
+  fs.writeFileSync(path.join(plan.target, 'Contents', 'Info.plist'), plistFor('com.example.annan'));
+  assert.deepEqual(moveApp(plan, { env: s.env, log: s.log, run: fakeRun().run, home: s.home }), { ok: false, step: 'replace' });
+  assert.equal(bundleIdAt(plan.target), 'com.example.annan');
+  assert.deepEqual(leftovers(s.apps.dir), []);
+  // Något dök upp där kopian skulle ligga.
+  const s2 = setup('Downloads');
+  const p2 = movePlan({ kind: 'Downloads', source: s2.source, apps: s2.apps, idAt: bundleIdAt });
+  fakeApp(p2.target, 'com.example.ny');
+  assert.deepEqual(moveApp(p2, { env: s2.env, log: s2.log, run: fakeRun().run, home: s2.home }), { ok: false, step: 'replace' });
+  assert.equal(bundleIdAt(p2.target), 'com.example.ny');
+});
+
+test('flytta appen: skivavbilden matas bara ut om det är den appen kördes från, och originalet slängs aldrig', () => {
+  const root = dir();
+  const vol = path.join(root, 'Volumes', 'Frågekampen');
+  const source = fakeApp(path.join(vol, 'Fragekampen.app'));
+  const apps = appsDirFor({ override: path.join(root, 'Appar') });
+  const openLog = path.join(root, 'open.log');
+  // movePlan räknar volymen ur /Volumes/<namn>; här pekas den på testmappen.
+  const plan = { ...movePlan({ kind: 'volume', source, apps, idAt: bundleIdAt }), volume: vol };
+  assert.equal(plan.trash, false);
+  const f = fakeRun({ mounted: vol.normalize('NFD') });
+  assert.deepEqual(moveApp(plan, { env: { FRAGEKAMPEN_TEST_OPEN_LOG: openLog }, run: f.run, home: root }), { ok: true });
+  assert.equal(fs.readFileSync(openLog, 'utf8'), `/usr/bin/open -n ${plan.target}\n/usr/bin/hdiutil detach -quiet ${vol}\n`);
+  assert.equal((fs.statSync(openLog).mode & 0o777), 0o600);
+  assert.ok(!f.calls.some((c) => c[0] === '/usr/bin/open'));
+  assert.equal(bundleIdAt(source), BUNDLE_ID);
+  // En annan disk (ingen skivavbild enligt hdiutil) matas inte ut.
+  fs.rmSync(path.join(apps.dir, 'Fragekampen.app'), { recursive: true });
+  fs.writeFileSync(openLog, '');
+  assert.deepEqual(moveApp(plan, { env: { FRAGEKAMPEN_TEST_OPEN_LOG: openLog }, run: fakeRun({ mounted: '/Volumes/Annan' }).run, home: root }), { ok: true });
+  assert.equal(fs.readFileSync(openLog, 'utf8'), `/usr/bin/open -n ${plan.target}\n`);
+});
+
+test('flytta appen: originalet slängs inte om det inte är Frågekampen', () => {
+  const s = setup('Downloads');
+  const plan = movePlan({ kind: 'Downloads', source: s.source, apps: s.apps, idAt: bundleIdAt });
+  const f = fakeRun();
+  const run = (cmd, args) => { const r = f.run(cmd, args); if (path.basename(cmd) === 'open') fs.writeFileSync(path.join(s.source, 'Contents', 'Info.plist'), plistFor('com.example.annan')); return r; };
+  assert.deepEqual(moveApp(plan, { env: s.env, log: s.log, run, home: s.home }), { ok: true });
+  assert.ok(fs.existsSync(s.source));
+  assert.deepEqual(fs.readdirSync(s.trash), []);
+  assert.ok(s.lines.some((l) => /Kunde inte lägga originalet i papperskorgen: originalet är inte Frågekampen/.test(l)));
 });

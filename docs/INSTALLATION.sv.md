@@ -19,8 +19,9 @@ Ladda ner filen för din dator:
 **Mac:**
 
 1. Öppna filen du laddade ner (den ligger i **Hämtade filer**). Ett fönster öppnas med **Frågekampen** och mappen **Appar** (heter **Program** på äldre Mac).
-2. Dra **Frågekampen** till **Appar**. Sedan kan du stänga fönstret och mata ut **Frågekampen** i Finders sidofält.
-3. Öppna Frågekampen från mappen **Appar**, inte från fönstret du laddade ner. Startar du den direkt från fönstret ber Frågekampen dig att flytta den först.
+2. Dubbelklicka på **Frågekampen** i fönstret. Första gången varnar Macen (se "Starta första gången" nedan).
+3. Sedan frågar Frågekampen om den ska flytta sig till **Appar**. Välj **Flytta till Appar**. Då kopierar den sig dit och startar därifrån.
+4. Efter det öppnar du Frågekampen från **Appar** eller **Launchpad**. (Du kan också dra Frågekampen till Appar själv.)
 
 **Windows:** högerklicka på zip-filen och välj **Extrahera alla**. Mappen Fragekampen innehåller programmet och de här instruktionerna.
 
@@ -30,8 +31,9 @@ Programmet är inte signerat hos Apple eller Microsoft, så datorn varnar först
 
 **Mac:**
 
-1. Öppna mappen **Appar**. Högerklicka på **Frågekampen** och välj **Öppna**. Klicka på **Öppna** i rutan som kommer upp.
-2. Finns det ingen knapp **Öppna** (nyare macOS): klicka på **Klar**, öppna **Systeminställningar**, välj **Integritet och säkerhet** och scrolla ner. Klicka på **Öppna ändå** vid Frågekampen och bekräfta med ditt lösenord eller Touch ID. Öppna sedan **Frågekampen** i **Appar** igen och välj **Öppna ändå** i rutan som kommer upp.
+1. Högerklicka på **Frågekampen** i fönstret och välj **Öppna**. Klicka på **Öppna** i rutan som kommer upp.
+2. Finns det ingen knapp **Öppna** (nyare macOS): klicka på **Klar**, öppna **Systeminställningar**, välj **Integritet och säkerhet** och scrolla ner. Klicka på **Öppna ändå** vid Frågekampen och bekräfta med ditt lösenord eller Touch ID. Dubbelklicka sedan på **Frågekampen** igen och välj **Öppna ändå** i rutan som kommer upp.
+3. Välj **Flytta till Appar** när Frågekampen frågar.
 
 **Windows:**
 

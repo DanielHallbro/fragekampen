@@ -3,7 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { dataPaths, expandHome, parseArgs, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip,
-  appMode, idleLimits, idleAction, IDLE_TV_MS, IDLE_ACTIVITY_MS, AWAKE_GRACE_MS, moveAppDialog, dialogArgs, dialogAnswer, isOurServer, shouldRotate, LOG_MAX, MOVE_QUIT, MOVE_GO_ON } = require('../platform.js');
+  appMode, idleLimits, idleAction, IDLE_TV_MS, IDLE_ACTIVITY_MS, AWAKE_GRACE_MS, moveAppDialog, dialogArgs, dialogAnswer, isOurServer, shouldRotate, LOG_MAX, MOVE_QUIT, MOVE_GO_ON,
+  MOVE_DO, BUNDLE_ID, appBundle, appsDirFor, plistBundleId, imageMounted, trashName, movePlan, moveRefusedDialog, moveFailedDialog, MOVE_FAIL, testDialogAnswer } = require('../platform.js');
 
 test('datamappen: node server.js använder projektmappen som förut', () => {
   const p = dataPaths({ sea: false, home: '/Users/anna', projectDir: '/kod/fragekampen', env: {}, platform: 'darwin' });
@@ -222,20 +223,168 @@ test('Mac-appen: appläget känns igen på appaketet, och FRAGEKAMPEN_APP bestä
   assert.equal(appMode({ sea: false, execPath: '/usr/bin/node', env: { FRAGEKAMPEN_APP: 'ja' } }), false);
 });
 
-test('Mac-appen: rutan om att flytta appen, svenska först', () => {
+test('Mac-appen: rutan om att flytta appen, svenska först, tre knappar och Flytta förvald', () => {
   assert.equal(moveAppDialog(null), null);
-  assert.equal(moveAppDialog('Downloads'), null);
-  for (const kind of ['volume', 'translocated']) {
+  assert.equal(moveAppDialog('nej'), null);
+  for (const kind of ['volume', 'translocated', 'Downloads', 'Desktop', 'Documents']) {
     const d = moveAppDialog(kind);
-    assert.match(d.text, /Flytta den till Appar först/);
-    assert.match(d.text, /Program på äldre Mac/);
-    assert.match(d.text, /Move it to Applications first/);
+    assert.match(d.text, /Välj Flytta till Appar, så kopierar Frågekampen sig själv till Appar \(heter Program på äldre Mac\) och startar därifrån\./);
+    assert.match(d.text, /Choose Move to Applications, and Frågekampen copies itself to Applications and starts from there\./);
+    assert.match(d.text, /Sedan öppnar du Frågekampen från Appar eller Launchpad\./);
+    assert.match(d.text, /After that, open Frågekampen from Applications or Launchpad\./);
     assert.ok(d.text.indexOf('Appar') < d.text.indexOf('Applications'));
-    assert.deepEqual(d.buttons, [MOVE_QUIT, MOVE_GO_ON]);
-    assert.equal(d.default, MOVE_QUIT);
+    assert.deepEqual(d.buttons, [MOVE_QUIT, MOVE_GO_ON, MOVE_DO]);
+    assert.equal(d.default, MOVE_DO);
   }
-  assert.match(moveAppDialog('volume').text, /skivavbilden/);
+  assert.match(moveAppDialog('volume').text, /^Frågekampen körs direkt från skivavbilden\./);
   assert.match(moveAppDialog('translocated').text, /där den laddades ner/);
+  assert.match(moveAppDialog('Downloads').text, /^Frågekampen ligger i mappen Hämtade filer\./);
+  assert.match(moveAppDialog('Desktop').text, /Frågekampen is in your Desktop folder\./);
+  // Papperskorgen nämns bara när originalet slängs (inte ur en skivavbild).
+  assert.match(moveAppDialog('Downloads').text, /Den gamla kopian läggs i papperskorgen\..*\n[\s\S]*The old copy goes in the Trash\./);
+  assert.doesNotMatch(moveAppDialog('volume').text, /papperskorgen|Trash/);
+  assert.doesNotMatch(moveAppDialog('translocated').text, /papperskorgen|Trash/);
+  // Appar i hemmappen när /Applications inte går att skriva i.
+  const plan = movePlan({ kind: 'volume', source: '/Volumes/Frågekampen/Fragekampen.app', apps: { dir: '/Users/anna/Applications', where: 'home' } });
+  assert.match(moveAppDialog('volume', plan).text, /till mappen Appar i din hemmapp och startar/);
+  assert.match(moveAppDialog('volume', plan).text, /to the Applications folder in your home folder and starts/);
+  assert.equal(MOVE_DO, 'Flytta till Appar / Move to Applications');
+});
+
+const home = '/Users/anna';
+const sysApps = appsDirFor({ systemWritable: true, home });
+test('flytta appen: appaketet och mappen Appar', () => {
+  assert.equal(appBundle('/Volumes/Frågekampen/Fragekampen.app/Contents/MacOS/Fragekampen'), '/Volumes/Frågekampen/Fragekampen.app');
+  assert.equal(appBundle('/a.app/b/Fragekampen.app/Contents/MacOS/Fragekampen'), '/a.app/b/Fragekampen.app');
+  assert.equal(appBundle('/opt/homebrew/bin/node'), null);
+  assert.equal(appBundle('/x/Fragekampen.app/Contents/MacOS/sub/Fragekampen'), null);
+  assert.equal(appBundle('relativ/Fragekampen.app/Contents/MacOS/Fragekampen'), null);
+  assert.equal(appBundle(undefined), null);
+  assert.deepEqual(sysApps, { dir: '/Applications', where: 'system' });
+  assert.deepEqual(appsDirFor({ systemWritable: false, home }), { dir: '/Users/anna/Applications', where: 'home' });
+  assert.deepEqual(appsDirFor({ override: '/tmp/x/Appar/', systemWritable: true, home }), { dir: '/tmp/x/Appar', where: 'custom' });
+  // Bara en absolut sökväg räknas.
+  for (const bad of ['', 'relativ', '~/Appar', '/a\0b', 5]) assert.equal(appsDirFor({ override: bad, systemWritable: true, home }).where, 'system', String(bad));
+  assert.equal(BUNDLE_ID, 'io.github.danielhallbro.fragekampen');
+  // Samma id som Info.plist i build.js.
+  const build = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'tools', 'build.js'), 'utf8');
+  assert.ok(build.includes(`const BUNDLE_ID = '${BUNDLE_ID}';`));
+});
+
+test('flytta appen: från skivavbilden till /Applications, ingenting slängs, skivan kan matas ut', () => {
+  const p = movePlan({ kind: 'volume', source: '/Volumes/Frågekampen/Fragekampen.app', apps: sysApps, idAt: () => undefined });
+  assert.deepEqual(p, { kind: 'volume', source: '/Volumes/Frågekampen/Fragekampen.app', name: 'Fragekampen.app', target: '/Applications/Fragekampen.app', apps: sysApps, action: 'copy', trash: false, volume: '/Volumes/Frågekampen' });
+  // En app djupare inne på en disk: bara volymen själv.
+  assert.equal(movePlan({ kind: 'volume', source: '/Volumes/USB/spel/Fragekampen.app', apps: sysApps }).volume, '/Volumes/USB');
+});
+
+test('flytta appen: translocated kopieras som den är, originalet är okänt och rörs inte', () => {
+  const src = '/private/var/folders/ab/T/AppTranslocation/1234-ABCD/d/Fragekampen.app';
+  const p = movePlan({ kind: 'translocated', source: src, apps: sysApps, idAt: () => undefined });
+  assert.equal(p.source, src);
+  assert.equal(p.target, '/Applications/Fragekampen.app');
+  assert.equal(p.action, 'copy');
+  assert.equal(p.trash, false);
+  assert.equal(p.volume, null);
+});
+
+test('flytta appen: från Hämtade filer, Skrivbord och Dokument slängs originalet efteråt', () => {
+  for (const dir of ['Downloads', 'Desktop', 'Documents']) {
+    const p = movePlan({ kind: dir, source: `/Users/anna/${dir}/Fragekampen.app`, apps: sysApps, idAt: () => undefined });
+    assert.equal(p.trash, true, dir);
+    assert.equal(p.volume, null);
+    assert.equal(p.target, '/Applications/Fragekampen.app');
+  }
+});
+
+test('flytta appen: /Applications går inte att skriva i, då hemmappens Applications', () => {
+  const apps = appsDirFor({ systemWritable: false, home });
+  const p = movePlan({ kind: 'Downloads', source: '/Users/anna/Downloads/Fragekampen.app', apps, idAt: () => undefined });
+  assert.equal(p.target, '/Users/anna/Applications/Fragekampen.app');
+  assert.equal(p.apps.where, 'home');
+});
+
+test('flytta appen: en äldre Frågekampen byts ut, en annan app med samma namn rörs inte', () => {
+  const seen = [];
+  const at = (id) => (t) => { seen.push(t); return id; };
+  assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at(BUNDLE_ID) }).action, 'replace');
+  assert.deepEqual(seen, ['/Applications/Fragekampen.app']);
+  assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at('com.example.fragekampen') }).action, 'refuse');
+  // Okänt id (binär plist, en fil, en symlänk): rörs inte heller.
+  assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at(null) }).action, 'refuse');
+  assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at('') }).action, 'refuse');
+  // Ett id som bara liknar vårt.
+  assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at(`${BUNDLE_ID}.x`) }).action, 'refuse');
+  const r = moveRefusedDialog(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at(null) }));
+  assert.equal(r.text, 'Det finns redan en annan app som heter Fragekampen.app i Appar (heter Program på äldre Mac). Frågekampen rör den inte och startar härifrån i stället.\n\n'
+    + 'There is already a different app called Fragekampen.app in Applications. Frågekampen leaves it alone and starts from here instead.');
+});
+
+test('flytta appen: ligger den redan i Appar visas ingen ruta', () => {
+  const exe = '/Applications/Fragekampen.app/Contents/MacOS/Fragekampen';
+  assert.equal(protectedLocation(exe, home, 'darwin'), null);
+  assert.equal(movePlan({ kind: null, source: appBundle(exe), apps: sysApps }), null);
+  // Samma plats som målet (t.ex. testmappen), också med andra bokstäver och NFD.
+  const apps = { dir: '/Users/anna/Downloads/Appar', where: 'custom' };
+  assert.equal(movePlan({ kind: 'Downloads', source: '/Users/anna/Downloads/Appar/Fragekampen.app', apps }), null);
+  assert.equal(movePlan({ kind: 'Downloads', source: '/users/anna/downloads/appar/fragekampen.app', apps }), null);
+  // Inget appaket (node server.js): ingen ruta.
+  assert.equal(movePlan({ kind: 'volume', source: appBundle('/Volumes/x/node'), apps: sysApps }), null);
+  assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: null }), null);
+});
+
+test('flytta appen: sökvägar med å, ä, ö och mellanslag (NFC och NFD)', () => {
+  const nfdHome = '/Users/Åsa Öberg'.normalize('NFD');
+  const exe = `${nfdHome}/Desktop/Spel för jul/Frågekampen kopia.app/Contents/MacOS/Fragekampen`;
+  const kind = protectedLocation(exe, '/Users/Åsa Öberg'.normalize('NFC'), 'darwin');
+  assert.equal(kind, 'Desktop');
+  const apps = appsDirFor({ systemWritable: false, home: nfdHome });
+  const p = movePlan({ kind, source: appBundle(exe), apps, idAt: () => undefined });
+  assert.equal(p.name, 'Frågekampen kopia.app');
+  assert.equal(p.target, `${nfdHome}/Applications/Frågekampen kopia.app`);
+  assert.equal(p.trash, true);
+  assert.equal(movePlan({ kind: 'volume', source: '/Volumes/Frågekampen 1/Fragekampen.app', apps: sysApps }).volume, '/Volumes/Frågekampen 1');
+  // Samma plats i NFC och NFD: ingen ruta.
+  assert.equal(movePlan({ kind: 'Desktop', source: `${nfdHome}/Desktop/Fragekampen.app`, apps: { dir: `${'/Users/Åsa Öberg'.normalize('NFC')}/Desktop`, where: 'custom' } }), null);
+});
+
+test('flytta appen: Info.plist, hdiutil och papperskorgen', () => {
+  const plist = `<?xml version="1.0"?>\n<plist version="1.0"><dict>\n  <key>CFBundleName</key>\n  <string>Frågekampen</string>\n  <key>CFBundleIdentifier</key>\n  <string>${BUNDLE_ID}</string>\n</dict></plist>`;
+  assert.equal(plistBundleId(plist), BUNDLE_ID);
+  assert.equal(plistBundleId('<key>CFBundleIdentifier</key><string>a&amp;b</string>'), 'a&b');
+  assert.equal(plistBundleId('bplist00\u0000\u0001'), null);
+  assert.equal(plistBundleId(''), null);
+  assert.equal(plistBundleId(undefined), null);
+  const info = '<plist><dict><key>images</key><array><dict><key>system-entities</key><array><dict><key>mount-point</key>\n<string>/Volumes/Fr&#229;gekampen</string></dict></array></dict></array></dict></plist>';
+  assert.equal(imageMounted(info, '/Volumes/Frågekampen'), true);
+  assert.equal(imageMounted(info, '/Volumes/Frågekampen'.normalize('NFD')), true);
+  assert.equal(imageMounted(info, '/Volumes/USB'), false);
+  assert.equal(imageMounted(info, '/Volumes/Frågekampen 1'), false);
+  assert.equal(imageMounted(info, null), false);
+  assert.equal(imageMounted('', '/Volumes/Frågekampen'), false);
+  const taken = new Set(['Fragekampen.app', 'Fragekampen 2.app']);
+  assert.equal(trashName('Fragekampen.app', (n) => taken.has(n)), 'Fragekampen 3.app');
+  assert.equal(trashName('Fragekampen.app', () => false), 'Fragekampen.app');
+  assert.match(trashName('Fragekampen.app', () => true), /^Fragekampen \d+\.app$/);
+});
+
+test('flytta appen: felrutan på båda språken, och testernas svar', () => {
+  assert.equal(moveFailedDialog('signature').text,
+    'Det gick inte att flytta appen: kopian blev inte hel (signaturen stämmer inte). Frågekampen startar härifrån i stället. Du kan också dra Frågekampen till Appar själv.\n\n'
+    + 'Could not move the app: the copy is not complete (its signature does not match). Frågekampen starts from here instead. You can also drag Frågekampen to Applications yourself.');
+  for (const step of Object.keys(MOVE_FAIL)) {
+    const t = moveFailedDialog(step).text;
+    assert.match(t, /^Det gick inte att flytta appen: .+\. Frågekampen startar härifrån i stället\./);
+    assert.match(t, /Could not move the app: .+\. Frågekampen starts from here instead\./);
+  }
+  assert.equal(moveFailedDialog('okänt').text, moveFailedDialog('copy').text);
+  const d = moveAppDialog('volume');
+  assert.equal(testDialogAnswer('move', d), MOVE_DO);
+  assert.equal(testDialogAnswer('continue', d), MOVE_GO_ON);
+  assert.equal(testDialogAnswer('quit', d), MOVE_QUIT);
+  assert.equal(testDialogAnswer('annat', d), MOVE_DO);
+  assert.equal(testDialogAnswer('move', { text: 'x', buttons: ['OK'] }), 'OK');
+  assert.equal(testDialogAnswer('move', { text: 'x' }), 'OK');
 });
 
 test('Mac-appen: osascript får texten som argument, aldrig som kod', () => {

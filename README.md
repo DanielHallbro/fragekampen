@@ -83,9 +83,9 @@ No Node needed. Download the file for your computer from the [GitHub Releases](.
 
 **Mac**
 
-1. Open the `.dmg` for your Mac. In the window that opens, drag **Frågekampen** onto the **Applications** folder, then eject the disk image.
-2. Open Frågekampen from Applications (not from the disk image window; started from there, it asks you to move it first).
-3. The app isn't signed by Apple, so the first start shows a warning ([why, and how to check the file](#is-this-safe)). Right-click **Frågekampen** in Applications and choose Open. On newer macOS there is no Open button: click Done, go to System Settings → Privacy & Security, click Open Anyway, then open Frågekampen again and choose Open Anyway.
+1. Open the `.dmg` for your Mac and double-click **Frågekampen** in the window that opens.
+2. The app isn't signed by Apple, so the first start shows a warning ([why, and how to check the file](#is-this-safe)). Right-click **Frågekampen** and choose Open. On newer macOS there is no Open button: click Done, go to System Settings → Privacy & Security, click Open Anyway, then open Frågekampen again and choose Open Anyway.
+3. The first time, Frågekampen offers to move itself to Applications: choose **Flytta till Appar / Move to Applications**. It copies itself there and starts from there. If you had put the app in Downloads, Desktop or Documents, that copy goes in the Trash. After that, open it from Applications or Launchpad. (Dragging it to Applications yourself also works.)
 4. The TV view opens in your browser. There is no other window and no Dock icon. To quit, press **Quit the game** at the bottom of the TV's start page. Opening the app again while the game runs just brings the TV view back.
 5. If you forget to quit, it shuts itself down 15 minutes after the TV tab was closed, or after 3 hours with nobody playing. The game is saved first, so you can carry on next time.
 
@@ -194,7 +194,7 @@ Flags: `--data-dir <folder>` (like `FRAGEKAMPEN_HOME`), `--check` (load and chec
 
 - It runs a small web server on your computer that only listens on `localhost` and on the computer's private wifi/LAN address, so only devices on your own network can reach it.
 - It makes no internet connections of its own, and the web pages it serves are locked by a Content Security Policy to talk only to that server. Nothing is downloaded or sent anywhere during play.
-- It installs nothing beyond the app you drag to Applications yourself, and changes no system settings. The app writes only to the `Frågekampen` folder in your home folder (`~/Frågekampen/`): the saved game, the history, your own questions and, on a Mac, a small log. The browser remembers your language and music choice. Delete the folder and the app, and it's gone.
+- It installs nothing beyond the app itself, and changes no system settings. On a Mac, if you start it from the disk image or a Downloads, Desktop or Documents folder, it offers to copy itself to Applications. If you say yes, it copies the app there with Apple's `ditto`, checks the copy's signature with `codesign`, removes macOS's "downloaded from the internet" flag from that copy only (you have already approved this exact app in Gatekeeper; without this step macOS would keep running the copy from a hidden temporary location), starts the copy and, if the original was in one of those folders, moves the original to the Trash. It never touches an app that isn't Frågekampen. The app writes only to the `Frågekampen` folder in your home folder (`~/Frågekampen/`): the saved game, the history, your own questions and, on a Mac, a small log. The browser remembers your language and music choice. Delete the folder and the app, and it's gone.
 - No telemetry, analytics, accounts or ads.
 - On a Mac it opens the TV view in your browser and runs Apple's `caffeinate` so the screen doesn't sleep during the game (in the app, only while a TV page is open). Messages that need your attention are shown with Apple's `osascript` dialogs.
 

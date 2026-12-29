@@ -827,6 +827,7 @@ async function main() {
   // Sist: Stäng av spelet på riktigt, och Mac-appens läge mot egna servrar.
   await quitForReal(tv);
   await appMode();
+  await moveToApplications();
 }
 
 // Stäng av spelet (POST /api/quit): bara från datorn som kör spelet, med samma kontroller som de andra.
@@ -992,6 +993,167 @@ async function appMode() {
   check(await until(() => /Rätta eller flytta filen/.test(logOf(E)) && /A file could not be read/.test(logOf(E))), `broken file: the log has the message: ${logOf(E).slice(0, 300)}`);
   const pidE = childPid(E);
   check(await until(() => !alive(pidE), 3000), 'broken file: the server stops');
+}
+
+// Mac-appen flyttar sig själv till Appar (macapp.js, moveApp), med riktiga ditto, xattr och codesign. Bara på Mac.
+// Appaketet: det byggda (E2E_BIN i ett .app), annars ett eget med den här Node-filen i (ad hoc-signerat), som kör server.js.
+// Inget startas via Launch Services: FRAGEKAMPEN_TEST_OPEN_LOG skriver bara upp open, och rutorna svaras med
+// FRAGEKAMPEN_TEST_DIALOG_ANSWER (inget osascript). Appar och papperskorgen är testmappar. Inget appaket som körs har
+// karantänmärkning eller trasig signatur (det ger riktiga rutor från macOS).
+async function moveToApplications() {
+  if (process.platform !== 'darwin') { console.log('move to Applications: skipped (needs macOS: ditto, xattr and codesign)'); return; }
+  const { execFileSync } = require('node:child_process');
+  const sh = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const shOk = (cmd, args) => { try { sh(cmd, args); return true; } catch { return false; } };
+  const ID = 'io.github.danielhallbro.fragekampen';
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(SCRATCH, 'flytt-')));
+  // Mallen, som varje del kopierar.
+  const template = path.join(root, 'mall', 'Fragekampen.app');
+  const realApp = BIN && /\.app\/Contents\/MacOS\/[^/]+$/.test(BIN) ? BIN.replace(/\/Contents\/MacOS\/[^/]+$/, '') : null;
+  if (realApp) {
+    fs.mkdirSync(path.dirname(template), { recursive: true });
+    sh('/usr/bin/ditto', [realApp, template]);
+  } else {
+    fs.mkdirSync(path.join(template, 'Contents', 'MacOS'), { recursive: true });
+    fs.mkdirSync(path.join(template, 'Contents', 'Resources'));
+    fs.copyFileSync(fs.realpathSync(process.execPath), path.join(template, 'Contents', 'MacOS', 'Fragekampen'));
+    fs.chmodSync(path.join(template, 'Contents', 'MacOS', 'Fragekampen'), 0o755);
+    // Homebrews Node hittar libnode via @rpath (bredvid, i ../lib). Nodes egen Node från nodejs.org behöver inget.
+    const libDir = path.join(path.dirname(fs.realpathSync(process.execPath)), '..', 'lib');
+    const libs = fs.existsSync(libDir) ? fs.readdirSync(libDir).filter((f) => /^libnode.*\.dylib$/.test(f)) : [];
+    if (libs.length) fs.mkdirSync(path.join(template, 'Contents', 'lib'));
+    // Homebrews filer är skrivskyddade (0444); en riktig app har skrivbara filer, och xattr behöver kunna skriva.
+    for (const f of libs) { fs.copyFileSync(path.join(libDir, f), path.join(template, 'Contents', 'lib', f)); fs.chmodSync(path.join(template, 'Contents', 'lib', f), 0o644); }
+    fs.writeFileSync(path.join(template, 'Contents', 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
+      + `<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${ID}</string><key>CFBundleExecutable</key><string>Fragekampen</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>\n`);
+    fs.writeFileSync(path.join(template, 'Contents', 'Resources', 'test.txt'), 'test\n');
+    sh('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', template]);
+  }
+  check(shOk('/usr/bin/codesign', ['--verify', '--deep', '--strict', template]), 'move: the test app is signed');
+  const args = realApp ? [] : [path.join(PROJECT, 'server.js')];
+  const MPORT = PORT - 7;
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(STATE_FILE|HISTORY_FILE|EGNA_FILE|SAVED_FILE|LOG_FILE|NO_DIALOG|FRAGEKAMPEN_\w+|HOST_IP|PORT)$/.test(k)));
+  const until = async (fn, ms = 8000) => { for (let i = 0; i < ms / 100; i++) { if (fn()) return true; await sleep(100); } return !!fn(); };
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  let n = 0;
+  // Ett nytt hem med appen i hem/<where> (som en riktig hemmapp: Downloads, Desktop eller Documents).
+  const place = (where) => {
+    const h = path.join(root, `hem-${++n}`);
+    const src = path.join(h, where, 'Spel för jul ö', 'Fragekampen.app');
+    fs.mkdirSync(path.dirname(src), { recursive: true });
+    sh('/usr/bin/ditto', [template, src]);
+    // Ingen karantänmärkning här: ett märkt appaket som körs får Gatekeeper att visa en riktig ruta på skärmen och stoppa
+    // programmet. Att märkningen tas bort från kopian (och bara där) testas i test/macapp.test.js.
+    const env = { ...clean, HOME: h, FRAGEKAMPEN_HOME: path.join(h, 'Frågekampen'), FRAGEKAMPEN_APP: '1', NO_OPEN: '1', PORT: String(MPORT), COUNTDOWN: '1',
+      FRAGEKAMPEN_APPS_DIR: path.join(h, 'Appar test'), FRAGEKAMPEN_TRASH_DIR: path.join(h, 'Papperskorg'), FRAGEKAMPEN_TEST_OPEN_LOG: path.join(h, 'open.log') };
+    fs.mkdirSync(env.FRAGEKAMPEN_TRASH_DIR);
+    return { h, src, env, apps: env.FRAGEKAMPEN_APPS_DIR, copy: path.join(env.FRAGEKAMPEN_APPS_DIR, 'Fragekampen.app'), trash: env.FRAGEKAMPEN_TRASH_DIR };
+  };
+  const quarantined = (p) => { try { return /com\.apple\.quarantine/.test(sh('/usr/bin/xattr', ['-r', p])); } catch { return null; } };
+  // Skydd: ett appaket körs bara om det är helt signerat och saknar karantänmärkning, så att macOS aldrig visar en ruta.
+  const safeToRun = (app) => quarantined(app) === false && shOk('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
+  const run = (app, env, answer) => new Promise((resolve) => {
+    if (!safeToRun(app)) { check(false, `move: refusing to run ${app} (quarantined or not validly signed)`); resolve({ code: 'not run', out: '' }); return; }
+    const p = spawn(path.join(app, 'Contents', 'MacOS', 'Fragekampen'), args, { cwd: PROJECT, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, ...(answer ? { FRAGEKAMPEN_TEST_DIALOG_ANSWER: answer } : {}) } });
+    let out = '';
+    p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; });
+    const t = setTimeout(() => { p.kill(); resolve({ code: 'timeout', out }); }, 60000);
+    p.on('exit', (code) => { clearTimeout(t); resolve({ code, out }); });
+  });
+  const logOf = (h) => { try { return fs.readFileSync(path.join(h, 'Frågekampen', 'fragekampen.log'), 'utf8'); } catch { return ''; } };
+  const portFree = () => new Promise((resolve) => {
+    http.get({ host: '127.0.0.1', port: MPORT, path: '/tv', headers: { Host: `localhost:${MPORT}` } }, (res) => { res.resume(); resolve(false); }).on('error', (e) => resolve(e.code === 'ECONNREFUSED'));
+  });
+  const leftovers = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.startsWith('.fragekampen-flytt-')) : []);
+  const idOf = (app) => { try { return (/<key>CFBundleIdentifier<\/key>\s*<string>([^<]*)</.exec(fs.readFileSync(path.join(app, 'Contents', 'Info.plist'), 'utf8')) || [])[1]; } catch { return undefined; } };
+  // Servern startade härifrån: vänta på den och stäng av den med knappen på TV:n.
+  const serverUpThenQuit = async (h, what) => {
+    check(await until(() => /Mobiler:/.test(logOf(h)), 15000), `${what}: the server starts from where the app is: ${logOf(h).slice(-400)}`);
+    const pid = Number([...logOf(h).matchAll(/Startade servern \(process (\d+)\)/g)].pop()?.[1]);
+    const tv = new Client(`move-tv-${n}`, 'tv'); tv.port = MPORT; tv.host = `localhost:${MPORT}`;
+    await sleep(1100);
+    await tv.post('/api/quit', {}).catch(() => {});
+    check(await until(() => !alive(pid), 5000), `${what}: the server quits`);
+  };
+
+  // Med brandväggen på skulle en server från testappen (ett nytt program) få macOS att fråga om inkommande anslutningar.
+  // Då hoppas delarna som startar en server över.
+  let fwOn = false;
+  try { fwOn = /enabled|State = [12]/.test(sh('/usr/libexec/ApplicationFirewall/socketfilterfw', ['--getglobalstate'])); } catch { fwOn = true; }
+  const serverParts = !fwOn;
+  // Porten hålls då upptagen av testet självt (på båda adresserna), så att en server från testappen aldrig kommer
+  // igång om flytten oväntat misslyckas och startaren startar härifrån i stället.
+  const holders = [];
+  if (fwOn) {
+    console.log('move to Applications: the firewall is on, so the parts that start a server from the test app are skipped');
+    for (const addr of ['127.0.0.1', LAN.split(':')[0]]) {
+      const h = http.createServer((q, res) => res.end('upptagen'));
+      await new Promise((ok, no) => { h.once('error', no); h.listen(MPORT, addr, ok); });
+      holders.push(h);
+    }
+  }
+  const noServer = async () => (serverParts ? portFree() : true);
+
+  // 1. Från Hämtade filer, svaret Flytta: kopian i Appar är signerad och utan karantän, originalet i papperskorgen,
+  //    open skrivs upp och startaren slutar utan att starta någon server.
+  let s = place('Downloads');
+  let r = await run(s.src, s.env, 'move');
+  let log = logOf(s.h);
+  check(r.code === 0 && r.out === '', `move: the launcher exits 0 with no output (${r.code}: ${r.out.slice(0, 300)})`);
+  check(fs.existsSync(path.join(s.copy, 'Contents', 'MacOS', 'Fragekampen')) && idOf(s.copy) === ID, `move: the copy is in Applications: ${log.slice(-600)}`);
+  check(shOk('/usr/bin/codesign', ['--verify', '--deep', '--strict', s.copy]), 'move: the copy is signed and valid');
+  check(quarantined(s.copy) === false, 'move: the copy has no quarantine flag');
+  check(!fs.existsSync(s.src), 'move: the original is gone from Downloads');
+  check(idOf(path.join(s.trash, 'Fragekampen.app')) === ID, 'move: the original is in the Trash');
+  check(fs.readFileSync(s.env.FRAGEKAMPEN_TEST_OPEN_LOG, 'utf8') === `/usr/bin/open -n ${s.copy}\n`, 'move: the copy is started with open -n (recorded)');
+  check(!/Startade servern/.test(log) && /Avslutar startaren: kopian i Appar startar spelet\./.test(log), 'move: the launcher starts no server');
+  check(await noServer(), 'move: nothing listens on the port');
+  check(/Kopierar .* till /.test(log) && /Tar bort karantänmärkningen/.test(log) && /Kontrollerar kopians signatur/.test(log) && /Lade originalet i papperskorgen/.test(log), 'move: every step is in the log');
+  check(leftovers(s.apps).length === 0, 'move: no work folder left in Applications');
+  // Kopian i Appar: ingen ruta, spelet startar.
+  if (serverParts) {
+    const before = log.length;
+    r = await run(s.copy, s.env, 'quit');
+    await serverUpThenQuit(s.h, 'move: the copy');
+    check(!/Erbjuder att flytta/.test(logOf(s.h).slice(before)), 'move: the copy in Applications shows no move dialog');
+  }
+
+  // 2. En äldre Frågekampen i Appar byts ut (från Skrivbordet).
+  const first = s;
+  s = place('Desktop');
+  sh('/usr/bin/ditto', [first.copy, s.copy]);
+  fs.writeFileSync(path.join(s.copy, 'Contents', 'gammal.txt'), 'gammal');
+  r = await run(s.src, s.env, 'move');
+  check(r.code === 0 && !fs.existsSync(path.join(s.copy, 'Contents', 'gammal.txt')) && shOk('/usr/bin/codesign', ['--verify', '--deep', '--strict', s.copy]), `replace: the old app was replaced: ${logOf(s.h).slice(-400)}`);
+  check(/Bytte ut den gamla Frågekampen/.test(logOf(s.h)) && leftovers(s.apps).length === 0 && !fs.existsSync(s.src), 'replace: logged, nothing left over, original in the Trash');
+  check(await noServer() && !/Startade servern/.test(logOf(s.h)), 'replace: no server');
+
+  // 3. En annan app med samma namn i Appar rörs inte, och spelet startar härifrån (från Dokument).
+  if (serverParts) {
+    s = place('Documents');
+    fs.mkdirSync(path.join(s.copy, 'Contents'), { recursive: true });
+    fs.writeFileSync(path.join(s.copy, 'Contents', 'Info.plist'), '<plist><dict><key>CFBundleIdentifier</key><string>com.example.annan</string></dict></plist>');
+    r = await run(s.src, s.env, 'move');
+    check(idOf(s.copy) === 'com.example.annan' && fs.readdirSync(s.copy).join() === 'Contents', 'not ours: the other app is untouched');
+    check(fs.existsSync(s.src) && fs.readdirSync(s.trash).length === 0, 'not ours: the original stays');
+    check(/Flyttar inte: .* är en annan app/.test(logOf(s.h)) && /Startar härifrån i stället/.test(logOf(s.h)), 'not ours: logged');
+    await serverUpThenQuit(s.h, 'not ours');
+  }
+
+  // En kopia som inte blir hel (fel signatur) testas bara i test/macapp.test.js: här skulle det betyda att köra ett
+  // appaket med trasig signatur, och det ska testerna aldrig göra.
+
+  // 4. Avsluta: inget flyttas och ingen server. Fortsätt ändå: startar härifrån.
+  s = place('Downloads');
+  r = await run(s.src, s.env, 'quit');
+  check(r.code === 0 && !fs.existsSync(s.copy) && fs.existsSync(s.src) && /Avslutad från rutan om att flytta appen/.test(logOf(s.h)) && !/Startade servern/.test(logOf(s.h)), 'quit: nothing moved, no server');
+  check(await noServer(), 'quit: nothing listens on the port');
+  if (serverParts) {
+    r = await run(s.src, s.env, 'continue');
+    check(!fs.existsSync(s.copy) && fs.existsSync(s.src) && /Fortsätter ändå/.test(logOf(s.h)), 'continue anyway: nothing moved');
+    await serverUpThenQuit(s.h, 'continue anyway');
+  }
+  for (const h of holders) { h.closeAllConnections(); await new Promise((ok) => h.close(ok)); }
 }
 
 // From a board to the lobby: final with no bets or answers, a shared win if tied, then a new game.
