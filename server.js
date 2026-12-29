@@ -7,12 +7,12 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { createGame, checkBoards } = require('./game.js');
+const { createGame, checkBoards, seeded } = require('./game.js');
 const { loadAll, catCounts, boardIds } = require('./bank.js');
 const { upsertOwn, deleteOwn, saveOwn, catMap, upsertCat, deleteCat, MAX_OWN, MAX_OWN_CATS } = require('./egna.js');
 const { createHistory, loadHistory, saveHistory } = require('./history.js');
 const { addSaved, renameSaved, deleteSaved, summary, loadSaved, saveSaved, exportRound, exportDisposition, importRound, MAX_SAVED, MAX_SAVED_NAME, MAX_IMPORT_BYTES } = require('./saved.js');
-const { dataPaths, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip, appMode, idleLimits, idleAction } = require('./platform.js');
+const { parseSeed, dataPaths, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip, appMode, idleLimits, idleAction } = require('./platform.js');
 const { launch, showDialog, probeSettled, openTv } = require('./macapp.js');
 
 // Den packade appen (tools/build.js) är en enda fil med Node och spelet i. Då finns sidorna och frågorna inbyggda,
@@ -110,6 +110,14 @@ const LAN_HOST = `${LAN}:${PORT}`;
 const ALLOWED_HOSTS = new Set([LOCAL_HOST, LAN_HOST]);
 
 const rnd = (n = 16) => crypto.randomBytes(n).toString('base64url');
+// Spelets slump: slumpade och valda tavlor, lagade rutor, dubbelrutorna och vem som börjar. Bara för tester gör
+// FRAGEKAMPEN_SEED=<heltal> den förutsägbar, så att ett fel går att köra om. Koder, sessioner och id är alltid
+// kryptografiskt slumpade (rnd och crypto ovan och nedan), med eller utan frö.
+const SEED = parseSeed(process.env.FRAGEKAMPEN_SEED);
+if (SEED && SEED.error) fatal(`${SEED.error}\n${SEED.error_en}`);
+const gameRand = SEED ? seeded(SEED.seed) : () => crypto.randomInt(2 ** 32) / 2 ** 32;
+const gameRandInt = SEED ? (n) => Math.floor(gameRand() * n) : (n) => crypto.randomInt(n);
+if (SEED) console.log(`Test mode: random seed ${SEED.seed} (the game's random picks are predictable; for tests only).`);
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 // Banken räknas med, så att en sparad slumpad omgång bara fortsätter med samma frågor. De egna frågorna och kategorierna
 // räknas inte: de ändras medan spelet kör, och en sparad omgång som saknar en egen fråga lagas i game.js.
@@ -135,8 +143,8 @@ const D = load();
 const clients = new Set();
 const HISTORY = createHistory({ data: loadHistory(HISTORY_FILE), save: (H) => saveHistory(HISTORY_FILE, H) });
 const game = createGame({
-  boards: QUESTIONS, randInt: (n) => crypto.randomInt(n), newId: () => rnd(9), saved: D.game, same, countdownMs: COUNTDOWN * 1000,
-  bank: BANK, rand: () => crypto.randomInt(2 ** 32) / 2 ** 32,
+  boards: QUESTIONS, randInt: gameRandInt, newId: () => rnd(9), saved: D.game, same, countdownMs: COUNTDOWN * 1000,
+  bank: BANK, rand: gameRand,
   history: HISTORY,
   isOnline: (id) => [...clients].some((c) => (id === 'host' ? isHost(c.sid) : c.pid === id)),
   onChange: commit,
@@ -331,7 +339,7 @@ async function importApi(req, res) {
     return fail(res, 'Filen är inte en omgång från Frågekampen.', 'The file is not a Frågekampen round.');
   }
   const r = importRound(m, {
-    base: BASE, baseCats: BASE_CATS, own: OWN, ownCats: OWN_CATS, saved: SAVED, history: HISTORY.data(), rand: () => crypto.randomInt(2 ** 32) / 2 ** 32,
+    base: BASE, baseCats: BASE_CATS, own: OWN, ownCats: OWN_CATS, saved: SAVED, history: HISTORY.data(), rand: gameRand,
     newQid: () => `egen-${crypto.randomBytes(5).toString('hex')}`, newCatId: () => `egen-kat-${crypto.randomBytes(5).toString('hex')}`,
     newId: () => `sparad-${crypto.randomBytes(5).toString('hex')}`,
   });

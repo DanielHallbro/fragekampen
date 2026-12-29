@@ -328,6 +328,14 @@ function idleLimits(env = {}) {
   const num = (v, d) => (/^[1-9]\d{0,9}$/.test(String(v || '')) ? Number(v) : d);
   return { tvMs: num(env.FRAGEKAMPEN_IDLE_TV_MS, IDLE_TV_MS), activityMs: num(env.FRAGEKAMPEN_IDLE_ACTIVITY_MS, IDLE_ACTIVITY_MS), graceMs: AWAKE_GRACE_MS };
 }
+// Bara för tester: FRAGEKAMPEN_SEED=<heltal 0–4294967295> gör spelets slump förutsägbar. Returnerar null om den inte
+// är satt, { seed } om den är ett heltal, annars { error, error_en }. Bara siffror godtas (inga tecken, mellanslag eller decimaler).
+const SEED_MAX = 4294967295;
+function parseSeed(v) {
+  if (v === undefined || v === '') return null;
+  const ok = typeof v === 'string' && /^\d{1,10}$/.test(v) && Number(v) <= SEED_MAX;
+  return ok ? { seed: Number(v) } : { error: `FRAGEKAMPEN_SEED måste vara ett heltal från 0 till ${SEED_MAX}.`, error_en: `FRAGEKAMPEN_SEED must be a whole number from 0 to ${SEED_MAX}.` };
+}
 // Vad appen ska göra just nu. tvCount = anslutna TV-sidor, tvGoneAt = när den sista stängdes (eller när servern startade,
 // innan någon TV har anslutit; null medan en TV är ansluten), lastActivity = senaste spelhändelsen.
 // tvEver = någon TV-sida har varit ansluten sedan start (innan dess körs inte caffeinate alls).
@@ -341,5 +349,5 @@ function idleAction({ now, tvCount, tvGoneAt, lastActivity, tvEver = true, tvMs 
   return { awake, quit: null };
 }
 
-module.exports = { IDLE_TV_MS, IDLE_ACTIVITY_MS, AWAKE_GRACE_MS, idleLimits, idleAction, appMode, moveAppDialog, moveRefusedDialog, moveFailedDialog, MOVE_FAIL, testDialogAnswer,
+module.exports = { parseSeed, SEED_MAX, IDLE_TV_MS, IDLE_ACTIVITY_MS, AWAKE_GRACE_MS, idleLimits, idleAction, appMode, moveAppDialog, moveRefusedDialog, moveFailedDialog, MOVE_FAIL, testDialogAnswer,
   BUNDLE_ID, appBundle, appsDirFor, plistBundleId, imageMounted, trashName, movePlan, dialogArgs, dialogAnswer, isOurServer, shouldRotate, LOG_MAX, MOVE_QUIT, MOVE_GO_ON, MOVE_DO, dataPaths, expandHome, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip, DATA_DIR_NAME };

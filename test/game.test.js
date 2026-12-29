@@ -42,7 +42,7 @@ function press(t, g, id, extra) {
   return ok;
 }
 
-test('checkBoards godkänner fixturen och hittar fel', () => {
+test('checkBoards accepts the fixture and finds errors', () => {
   assert.equal(checkBoards(BOARDS), null);
   assert.match(checkBoards([]), /minst en omgång/);
   assert.match(checkBoards({}), /minst en omgång/);
@@ -66,7 +66,7 @@ test('checkBoards godkänner fixturen och hittar fel', () => {
   assert.match(checkBoards(dup), /Två omgångar/);
 });
 
-test('vanlig fråga: välj, öppna, buzza, rätt', (t) => {
+test('normal clue: select, open, buzz, right', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start(t);
   const [a, b] = s.ids;
@@ -99,7 +99,7 @@ test('vanlig fråga: välj, öppna, buzza, rätt', (t) => {
   assert.equal(s.S.phase, 'board');
 });
 
-test('fel svar låser spelaren och de andra får chansen', (t) => {
+test('a wrong answer locks the player and the others get the chance', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start(t);
   const [a, b, c] = s.ids;
@@ -128,7 +128,7 @@ test('fel svar låser spelaren och de andra får chansen', (t) => {
   assert.equal(s.S.clue.result, 'nobody');
 });
 
-test('tiden tar slut och TV:n kan döma när värden är borta', (t) => {
+test('time runs out, and the TV can judge when the host is gone', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start(t);
   s.run(HOST, 'select', { c: 1, r: 0 });
@@ -146,7 +146,7 @@ test('tiden tar slut och TV:n kan döma när värden är borta', (t) => {
   assert.equal(s.S.players[2].score, 200);
 });
 
-test('dubbla poäng och dubbeltryck', (t) => {
+test('double points and double presses', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start(t);
   // randInt ger alltid 0, så de två första rutorna i poolen blir dubbla: 0,2 och 0,3.
@@ -167,7 +167,7 @@ test('dubbla poäng och dubbeltryck', (t) => {
   assert.equal(s.run(HOST, 'select', { c: '0', r: 1 }), false, 'fel typ');
 });
 
-test('välj omgång i lobbyn, "spelad" och nytt spel går till omgång 2', (t) => {
+test('pick a round in the lobby, "played", and a new game goes to round 2', (t) => {
   const s = setup();
   s.S.host = 'hostsid';
   let v = s.g.view(TV);
@@ -215,7 +215,7 @@ test('välj omgång i lobbyn, "spelad" och nytt spel går till omgång 2', (t) =
   assert.deepEqual(s.g.view(HOST).fin.accept, ['Svar två'], 'en enda accept-text blir en lista');
 });
 
-test('slutfrågan hela vägen: insatser, svar, rättning, avslöjande, poäng', (t) => {
+test('the final all the way: bets, answers, judging, reveal, scores', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start(t, { players: ['Anna', 'Bert', 'Cilla', 'Dan'] });
   const [a, b, c, d] = s.ids;
@@ -302,7 +302,7 @@ test('slutfrågan hela vägen: insatser, svar, rättning, avslöjande, poäng', 
   assert.deepEqual(s.g.view(P(c)).ranks.map((r) => [r.id, r.place]), [[a, 1], [d, 2], [b, 3], [c, 4]]);
 });
 
-test('slutfrågan: inga läckor till spelare eller TV', (t) => {
+test('the final: no leaks to players or the TV', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start(t);
   const [a, b, c] = s.ids;
@@ -351,7 +351,7 @@ test('slutfrågan: inga läckor till spelare eller TV', (t) => {
   assert.equal(json(s.g.view(P(c))).includes('Slutsvar ett'), false, 'spelare får aldrig facit');
 });
 
-test('omstart mitt i slutfrågan behåller insatser och svar', (t) => {
+test('a restart in the middle of the final keeps bets and answers', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start(t);
   const [a, b] = s.ids;
@@ -390,7 +390,7 @@ test('omstart mitt i slutfrågan behåller insatser och svar', (t) => {
   assert.deepEqual(g3.state().players.map((p) => p.score), [0, 250, 100], 'Anna satsade allt och svarade inte');
 });
 
-test('ändrade frågor: spelarna är kvar, spelet börjar om i lobbyn', (t) => {
+test('changed questions: the players stay, the game restarts in the lobby', (t) => {
   const s = start(t);
   s.run(HOST, 'select', { c: 0, r: 0 });
   const saved = JSON.parse(json(s.S));
@@ -405,12 +405,12 @@ test('ändrade frågor: spelarna är kvar, spelet börjar om i lobbyn', (t) => {
   assert.equal(g.view(TV).clue, undefined);
 });
 
-test('lika poäng ger delad placering', () => {
+test('equal scores give a shared place', () => {
   assert.deepEqual(ranking([{ id: 'a', score: 300 }, { id: 'b', score: 500 }, { id: 'c', score: 500 }, { id: 'd', score: 100 }]).map((r) => [r.id, r.place]),
     [['b', 1], ['c', 1], ['a', 3], ['d', 4]]);
 });
 
-test('ogiltiga åtgärder avvisas', (t) => {
+test('invalid actions are refused', (t) => {
   const s = start(t);
   const [a] = s.ids;
   assert.equal(s.g.act(P(a), { type: 'select', c: 0, r: 0, seq: s.S.seq }), false, 'spelare styr inte');
@@ -425,7 +425,7 @@ test('ogiltiga åtgärder avvisas', (t) => {
   assert.equal(s.S.host, null);
 });
 
-test('Börja om helt nollar allt men behåller värden', () => {
+test('Start over resets everything but keeps the host', () => {
   const s = start();
   s.run(HOST, 'select', { c: 0, r: 0 });
   assert.equal(s.run(P(s.ids[0]), 'wipe'), false, 'spelare får inte nolla');
@@ -437,7 +437,7 @@ test('Börja om helt nollar allt men behåller värden', () => {
   assert.ok(s.g.join('Anna').isNew);
 });
 
-test('besvarade rutor minns vem som tog poängen', (t) => {
+test('answered squares remember who took the points', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start();
   s.run(HOST, 'select', { c: 0, r: 1 });
@@ -477,7 +477,7 @@ function assertFreshBoard(s) {
   assert.equal(s.g.view(HOST).practice, undefined);
 }
 
-test('genomgång, övningsfråga och sedan riktiga spelet', (t) => {
+test('rules, practice question and then the real game', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = startIntro(t);
   const [a, b] = s.ids;
@@ -542,7 +542,7 @@ test('genomgång, övningsfråga och sedan riktiga spelet', (t) => {
   assert.equal(s.g.view(TV).fresh, undefined, 'raden försvinner när första rutan väljs');
 });
 
-test('egen övningsfråga i questions.js', () => {
+test('own practice question in questions.js', () => {
   const own = JSON.parse(JSON.stringify(BOARDS));
   own[0].practice = { cat: 'Prov', q: 'Egen fråga', a: 'Eget svar', accept: ['Alt'] };
   assert.equal(checkBoards(own), null);
@@ -561,7 +561,7 @@ test('egen övningsfråga i questions.js', () => {
   assert.match(bad({ cat: 'X', q: 'F', a: 'S', fact: '' }), /övningsfrågan: fact/);
 });
 
-test('hoppa över genomgången går direkt till riktiga spelet', () => {
+test('skipping the rules goes straight to the real game', () => {
   const s = startIntro();
   s.run(HOST, 'next');
   assert.equal(s.g.act(P(s.ids[0]), { type: 'skipintro', seq: s.S.seq }), false, 'spelare får inte hoppa över');
@@ -571,7 +571,7 @@ test('hoppa över genomgången går direkt till riktiga spelet', () => {
   assertFreshBoard(s);
 });
 
-test('hoppa över övningen, även mitt i frågan', (t) => {
+test('skip the practice, even in the middle of the question', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   let s = startIntro(t);
   for (let i = 0; i < 4; i++) s.run(HOST, 'next');
@@ -593,7 +593,7 @@ test('hoppa över övningen, även mitt i frågan', (t) => {
   assert.equal(s.S.phase, 'board');
 });
 
-test('start utan genomgång fungerar som förut', () => {
+test('a start without the rules works as before', () => {
   const s = setup();
   s.S.host = 'hostsid';
   assert.ok(s.run(TV, 'start', { intro: false }));
@@ -609,7 +609,7 @@ test('start utan genomgång fungerar som förut', () => {
   assert.equal(s2.run(HOST, 'select', { practice: true }), false, 'ingen övningsruta på riktiga tavlan');
 });
 
-test('övningssvaret läcker inte till spelarna', (t) => {
+test('the practice answer does not leak to the players', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = startIntro(t);
   const [a, b] = s.ids;
@@ -628,7 +628,7 @@ test('övningssvaret läcker inte till spelarna', (t) => {
   }
 });
 
-test('omstart mitt i genomgången och mitt i övningen', (t) => {
+test('a restart in the middle of the rules and of the practice', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = startIntro(t);
   const [a, b] = s.ids;
@@ -675,7 +675,7 @@ test('omstart mitt i genomgången och mitt i övningen', (t) => {
   assert.equal(g.state().phase, 'practice');
 });
 
-test('ogiltiga åtgärder under genomgång och övning avvisas', (t) => {
+test('invalid actions during the rules and the practice are refused', (t) => {
   const s = startIntro(t);
   const [a] = s.ids;
   assert.equal(s.run(HOST, 'start', { intro: true }), false, 'redan startat');
@@ -707,7 +707,7 @@ test('ogiltiga åtgärder under genomgång och övning avvisas', (t) => {
   assert.equal(s2.S.phase, 'lobby');
 });
 
-test('Börja om helt och nytt spel rensar genomgång och övning', (t) => {
+test('Start over and a new game clear the rules and the practice', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = startIntro(t);
   s.run(HOST, 'next');
@@ -747,7 +747,7 @@ function enPairs(v, at = 'vy', out = []) {
   return out;
 }
 
-test('checkBoards godkänner engelska fält och hittar fel i dem', () => {
+test('checkBoards accepts English fields and finds errors in them', () => {
   const copy = () => JSON.parse(JSON.stringify(BOARDS));
   const ok = copy();
   ok[1].final.accept_en = 'One answer';
@@ -773,7 +773,7 @@ test('checkBoards godkänner engelska fält och hittar fel i dem', () => {
   }
 });
 
-test('genomgången finns på båda språken, med samma tider', () => {
+test('the rules exist in both languages, with the same times', () => {
   const S = slides(5000, 30000);
   assert.equal(S.length, 4);
   for (const x of S) {
@@ -791,7 +791,7 @@ test('genomgången finns på båda språken, med samma tider', () => {
   assert.match(JSON.stringify(S.map((x) => x.lines)), /30 sekunder/);
 });
 
-test('engelska följer med bara till den som får se den svenska texten', (t) => {
+test('English only goes to whoever may see the Swedish text', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = setup();
   s.S.host = 'hostsid';
@@ -860,7 +860,7 @@ test('engelska följer med bara till den som får se den svenska texten', (t) =>
   assert.equal(s.g.view(P(a)).fin.a_en, undefined, 'spelare får aldrig facit');
 });
 
-test('engelska som saknas blir svenska, även i slutfrågan och övningen', (t) => {
+test('missing English falls back to Swedish, also in the final and the practice', (t) => {
   const s = setup();
   s.S.host = 'hostsid';
   s.run(TV, 'pick', { b: 1 });
@@ -893,7 +893,7 @@ test('engelska som saknas blir svenska, även i slutfrågan och övningen', (t) 
   assert.deepEqual([oq.cat_en, oq.q_en, oq.a_en, oq.accept_en], ['Prov', 'Egen fråga', 'Eget svar', []]);
 });
 
-test('felen vid anslutning finns på båda språken', () => {
+test('the join errors exist in both languages', () => {
   const s = setup({ players: [] });
   for (const r of [s.g.join('   '), s.g.join('x'.repeat(15))]) assert.deepEqual(r, { error: 'Skriv ett namn på 1 till 14 tecken.', error_en: 'Enter a name of 1 to 14 characters.' });
   s.g.join('Anna');
@@ -933,7 +933,7 @@ function opened(c, cell = { c: 0, r: 0 }) {
   return c.S.clue.openAt;
 }
 
-test('reaktionstiden avgör: en snabbare buzz som kommer fram senare vinner inom fönstret', (t) => {
+test('reaction time decides: a faster buzz that arrives later wins within the window', (t) => {
   const c = clocked(t);
   const [a, b, cc] = c.ids;
   const openAt = opened(c);
@@ -959,7 +959,7 @@ test('reaktionstiden avgör: en snabbare buzz som kommer fram senare vinner inom
   assert.deepEqual(c.S.clue.late, [{ id: cc, rt: 10 }]);
 });
 
-test('påstådda reaktionstider rimlighetskontrolleras', (t) => {
+test('claimed reaction times are sanity-checked', (t) => {
   const c = clocked(t);
   const [a, b, cc] = c.ids;
   let openAt = opened(c);
@@ -995,7 +995,7 @@ test('påstådda reaktionstider rimlighetskontrolleras', (t) => {
   assert.ok(c.buzz(a, { pressedAt: c.S.clue.openAt + 100 }));
 });
 
-test('hundradelar avrundas som TV:n visar dem', () => {
+test('hundredths are rounded as the TV shows them', () => {
   // 0,205 s och 0,214 s blir båda 0,21 s. 0,216 s blir 0,22 s.
   assert.equal(hundredths(205), 21);
   assert.equal(hundredths(214), 21);
@@ -1005,7 +1005,7 @@ test('hundradelar avrundas som TV:n visar dem', () => {
   assert.equal(hundredths(1005), 101);
 });
 
-test('lika snabba på hundradelen: omtag med ny nedräkning, bara för de lika snabba', (t) => {
+test('a dead heat to the hundredth: a re-race with a new countdown, only for the tied players', (t) => {
   const c = clocked(t);
   const [a, b, cc] = c.ids;
   const openAt = opened(c);
@@ -1061,7 +1061,7 @@ test('lika snabba på hundradelen: omtag med ny nedräkning, bara för de lika s
   assert.equal(c.S.clue.buzz, cc);
 });
 
-test('olika hundradelar är inte lika: 0,214 s slår 0,216 s', (t) => {
+test('different hundredths are not a tie: 0.214 s beats 0.216 s', (t) => {
   const c = clocked(t);
   const [a, b] = c.ids;
   const openAt = opened(c);
@@ -1074,7 +1074,7 @@ test('olika hundradelar är inte lika: 0,214 s slår 0,216 s', (t) => {
   assert.equal(c.S.clue.rerace, null);
 });
 
-test('lika igen i omtaget: nytt omtag med bara de som var lika igen', (t) => {
+test('tied again in the re-race: a new re-race with only those tied again', (t) => {
   const c = clocked(t, { players: ['Anna', 'Bert', 'Cilla', 'Dan'] });
   const [a, b, cc, d] = c.ids;
   let openAt = opened(c);
@@ -1107,7 +1107,7 @@ test('lika igen i omtaget: nytt omtag med bara de som var lika igen', (t) => {
   assert.equal(c.S.turn, a);
 });
 
-test('ingen trycker i omtaget: tiden går ut som när ingen buzzar', (t) => {
+test('nobody presses in the re-race: time runs out as when nobody buzzes', (t) => {
   const c = clocked(t);
   const [a, b] = c.ids;
   const openAt = opened(c);
@@ -1126,7 +1126,7 @@ test('ingen trycker i omtaget: tiden går ut som när ingen buzzar', (t) => {
   assert.deepEqual(c.S.players.map((p) => p.score), [0, 0, 0]);
 });
 
-test('omtag på en ruta med dubbla poäng: den utslagna är fortfarande utslagen', (t) => {
+test('a re-race on a double square: the locked-out player stays locked out', (t) => {
   const c = clocked(t);
   const [a, b, cc] = c.ids;
   // Med randInt 0 blir 0,2 dubbel.
@@ -1158,7 +1158,7 @@ test('omtag på en ruta med dubbla poäng: den utslagna är fortfarande utslagen
   assert.deepEqual(c.S.players.map((p) => p.score), [-600, 600, 0]);
 });
 
-test('omtag i övningsfrågan', (t) => {
+test('a re-race in the practice question', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = startIntro(t);
   const [a, b] = s.ids;
@@ -1180,7 +1180,7 @@ test('omtag i övningsfrågan', (t) => {
   assert.equal(s.S.clue.buzz, b);
 });
 
-test('omtag som avbryts av en omstart: värden öppnar igen och bara de lika snabba får trycka', (t) => {
+test('a re-race interrupted by a restart: the host reopens and only the tied players may press', (t) => {
   const c = clocked(t);
   const [a, b, cc] = c.ids;
   const openAt = opened(c);
@@ -1210,7 +1210,7 @@ test('omtag som avbryts av en omstart: värden öppnar igen och bara de lika sna
   assert.equal(g3.state().clue.rerace, null);
 });
 
-test('ett tryck strax före öppningen förlorar mot ett senare', (t) => {
+test('a press just before the opening loses to a later one', (t) => {
   const c = clocked(t);
   const [a, b, cc] = c.ids;
   c.run(HOST, 'select', { c: 0, r: 0 });
@@ -1256,7 +1256,7 @@ test('ett tryck strax före öppningen förlorar mot ett senare', (t) => {
   assert.equal(c.buzz(b, { pressedAt: c.S.clue.openAt + 100 }), false);
 });
 
-test('servern öppnar själv om timern inte hunnit slå till', (t) => {
+test('the server opens by itself if the timer has not fired yet', (t) => {
   const c = clocked(t);
   const [a] = c.ids;
   c.run(HOST, 'select', { c: 0, r: 0 });
@@ -1272,7 +1272,7 @@ test('servern öppnar själv om timern inte hunnit slå till', (t) => {
   assert.deepEqual(c.S.clue.race, [{ id: a, rt: 5 }]);
 });
 
-test('spärren för tidiga tryck gäller också när ett fel svar öppnar igen', (t) => {
+test('the early-press lock also applies when a wrong answer reopens', (t) => {
   const c = clocked(t);
   const [a, b, cc] = c.ids;
   let openAt = opened(c);
@@ -1304,7 +1304,7 @@ test('spärren för tidiga tryck gäller också när ett fel svar öppnar igen',
   assert.ok(c.buzz(cc, { pressedAt: c.S.clue.openAt + 40 }));
 });
 
-test('alla tider skickas som absoluta servertider, med svarstid efter buzzen', (t) => {
+test('all times are sent as absolute server times, with an answer time after the buzz', (t) => {
   const c = clocked(t);
   const [a, b] = c.ids;
   c.run(HOST, 'select', { c: 0, r: 0 });
@@ -1345,7 +1345,7 @@ test('alla tider skickas som absoluta servertider, med svarstid efter buzzen', (
   assert.equal(g2.view(TV).clue.buzz, a);
 });
 
-test('sparat spel från förra versionen går att läsa', (t) => {
+test('a saved game from the previous version can be read', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start(t);
   s.run(HOST, 'select', { c: 0, r: 1 });
@@ -1368,7 +1368,7 @@ test('sparat spel från förra versionen går att läsa', (t) => {
   assert.ok(g2.act(HOST, { type: 'judge', ok: true, seq: g2.state().seq }));
 });
 
-test('dubbla rutor syns först när de väljs, och då för alla', (t) => {
+test('double squares only show when chosen, and then to everyone', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start(t);
   const [a] = s.ids;
@@ -1420,7 +1420,7 @@ function tieBuzz(t, s, id) {
   assert.equal(s.S.phase, 'buzzed');
 }
 
-test('skiljefråga: två delar förstaplatsen och en svarar rätt', (t) => {
+test('tiebreaker: two share first place and one answers right', (t) => {
   const s = tieStart(t, [500, 500, 100]);
   const [a, b, c] = s.ids;
   assert.equal(s.S.phase, 'tiebreak');
@@ -1456,7 +1456,7 @@ test('skiljefråga: två delar förstaplatsen och en svarar rätt', (t) => {
   assert.equal(s.S.tie, null);
 });
 
-test('skiljefråga: den första svarar fel, den andra rätt', (t) => {
+test('tiebreaker: the first answers wrong, the second right', (t) => {
   const s = tieStart(t, [300, 800, 800]);
   const [a, b, c] = s.ids;
   assert.deepEqual(s.S.tie.ids, [b, c]);
@@ -1475,7 +1475,7 @@ test('skiljefråga: den första svarar fel, den andra rätt', (t) => {
   assert.deepEqual(s.S.players.map((p) => p.score), [300, 800, 800]);
 });
 
-test('skiljefråga: alla fel, tiden ute eller överhoppad ger nästa fråga, och sedan delad seger', (t) => {
+test('tiebreaker: all wrong, time up or skipped gives the next question, and then a shared win', (t) => {
   const own = JSON.parse(JSON.stringify(BOARDS));
   own[0].tiebreak = [{ q: 'Egen skiljefråga', a: 'Eget svar', q_en: 'Own tiebreaker' }];
   const s = tieStart(t, [700, 700, 0], { boards: own });
@@ -1509,7 +1509,7 @@ test('skiljefråga: alla fel, tiden ute eller överhoppad ger nästa fråga, och
   assert.deepEqual(s.g.view(TV).ranks.map((r) => r.place), [1, 1, 3], 'delad seger');
 });
 
-test('skiljefråga: tre delar förstaplatsen, och värden kan avsluta med delad seger', (t) => {
+test('tiebreaker: three share first place, and the host can end with a shared win', (t) => {
   const s = tieStart(t, [400, 400, 400, 100], { players: ['Anna', 'Bert', 'Cilla', 'Dan'] });
   const [a, b, c, d] = s.ids;
   assert.deepEqual(s.S.tie.ids, [a, b, c]);
@@ -1538,7 +1538,7 @@ test('skiljefråga: tre delar förstaplatsen, och värden kan avsluta med delad 
   assert.equal(s2.run(HOST, 'tieshare'), false, 'redan slut');
 });
 
-test('ingen delad förstaplats: direkt till slutet', (t) => {
+test('no shared first place: straight to the end', (t) => {
   const s = tieStart(t, [900, 500, 500]);
   assert.equal(s.S.phase, 'end');
   assert.equal(s.S.tie, null);
@@ -1547,7 +1547,7 @@ test('ingen delad förstaplats: direkt till slutet', (t) => {
   assert.deepEqual(s.g.view(TV).ranks.map((r) => r.place), [1, 2, 2]);
 });
 
-test('omstart mitt i skiljefrågan', (t) => {
+test('a restart in the middle of the tiebreaker', (t) => {
   const s = tieStart(t, [600, 600, 0]);
   const [a, b] = s.ids;
   const again = (S) => createGame({ boards: BOARDS, saved: JSON.parse(json(S)), randInt: () => 0, newId: () => 'x', isOnline: () => true, onChange: () => {} });
@@ -1584,7 +1584,7 @@ test('omstart mitt i skiljefrågan', (t) => {
   assert.equal(g.state().phase, 'tiebreak');
 });
 
-test('checkBoards kontrollerar skiljefrågorna', () => {
+test('checkBoards checks the tiebreakers', () => {
   const copy = () => JSON.parse(JSON.stringify(BOARDS));
   const ok = copy();
   ok[0].tiebreak = [{ q: 'Fråga', a: 'Svar', accept: 'Alt', fact: 'Fakta', q_en: 'Question', a_en: 'Answer', accept_en: ['A', 'B'], fact_en: 'Fact' }, { q: 'Två', a: 'Svar två' }];
@@ -1609,7 +1609,7 @@ test('checkBoards kontrollerar skiljefrågorna', () => {
   for (const x of TIEBREAK) assert.ok(x.q_en && x.a_en && x.fact_en && !/\d/.test(x.a + x.a_en));
 });
 
-test('ett tryck från en gammal öppning låser inte i nästa nedräkning', (t) => {
+test('a press from an old opening does not lock in the next countdown', (t) => {
   const c = clocked(t);
   const [a, b] = c.ids;
   const old = opened(c);
@@ -1635,7 +1635,7 @@ test('ett tryck från en gammal öppning låser inte i nästa nedräkning', (t) 
   assert.deepEqual(c.S.clue.early, []);
 });
 
-test('ett tryck som själv öppnar knapparna sprids även om det avvisas', (t) => {
+test('a press that opens the buttons itself is broadcast even if it is refused', (t) => {
   const c = clocked(t);
   const [a] = c.ids;
   c.run(HOST, 'select', { c: 0, r: 0 });
@@ -1652,7 +1652,7 @@ test('ett tryck som själv öppnar knapparna sprids även om det avvisas', (t) =
 
 // Alla tider efter buzzen: insamlingen, sena tryck och för tidiga tryck
 
-test('för tidiga tryck syns för alla när buzzen är avgjord, per öppning', (t) => {
+test('early presses show to everyone once the buzz is decided, per opening', (t) => {
   const c = clocked(t);
   const [a, b, cc] = c.ids;
   c.run(HOST, 'select', { c: 0, r: 0 });
@@ -1711,7 +1711,7 @@ test('för tidiga tryck syns för alla när buzzen är avgjord, per öppning', (
   assert.deepEqual([c.S.clue.race, c.S.clue.late, c.S.clue.early, c.S.clue.prev], [[], [], [], null]);
 });
 
-test('sena giltiga tryck visas men ändrar aldrig vem som vann', (t) => {
+test('late valid presses are shown but never change who won', (t) => {
   const c = clocked(t, { players: ['Anna', 'Bert', 'Cilla', 'Dan'] });
   const [a, b, cc, d] = c.ids;
   c.run(HOST, 'select', { c: 0, r: 0 });
@@ -1757,7 +1757,7 @@ test('sena giltiga tryck visas men ändrar aldrig vem som vann', (t) => {
   assert.equal(c.buzz(d, { pressedAt: o2 + 1500 }), false);
 });
 
-test('tiderna efter buzzen innehåller inget om frågan eller svaret', (t) => {
+test('the times after the buzz contain nothing about the question or the answer', (t) => {
   const c = clocked(t);
   const [a, b, cc] = c.ids;
   c.run(HOST, 'select', { c: 0, r: 0 });
@@ -1793,7 +1793,7 @@ test('tiderna efter buzzen innehåller inget om frågan eller svaret', (t) => {
   assert.deepEqual(c.g.view(TV).clue.prev, { race: [{ id: a, rt: 150 }], late: [{ id: b, rt: 420 }], earlyIds: [cc] });
 });
 
-test('skiljefrågan visar också alla tider, men bara för dem som delar förstaplatsen', (t) => {
+test('the tiebreaker also shows all times, but only for those sharing first place', (t) => {
   const s = tieStart(t, [500, 500, 100]);
   const [a, b, c] = s.ids;
   s.run(HOST, 'next');
@@ -1812,7 +1812,7 @@ test('skiljefrågan visar också alla tider, men bara för dem som delar första
   assert.equal(s.g.view(P(c)).clue.myRt, undefined);
 });
 
-test('sparat spel utan de nya fälten för tiderna går att läsa', (t) => {
+test('a saved game without the new time fields can be read', (t) => {
   const c = clocked(t);
   const [a] = c.ids;
   const openAt = opened(c);
@@ -1826,7 +1826,7 @@ test('sparat spel utan de nya fälten för tiderna går att läsa', (t) => {
   assert.deepEqual([v.late, v.prev, v.race], [[], null, [{ id: a, rt: 90 }]]);
 });
 
-test('Glöm spelade omgångar tar bara bort markeringarna', () => {
+test('Forget played rounds only removes the marks', () => {
   const s = start();
   assert.ok(s.S.played.length);
   s.S.phase = 'lobby'; s.S.seq++;
@@ -1846,14 +1846,12 @@ const { createHistory, loadHistory, saveHistory } = require('../history.js');
 const BANK = require('./fixture-bank.js');
 const ROOT = path.join(__dirname, '..');
 // Slump som går att upprepa.
-function seeded(seed) {
-  let a = seed >>> 0;
-  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
+// Samma slumpgenerator med frö som servern använder med FRAGEKAMPEN_SEED.
+const { seeded } = require('../game.js');
 const byId = new Map(BANK.questions.map((q) => [q.id, q]));
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
-test('flytten till banken: varje omgång är exakt som före flytten', () => {
+test('the move to the bank: every round is exactly as before the move', () => {
   const r = loadAll(ROOT);
   assert.equal(r.error, undefined);
   assert.equal(checkBoards(r.boards), null);
@@ -1874,7 +1872,7 @@ test('flytten till banken: varje omgång är exakt som före flytten', () => {
   assert.ok(r.bank.questions.every((q) => q.src), 'varje fråga har en källa');
 });
 
-test('checkBank godkänner banken och hittar fel', () => {
+test('checkBank accepts the bank and finds errors', () => {
   assert.equal(checkBank(BANK), null);
   const bad = (fix, re) => {
     const b = clone(BANK);
@@ -1911,7 +1909,7 @@ test('checkBank godkänner banken och hittar fel', () => {
   assert.match(checkBank(f), /^bank\/test\.js, geo-21: level/);
 });
 
-test('omgångar som pekar på banken slås upp, och fel id ger ett tydligt fel', () => {
+test('rounds that point into the bank are resolved, and a wrong id gives a clear error', () => {
   const raw = [{ name: 'Test', categories: [{ name: 'G', clues: ['geo-11', 'geo-21', 'geo-31', 'geo-41', { q: 'direkt', a: 'svar' }] }], final: 'fin-3', tiebreak: ['tie-1'] }];
   const r = resolveBoards(raw, BANK);
   assert.deepEqual(r.boards[0].categories[0].clues[0], { id: 'geo-11', q: 'geo fråga 11', a: 'geo svar 11', q_en: 'geo question 11', a_en: 'geo answer 11' });
@@ -1927,7 +1925,7 @@ test('omgångar som pekar på banken slås upp, och fel id ger ett tydligt fel',
   assert.match(resolveBoards(wrong, BANK).error, /Test, G, fråga 2: "fin-1" är inte en vanlig fråga/);
 });
 
-test('effektiv nivå flyttas efter statistiken, med namngivna gränser', () => {
+test('the effective level moves with the statistics, with named thresholds', () => {
   const q = { level: 3 };
   assert.equal(effLevel(q), 3);
   assert.equal(effLevel(q, { asked: STAT_MIN_ASKED - 1, correct: 0 }), 3, 'för få gånger');
@@ -1938,7 +1936,7 @@ test('effektiv nivå flyttas efter statistiken, med namngivna gränser', () => {
   assert.equal(effLevel({ level: 1 }, { asked: 3, correct: 3 }), 1, 'aldrig under 1');
 });
 
-test('slumpad tavla: sex kategorier, nivå 1 till 5, inga dubbletter, och samma slump ger samma tavla', () => {
+test('random board: six categories, levels 1 to 5, no duplicates, and the same randomness gives the same board', () => {
   const { board, missing } = makeBoard({ bank: BANK, rand: seeded(1) });
   assert.deepEqual(missing, []);
   assert.equal(board.name, 'Slumpad omgång');
@@ -1962,7 +1960,7 @@ test('slumpad tavla: sex kategorier, nivå 1 till 5, inga dubbletter, och samma 
   assert.equal(checkBoards(resolveBoards([board], BANK).boards), null);
 });
 
-test('slumpad tavla: valda kategorier först, taggfilter och blandad publik', () => {
+test('random board: chosen categories first, tag filter and a mixed audience', () => {
   const { board } = makeBoard({ bank: BANK, cats: ['djur', 'mus'], rand: seeded(3) });
   assert.deepEqual(board.categories.slice(0, 2).map((c) => c.cat), ['djur', 'mus']);
   assert.deepEqual(makeBoard({ bank: BANK, cats: ['tom'], rand: seeded(3) }).missing, ['tom']);
@@ -1978,7 +1976,7 @@ test('slumpad tavla: valda kategorier först, taggfilter och blandad publik', ()
   }
 });
 
-test('slumpad tavla: kategorier som liknar varandra hamnar inte på samma tavla, utom om man valt dem själv', () => {
+test('random board: similar categories do not end up on the same board, unless picked by hand', () => {
   const { OVERLAP } = require('../bank.js');
   const r = loadAll(ROOT);
   for (let seed = 1; seed <= 300; seed++) {
@@ -1994,7 +1992,7 @@ test('slumpad tavla: kategorier som liknar varandra hamnar inte på samma tavla,
   }
 });
 
-test(`slumpad tavla: inga frågor från de senaste ${RECENT_ROUNDS} omgångarna`, () => {
+test(`random board: no questions from the last ${RECENT_ROUNDS} rounds`, () => {
   const H = createHistory();
   const a = makeBoard({ bank: BANK, rand: seeded(5), history: H.data() }).board;
   H.start(boardIds(a));
@@ -2014,7 +2012,7 @@ test(`slumpad tavla: inga frågor från de senaste ${RECENT_ROUNDS} omgångarna`
   assert.ok(d.categories.flatMap((x) => x.clues).some((id) => aClues.has(id)));
 });
 
-test('slumpad tavla: tunn bank ger så många kategorier som går, tom bank ger ett fel', () => {
+test('random board: a thin bank gives as many categories as it can, an empty bank gives an error', () => {
   const thin = { cats: BANK.cats, questions: BANK.questions.filter((q) => q.kind !== 'clue' || ['geo', 'mus'].includes(q.cats[0])) };
   const { board } = makeBoard({ bank: thin, rand: seeded(9) });
   assert.deepEqual(board.categories.map((c) => c.cat).sort(), ['geo', 'mus']);
@@ -2040,7 +2038,30 @@ function bankGame({ saved, same, bank = BANK, history = createHistory(), rand = 
   return { g, S, run, history };
 }
 
-test('historiken: kurerade omgångar stämplas, rutorna räknas och nollställning behåller statistiken', (t) => {
+test('seed: the same seed gives the same numbers, random round and doubles, another seed other numbers', () => {
+  const take = (r, n) => Array.from({ length: n }, r);
+  assert.deepEqual(take(seeded(12345), 20), take(seeded(12345), 20));
+  assert.notDeepEqual(take(seeded(12345), 20), take(seeded(12346), 20));
+  assert.ok(take(seeded(0), 1000).every((x) => x >= 0 && x < 1), '0 <= x < 1');
+  assert.deepEqual(take(seeded(2 ** 32 + 7), 5), take(seeded(7), 5), 'fröet räknas som ett 32-bitars heltal');
+  // Som i server.js: rand och randInt delar samma ström.
+  const play = (seed) => {
+    const rand = seeded(seed);
+    const s = bankGame({ rand });
+    s.g.act(TV, { type: 'random', seq: s.S.seq });
+    const rnd = JSON.parse(JSON.stringify(s.S.rnd));
+    let n = 0;
+    const g = createGame({ boards: BOARDS, bank: BANK, rand, randInt: (k) => Math.floor(rand() * k), newId: () => `p${++n}`, isOnline: () => true, onChange: () => {} });
+    g.join('Anna'); g.join('Bert'); g.state().host = 'h';
+    g.act(TV, { type: 'start', seq: g.state().seq });
+    return { rnd, doubles: g.state().doubles, turn: g.state().turn };
+  };
+  assert.deepEqual(play(99), play(99));
+  assert.ok(play(99).rnd && play(99).doubles.length === 2);
+  assert.ok([1, 2, 3, 4, 5].some((x) => JSON.stringify(play(x)) !== JSON.stringify(play(99))), 'andra frön ger något annat');
+});
+
+test('history: curated rounds are stamped, squares are counted and a reset keeps the statistics', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = bankGame();
   const H = s.history.data();
@@ -2088,7 +2109,7 @@ test('historiken: kurerade omgångar stämplas, rutorna räknas och nollställni
   assert.equal(s.history.data().stats['geo-21'].asked, 1);
 });
 
-test('historiken sparas i en egen fil med läsrätt bara för ägaren', () => {
+test('the history is saved in a file of its own, readable only by the owner', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-hist-')), file = path.join(dir, 'history.json');
   assert.deepEqual(loadHistory(file), { v: 1, round: 0, used: {}, stats: {} });
   const H = createHistory({ save: (x) => saveHistory(file, x) });
@@ -2102,7 +2123,7 @@ test('historiken sparas i en egen fil med läsrätt bara för ägaren', () => {
   assert.deepEqual(loadHistory(file), { v: 1, round: 2, used: { b: 2 }, stats: {} }, 'orimliga värden tas bort');
 });
 
-test('Slumpad omgång i lobbyn: väljs, startas, stämplas och fortsätter efter omstart', (t) => {
+test('random round in the lobby: chosen, started, stamped and resumed after a restart', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = bankGame();
   assert.ok(s.run(HOST, 'random'));
@@ -2161,7 +2182,7 @@ test('Slumpad omgång i lobbyn: väljs, startas, stämplas och fortsätter efter
   assert.equal(r.g.view(TV).boards.length, 1);
 });
 
-test('Slumpad omgång: tunn bank ger färre kategorier, slut på frågor ger ett meddelande, okända id i sparat spel försvinner', () => {
+test('random round: a thin bank gives fewer categories, running out of questions gives a message, unknown ids in a saved game disappear', () => {
   const s = bankGame({ bank: { cats: BANK.cats, questions: BANK.questions.filter((q) => q.kind !== 'clue' || ['geo', 'mus'].includes(q.cats[0])) } });
   assert.ok(s.run(TV, 'random'));
   assert.equal(s.S.rnd.categories.length, 2);
@@ -2211,7 +2232,7 @@ const ider = () => { let n = 0; return () => `egen-t${++n}`; };
 const OWN_OPTS = () => ({ cats: BANK.cats, base: BANK.questions, newId: ider() });
 const GOOD = { cats: ['geo'], level: 2, tag: 'ung', q: '  Vilken  färg har\u0007 himlen? ', a: 'Blå', accept: 'blått, ljusblå ,, ', fact: 'Ljuset sprids.', q_en: 'What colour is the sky?', a_en: 'Blue' };
 
-test('egna frågor: en bra fråga får taggen egen, ett id och tvättad text', () => {
+test('own questions: a good question gets the tag egen, an id and cleaned text', () => {
   const r = normalizeOwn(GOOD, { ...OWN_OPTS(), own: [] });
   assert.equal(r.error, undefined, r.error);
   assert.deepEqual(r.question, { id: 'egen-t1', kind: 'clue', cats: ['geo'], tags: ['ung', 'egen'], level: 2, q: 'Vilken färg har himlen?', a: 'Blå',
@@ -2226,7 +2247,7 @@ test('egna frågor: en bra fråga får taggen egen, ett id och tvättad text', (
   assert.equal(normalizeOwn({ cats: ['geo'], level: '4', q: 'Q', a: 'A' }, { ...OWN_OPTS(), own: [] }).question.level, 4);
 });
 
-test('egna frågor: dåliga fält avvisas med fel på båda språken', () => {
+test('own questions: bad fields are refused with errors in both languages', () => {
   const opts = { ...OWN_OPTS(), own: [] };
   const no = (fix, re) => {
     const r = normalizeOwn(typeof fix === 'function' ? fix({ ...GOOD }) : fix, opts);
@@ -2259,7 +2280,7 @@ test('egna frågor: dåliga fält avvisas med fel på båda språken', () => {
   no((x) => ({ ...x, id: 'geo-11' }), /finns inte längre/, 'en fråga ur bank/*.js går inte att ändra');
 });
 
-test('egna frågor: unika id, ändra, ta bort, tak och varning för samma svar', () => {
+test('own questions: unique ids, edit, delete, cap and a warning for the same answer', () => {
   // newId som först ger ett id som redan finns.
   const ids = ['geo-11', 'egen-a', 'egen-a', 'egen-b'];
   const opts = { cats: BANK.cats, base: BANK.questions, newId: () => ids.shift() };
@@ -2287,7 +2308,7 @@ test('egna frågor: unika id, ändra, ta bort, tak och varning för samma svar',
   assert.equal(upsertOwn(full, { ...GOOD, id: 'egen-f7' }, OWN_OPTS()).question.id, 'egen-f7');
 });
 
-test('egna frågor: filen är JSON med läsrätt bara för ägaren, och läses in med banken', () => {
+test('own questions: the file is JSON readable only by the owner, and is loaded with the bank', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-egna-')), file = path.join(dir, 'egna.json');
   const opts = { cats: BANK.cats, base: BANK.questions };
   assert.deepEqual(loadOwn(file, opts), { own: [], cats: [] }, 'ingen fil, inga egna frågor');
@@ -2330,7 +2351,7 @@ function ownBank() {
 }
 const cluesOf = (rnd) => rnd.categories.flatMap((c) => c.clues);
 
-test('kategoriväljaren: valda kategorier i ordning, Slumpa resten och filter', () => {
+test('category picker: chosen categories in order, fill the rest and filters', () => {
   const bank = ownBank(), s = bankGame({ bank });
   // Bara de valda kategorierna, i den ordning de valdes. Omgången blir vald i lobbyn.
   assert.ok(s.run(TV, 'build', { cats: ['sport', 'mus', 'his'] }));
@@ -2376,7 +2397,7 @@ test('kategoriväljaren: valda kategorier i ordning, Slumpa resten och filter', 
   assert.deepEqual(Object.keys(s.history.data().used).sort(), boardIds(s.S.rnd).sort());
 });
 
-test('kategoriväljaren: en kategori som inte går att fylla ger ett tydligt meddelande och ingen omgång', () => {
+test('category picker: a category that cannot be filled gives a clear message and no round', () => {
   const bank = ownBank(), s = bankGame({ bank });
   assert.ok(s.run(TV, 'build', { cats: ['geo', 'tom'] }));
   assert.equal(s.S.rnd, null);
@@ -2406,7 +2427,7 @@ test('kategoriväljaren: en kategori som inte går att fylla ger ett tydligt med
   assert.equal(s.run(TV, 'build', { cats: ['geo'] }), false, 'bara i lobbyn');
 });
 
-test('en borttagen egen fråga i en sparad omgång byts ut, och spelet kraschar inte', (t) => {
+test('a deleted own question in a saved round is replaced, and the game does not crash', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const bank = ownBank(), s = bankGame({ bank });
   // Två egna 300-frågor i geo, så att den ena kan ersätta den andra.
@@ -2457,17 +2478,17 @@ const { OWN_FILE } = require('../bank.js');
 const katIds = () => { let n = 0; return () => `egen-kat-${(++n).toString(16).padStart(2, '0')}`; };
 const KAT_OPTS = () => ({ base: BANK.cats, newId: katIds() });
 
-test('egna kategorier: namn tvättas, engelska är valfri, dubbletter mot banken och egna avvisas, och taket gäller', () => {
-  let r = upsertCat([], { sv: '  Familjen\u0007  och\tvänner ', en: 'Family & friends' }, KAT_OPTS());
+test('own categories: names are cleaned, English is optional, duplicates of bank and own names are refused, and the cap applies', () => {
+  let r = upsertCat([], { sv: '  Kategori\u0007  A\toch B ', en: 'Category A & B' }, KAT_OPTS());
   assert.equal(r.error, undefined, r.error);
-  assert.deepEqual(r.category, { id: 'egen-kat-01', sv: 'Familjen och vänner', en: 'Family & friends' });
+  assert.deepEqual(r.category, { id: 'egen-kat-01', sv: 'Kategori A och B', en: 'Category A & B' });
   let list = r.cats;
-  r = upsertCat(list, { sv: 'Grannarna', en: '  ' }, { ...KAT_OPTS(), newId: () => 'egen-kat-02' });
-  assert.deepEqual(r.category, { id: 'egen-kat-02', sv: 'Grannarna' }, 'tom engelska sparas inte');
+  r = upsertCat(list, { sv: 'Kategori B', en: '  ' }, { ...KAT_OPTS(), newId: () => 'egen-kat-02' });
+  assert.deepEqual(r.category, { id: 'egen-kat-02', sv: 'Kategori B' }, 'tom engelska sparas inte');
   list = r.cats;
   // I spelet får en kategori utan engelska det svenska namnet, och egna är märkta.
   const cats = catMap(BANK.cats, list);
-  assert.deepEqual(cats['egen-kat-02'], { sv: 'Grannarna', en: 'Grannarna', own: true });
+  assert.deepEqual(cats['egen-kat-02'], { sv: 'Kategori B', en: 'Kategori B', own: true });
   assert.deepEqual(cats.geo, BANK.cats.geo);
   assert.equal(BANK.cats['egen-kat-02'], undefined, 'bankens kategorier ändras inte');
   const no = (input, re, l = list, opts = KAT_OPTS()) => {
@@ -2487,14 +2508,14 @@ test('egna kategorier: namn tvättas, engelska är valfri, dubbletter mot banken
   no({ sv: 'geography' }, /redan en kategori/);
   no({ sv: 'Ny', en: 'music' }, /redan en kategori som heter music/);
   // Samma namn som en annan egen kategori.
-  no({ sv: 'familjen OCH vänner' }, /redan en kategori/);
-  no({ sv: 'Annat', en: 'FAMILY & FRIENDS' }, /redan en kategori/);
-  no({ sv: 'grannarna' }, /redan en kategori/, list, KAT_OPTS());
-  no({ id: 'egen-kat-01', sv: 'Grannarna' }, /redan en kategori/);
+  no({ sv: 'kategori a OCH b' }, /redan en kategori/);
+  no({ sv: 'Annat', en: 'CATEGORY A & B' }, /redan en kategori/);
+  no({ sv: 'kategori b' }, /redan en kategori/, list, KAT_OPTS());
+  no({ id: 'egen-kat-01', sv: 'Kategori B' }, /redan en kategori/);
   // Byta namn: samma id, och det egna gamla namnet räknas inte som dubblett.
-  r = upsertCat(list, { id: 'egen-kat-01', sv: 'familjen och vänner', en: 'Family' }, KAT_OPTS());
+  r = upsertCat(list, { id: 'egen-kat-01', sv: 'kategori a och b', en: 'Category' }, KAT_OPTS());
   assert.deepEqual(r.cats.map((c) => c.id), ['egen-kat-01', 'egen-kat-02']);
-  assert.deepEqual(r.cats[0], { id: 'egen-kat-01', sv: 'familjen och vänner', en: 'Family' });
+  assert.deepEqual(r.cats[0], { id: 'egen-kat-01', sv: 'kategori a och b', en: 'Category' });
   // Fel fält, okänt id, och id som inte går att skapa.
   no({ sv: 'X', tags: [] }, /Okänt fält: tags/);
   no(null, /objekt/);
@@ -2514,7 +2535,7 @@ test('egna kategorier: namn tvättas, engelska är valfri, dubbletter mot banken
 function katBank() {
   let list = [], own = [];
   const ko = KAT_OPTS();
-  list = upsertCat(list, { sv: 'Familjen', en: 'The family' }, ko).cats;
+  list = upsertCat(list, { sv: 'Kategori A', en: 'Category A' }, ko).cats;
   list = upsertCat(list, { sv: 'Halvkategori' }, ko).cats;
   const [fam, half] = list;
   const qo = { cats: catMap(BANK.cats, list), base: BANK.questions, newId: ider() };
@@ -2528,9 +2549,9 @@ function katBank() {
   return { bank: { cats: qo.cats, questions: [...BANK.questions, ...own] }, list, own, fam, half, qo };
 }
 
-test('egna kategorier: en egen fråga får använda egna och bankens kategorier, men bank/*.js får aldrig använda egna', () => {
+test('own categories: an own question may use own and bank categories, but bank/*.js may never use own ones', () => {
   const K = katBank();
-  const r = upsertOwn(K.own, { cats: [K.fam.id, 'geo'], level: 3, q: 'Vem lagar julmaten?', a: 'Mormor' }, K.qo);
+  const r = upsertOwn(K.own, { cats: [K.fam.id, 'geo'], level: 3, q: 'Vilken testfråga är det här?', a: 'Testsvar tre' }, K.qo);
   assert.equal(r.error, undefined, r.error);
   assert.deepEqual(r.question.cats, [K.fam.id, 'geo']);
   // Utan de egna kategorierna finns den inte att välja.
@@ -2548,7 +2569,7 @@ test('egna kategorier: en egen fråga får använda egna och bankens kategorier,
   fs.writeFileSync(path.join(dir, 'bank', 'a.js'), `module.exports = ${JSON.stringify([{ ...bankQ, cats: ['egen-kat-ab'] }])};\n`);
   fs.writeFileSync(path.join(dir, 'questions.js'), 'module.exports = [];\n');
   const egna = path.join(dir, 'egna.json');
-  saveOwn(egna, [], [{ id: 'egen-kat-ab', sv: 'Familjen' }]);
+  saveOwn(egna, [], [{ id: 'egen-kat-ab', sv: 'Kategori A' }]);
   assert.match(loadAll(dir, { egnaFile: egna }).error, /bank\/a\.js, geo-99: kategorin "egen-kat-ab" finns inte i de egna kategorierna/);
   // Och bank/categories.js får inte ta ett id som är till för egna kategorier. Ny mapp, eftersom require minns filerna.
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'fk-kat-'));
@@ -2559,7 +2580,7 @@ test('egna kategorier: en egen fråga får använda egna och bankens kategorier,
   assert.match(loadAll(dir2, { egnaFile: egna }).error, /egen-kat-cd.*egna kategorier/);
 });
 
-test('egna kategorier: borttagning vägras när en fråga använder den, och en fil med v1 läses och sparas som v2', () => {
+test('own categories: deletion is refused while a question uses it, and a v1 file is read and saved as v2', () => {
   const K = katBank();
   let r = deleteCat(K.list, K.fam.id, K.own);
   assert.match(r.error, /används av 5 frågor\. Flytta dem till en annan kategori eller ta bort dem först/);
@@ -2603,28 +2624,28 @@ test('egna kategorier: borttagning vägras när en fråga använder den, och en 
   const all = loadAll(ROOT, { egnaFile: file });
   assert.equal(all.error, undefined, all.error);
   assert.deepEqual(all.ownCats, K.list);
-  assert.deepEqual(all.bank.cats[K.fam.id], { sv: 'Familjen', en: 'The family', own: true });
+  assert.deepEqual(all.bank.cats[K.fam.id], { sv: 'Kategori A', en: 'Category A', own: true });
   assert.equal(all.baseCats[K.fam.id], undefined);
   assert.equal(Object.keys(all.bank.cats).length, Object.keys(all.baseCats).length + 2);
   assert.equal(loadAll(ROOT).bank.cats, loadAll(ROOT).baseCats);
 });
 
-test('egna kategorier: väljaren, Bara egna frågor, Slumpa resten, build och Slumpad omgång', () => {
+test('own categories: the picker, own questions only, fill the rest, build and random round', () => {
   const K = katBank(), s = bankGame({ bank: K.bank });
   // Antalen: egna kategorier är märkta och räknas per nivå och filter som de andra.
   const n = Object.fromEntries(catCounts({ bank: K.bank, history: s.history.data() }).map((c) => [c.id, c]));
   assert.equal(n[K.fam.id].own, true);
   assert.equal(n.geo.own, undefined);
-  assert.deepEqual([n[K.fam.id].sv, n[K.fam.id].en, n[K.half.id].en], ['Familjen', 'The family', 'Halvkategori']);
+  assert.deepEqual([n[K.fam.id].sv, n[K.fam.id].en, n[K.half.id].en], ['Kategori A', 'Category A', 'Halvkategori']);
   assert.deepEqual(n[K.fam.id].n['|0'], [1, 1, 1, 1, 1]);
   assert.deepEqual(n[K.fam.id].n['|1'], [1, 1, 1, 1, 1]);
   assert.deepEqual(n[K.half.id].n['|1'], [1, 1, 1, 1, 0]);
   assert.deepEqual(n[K.fam.id].n['ung|0'], [1, 1, 1, 1, 1], 'alla passar yngre också');
   // build med en egen kategori och en ur banken, i ordning.
   assert.ok(s.run(TV, 'build', { cats: [K.fam.id, 'geo'] }));
-  assert.deepEqual(s.S.rnd.categories.map((c) => [c.cat, c.name, c.name_en]), [[K.fam.id, 'Familjen', 'The family'], ['geo', 'Geografi', 'Geography']]);
+  assert.deepEqual(s.S.rnd.categories.map((c) => [c.cat, c.name, c.name_en]), [[K.fam.id, 'Kategori A', 'Category A'], ['geo', 'Geografi', 'Geography']]);
   assert.deepEqual(s.S.rnd.categories[0].clues, K.own.filter((q) => q.cats[0] === K.fam.id).map((q) => q.id));
-  assert.deepEqual(s.g.view(TV).cats_en, ['The family', 'Geography']);
+  assert.deepEqual(s.g.view(TV).cats_en, ['Category A', 'Geography']);
   // Bara egna frågor med Slumpa resten: bara den egna kategorin som har alla nivåer.
   assert.ok(s.run(TV, 'build', { cats: [], own: true, rest: true }));
   assert.deepEqual(s.S.rnd.categories.map((c) => c.cat), [K.fam.id]);
@@ -2644,7 +2665,7 @@ test('egna kategorier: väljaren, Bara egna frågor, Slumpa resten, build och Sl
     const r = makeBoard({ bank: K.bank, rand: seeded(seed) });
     assert.ok(!r.board.categories.some((c) => c.cat === K.half.id));
     const fam = r.board.categories.find((c) => c.cat === K.fam.id);
-    if (fam) { seen++; assert.equal(fam.name, 'Familjen'); fam.clues.forEach((id, lvl) => assert.equal(K.bank.questions.find((q) => q.id === id).level, lvl + 1)); }
+    if (fam) { seen++; assert.equal(fam.name, 'Kategori A'); fam.clues.forEach((id, lvl) => assert.equal(K.bank.questions.find((q) => q.id === id).level, lvl + 1)); }
   }
   assert.ok(seen > 0 && seen < 30, `egna kategorin kom med ${seen} av 30 gånger`);
   assert.ok(s.run(TV, 'random'));
@@ -2653,10 +2674,10 @@ test('egna kategorier: väljaren, Bara egna frågor, Slumpa resten, build och Sl
   assert.ok(s.run(TV, 'start'));
   assert.ok(s.run(HOST, 'select', { c: 0, r: 0 }));
   assert.equal(s.g.view(HOST).clue.q, `fråga ${K.fam.id} 1`);
-  assert.equal(s.g.view(TV).clue.cat_en, 'The family');
+  assert.equal(s.g.view(TV).clue.cat_en, 'Category A');
 });
 
-test('egna kategorier: en sparad omgång med en kategori som bytt namn eller tagits bort kraschar inte', () => {
+test('own categories: a saved round with a renamed or deleted category does not crash', () => {
   const K = katBank(), s = bankGame({ bank: K.bank });
   assert.ok(s.run(TV, 'build', { cats: ['geo', K.fam.id] }));
   // Byt namn medan servern kör: tavlan får det nya namnet, utan engelska blir det svenska.
@@ -2688,7 +2709,7 @@ test('egna kategorier: en sparad omgång med en kategori som bytt namn eller tag
   assert.doesNotThrow(() => u.g.view(HOST));
 });
 
-test('TV:n kan byta värd i lobbyn', () => {
+test('the TV can change the host in the lobby', () => {
   const s = setup();
   s.S.host = 'hostsid';
   assert.equal(s.run(HOST, 'newhost'), false, 'bara TV:n byter värd');
@@ -2698,7 +2719,7 @@ test('TV:n kan byta värd i lobbyn', () => {
   assert.equal(s.S.players.length, 3, 'spelarna är kvar');
 });
 
-test('lika snabba i skiljefrågan: omtag mellan bara de två', (t) => {
+test('a dead heat in the tiebreaker: a re-race between only the two', (t) => {
   const s = tieStart(t, [400, 400, 400, 100], { players: ['Anna', 'Bert', 'Cilla', 'Dan'] });
   const [a, b, c, d] = s.ids;
   assert.deepEqual(s.S.tie.ids, [a, b, c]);
@@ -2725,7 +2746,7 @@ test('lika snabba i skiljefrågan: omtag mellan bara de två', (t) => {
 
 // Ikappregeln i slutfrågan
 const { outOfReach, BET_FLOOR } = require('../game.js');
-test('ikappregeln: vem som inte når ledaren ens med max insats', () => {
+test("catch-up rule: who can't reach the leader even with a full bet", () => {
   const ps = (...xs) => xs.map((score, i) => ({ id: `p${i}`, score }));
   // Gränsen: s + max(s) == ledaren räknas som att man når. 600 + 600 = 1200.
   assert.deepEqual(outOfReach(ps(1200, 600, 599)), ['p2']);
@@ -2741,7 +2762,7 @@ test('ikappregeln: vem som inte når ledaren ens med max insats', () => {
   assert.deepEqual(outOfReach([]), []);
 });
 
-test('ikappregeln: dubbelt betalt för rätt svar, vanlig förlust för fel, synligt för alla och kvar efter omstart', (t) => {
+test('catch-up rule: double payout for a right answer, a normal loss for a wrong one, visible to all and kept after a restart', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const s = start(t, { players: ['Anna', 'Bert', 'Cilla', 'Dan'] });
   const [a, b, c, d] = s.ids;
@@ -2788,7 +2809,7 @@ test('ikappregeln: dubbelt betalt för rätt svar, vanlig förlust för fel, syn
   assert.deepEqual(g2.state().tie.ids, [a, b]);
 });
 
-test('ikappregeln: sparat spel utan listan räknar den från poängen', () => {
+test('catch-up rule: a saved game without the list works it out from the scores', () => {
   const s = start(null);
   const [, , c] = s.ids;
   toFinal(s, [1500, 1000, 100]);
@@ -2798,7 +2819,7 @@ test('ikappregeln: sparat spel utan listan räknar den från poängen', () => {
   assert.deepEqual(g2.state().fin.behind, [c]);
 });
 
-test('ikappregeln står i genomgången på båda språken', () => {
+test('the catch-up rule is in the rules in both languages', () => {
   const last = slides(3000, 60000).find((x) => x.title === 'Slutfrågan');
   assert.ok(last.lines.some((x) => /komma ikapp/.test(x) && /dubbelt/.test(x)));
   assert.ok(last.lines_en.some((x) => /catch up/.test(x) && /double/.test(x)));

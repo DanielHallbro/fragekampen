@@ -18,6 +18,12 @@ const RERACE_MS = 5000;
 // Reaktionstiden i hundradelar, avrundad precis som TV:n visar den (T.react i public/common.js gör samma sak).
 // Två tider som blir samma hundradel räknas som lika snabba.
 const hundredths = (ms) => Math.round(ms / 10);
+// En liten slumpgenerator med frö (mulberry32), för testerna: samma frö ger samma tal i samma ordning (0 <= x < 1).
+// Servern använder den bara med FRAGEKAMPEN_SEED. Den är inte säker och får aldrig användas till koder eller id.
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
 const MAX_PLAYERS = 8;
 const MAX_CATS = 8;
 const BET_FLOOR = 500;      // alla får satsa minst upp till så här mycket
@@ -832,4 +838,4 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   }
   return { state: () => S, view, join, act, bankChanged, markSaved, useSaved };
 }
-if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, outOfReach, BET_FLOOR, hundredths, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, RERACE_MS, PRACTICE, TIEBREAK, PICKED_NAME, slides };
+if (typeof module === 'object') module.exports = { createGame, checkBoards, ranking, outOfReach, BET_FLOOR, hundredths, OPEN_MS, FINAL_MS, ANSWER_MS, EARLY_LOCK_MS, COLLECT_MS, CLAIM_SLACK_MS, RERACE_MS, PRACTICE, TIEBREAK, PICKED_NAME, slides, seeded };

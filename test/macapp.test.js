@@ -9,7 +9,7 @@ const { openLog } = require('../macapp.js');
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'fk-logg-'));
 
-test('loggen: skapas med 0600 och fylls på', () => {
+test('the log: created with 0600 and appended to', () => {
   const file = path.join(dir(), 'fragekampen.log');
   let fd = openLog(file);
   fs.writeSync(fd, 'ett\n'); fs.closeSync(fd);
@@ -20,7 +20,7 @@ test('loggen: skapas med 0600 och fylls på', () => {
   assert.equal(fs.existsSync(`${file}.1`), false);
 });
 
-test('loggen: en för stor logg flyttas till .1, och en äldre .1 ersätts', () => {
+test('the log: a too big log is moved to .1, and an older .1 is replaced', () => {
   const file = path.join(dir(), 'fragekampen.log');
   fs.writeFileSync(`${file}.1`, 'gammal');
   fs.writeFileSync(file, 'x'.repeat(200), { mode: 0o644 });
@@ -32,7 +32,7 @@ test('loggen: en för stor logg flyttas till .1, och en äldre .1 ersätts', () 
   assert.equal(fs.statSync(`${file}.1`).mode & 0o777, 0o600);
 });
 
-test('loggen: en gammal fil med andra rättigheter blir 0600', () => {
+test('the log: an old file with other permissions becomes 0600', () => {
   const file = path.join(dir(), 'fragekampen.log');
   fs.writeFileSync(file, 'hej\n', { mode: 0o644 });
   fs.chmodSync(file, 0o644);
@@ -80,7 +80,7 @@ function setup(kindDir = 'Downloads', { name = 'Fragekampen.app' } = {}) {
 }
 const leftovers = (appsDir) => fs.readdirSync(appsDir).filter((n) => n.startsWith('.fragekampen-flytt-'));
 
-test('flytta appen: från Hämtade filer kopieras appen, kopian startas och originalet läggs i papperskorgen', () => {
+test('move the app: from Downloads the app is copied, the copy is started and the original goes to the Trash', () => {
   const s = setup('Downloads');
   const plan = movePlan({ kind: 'Downloads', source: s.source, apps: s.apps, idAt: bundleIdAt });
   assert.equal(plan.action, 'copy');
@@ -107,7 +107,7 @@ test('flytta appen: från Hämtade filer kopieras appen, kopian startas och orig
   assert.equal(bundleIdAt(path.join(s2.trash, 'Fragekampen 2.app')), BUNDLE_ID);
 });
 
-test('flytta appen: en äldre Frågekampen i Appar byts ut, utan rester', () => {
+test('move the app: an older Frågekampen in Applications is replaced, with nothing left over', () => {
   const s = setup('Downloads');
   const old = fakeApp(path.join(s.apps.dir, 'Fragekampen.app'), BUNDLE_ID, 'gammal');
   fs.writeFileSync(path.join(old, 'Contents', 'gammal.txt'), 'x');
@@ -119,7 +119,7 @@ test('flytta appen: en äldre Frågekampen i Appar byts ut, utan rester', () => 
   assert.deepEqual(leftovers(s.apps.dir), []);
 });
 
-test('flytta appen: en annan app med samma namn rörs inte, och inget körs', () => {
+test('move the app: another app with the same name is left alone, and nothing runs', () => {
   const s = setup('Downloads');
   fakeApp(path.join(s.apps.dir, 'Fragekampen.app'), 'com.example.annan', 'annan');
   const plan = movePlan({ kind: 'Downloads', source: s.source, apps: s.apps, idAt: bundleIdAt });
@@ -137,7 +137,7 @@ test('flytta appen: en annan app med samma namn rörs inte, och inget körs', ()
   assert.equal(movePlan({ kind: 'Downloads', source: s2.source, apps: s2.apps, idAt: bundleIdAt }).action, 'refuse');
 });
 
-test('flytta appen: misslyckas ett steg tas bara kopian bort, och allt annat ligger kvar', () => {
+test('move the app: if a step fails only the copy is removed, and everything else stays', () => {
   for (const [opts, step] of [[{ fail: 'ditto' }, 'copy'], [{ fail: 'codesign' }, 'signature'], [{ quarantineLeft: true }, 'quarantine'], [{ fail: 'xattr' }, 'quarantine']]) {
     const s = setup('Downloads');
     const old = fakeApp(path.join(s.apps.dir, 'Fragekampen.app'), BUNDLE_ID, 'gammal');
@@ -153,7 +153,7 @@ test('flytta appen: misslyckas ett steg tas bara kopian bort, och allt annat lig
   }
 });
 
-test('flytta appen: går kopian inte att starta ligger originalet kvar', () => {
+test('move the app: if the copy cannot start, the original stays', () => {
   const s = setup('Documents');
   const plan = movePlan({ kind: 'Documents', source: s.source, apps: s.apps, idAt: bundleIdAt });
   assert.deepEqual(moveApp(plan, { env: s.env, log: s.log, run: fakeRun({ fail: 'open' }).run, home: s.home }), { ok: false, step: 'open' });
@@ -162,7 +162,7 @@ test('flytta appen: går kopian inte att starta ligger originalet kvar', () => {
   assert.deepEqual(fs.readdirSync(s.trash), []);
 });
 
-test('flytta appen: ändras appen i Appar under tiden rörs den inte', () => {
+test('move the app: if the app in Applications changes meanwhile, it is left alone', () => {
   const s = setup('Downloads');
   fakeApp(path.join(s.apps.dir, 'Fragekampen.app'), BUNDLE_ID, 'gammal');
   const plan = movePlan({ kind: 'Downloads', source: s.source, apps: s.apps, idAt: bundleIdAt });
@@ -178,7 +178,7 @@ test('flytta appen: ändras appen i Appar under tiden rörs den inte', () => {
   assert.equal(bundleIdAt(p2.target), 'com.example.ny');
 });
 
-test('flytta appen: skivavbilden matas bara ut om det är den appen kördes från, och originalet slängs aldrig', () => {
+test('move the app: the disk image is only ejected if the app ran from it, and the original is never thrown away', () => {
   const root = dir();
   const vol = path.join(root, 'Volumes', 'Frågekampen');
   const source = fakeApp(path.join(vol, 'Fragekampen.app'));
@@ -200,7 +200,7 @@ test('flytta appen: skivavbilden matas bara ut om det är den appen kördes frå
   assert.equal(fs.readFileSync(openLog, 'utf8'), `/usr/bin/open -n ${plan.target}\n`);
 });
 
-test('flytta appen: originalet slängs inte om det inte är Frågekampen', () => {
+test('move the app: the original is not thrown away if it is not Frågekampen', () => {
   const s = setup('Downloads');
   const plan = movePlan({ kind: 'Downloads', source: s.source, apps: s.apps, idAt: bundleIdAt });
   const f = fakeRun();

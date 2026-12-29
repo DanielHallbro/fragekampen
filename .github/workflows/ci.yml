@@ -45,4 +45,20 @@ jobs:
       - name: Final music timing
         run: node test/tools/music-sim-final.js
       - name: End-to-end game against a real server
-        run: node test/tools/e2e.js
+        # The output also goes to a file, uploaded below if the step fails. The first line is the seed for the
+        # game's randomness; rerun locally with E2E_SEED=<seed> node test/tools/e2e.js to get the same boards.
+        run: |
+          set -o pipefail
+          mkdir -p e2e-log
+          node test/tools/e2e.js 2>&1 | tee e2e-log/e2e.log
+      - name: Show the e2e seed
+        if: failure()
+        run: grep -m1 '^e2e seed:' e2e-log/e2e.log | sed 's/^/::error::/' || true
+      - name: Upload the e2e log
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-log-node-${{ matrix.node }}
+          path: e2e-log/e2e.log
+          if-no-files-found: ignore
+          retention-days: 14
