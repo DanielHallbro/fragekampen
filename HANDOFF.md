@@ -12,7 +12,7 @@ Last updated: 2026-12-28, late evening (after the second real game: a picked boa
 - Packaged for Mac and Windows; Mac arm64 verified on a real machine, including Gatekeeper.
 - The Mac download is now a real app (Fragekampen.app in a .dmg, no Terminal window) with a quit button on the TV and auto-shutdown; built and tested locally, not yet released or double-click-tested (see "The Mac app").
 - A private GitHub repo with green CI, a tested release pipeline and a Homebrew formula.
-- 2026-12-29: the TV lobby is tidied up (one round line with a "Byt omgång" popup, a "Skapa en egen:" row, and bottom-left "Stäng av spelet", "Byt värdmobil" and "Fler inställningar"); the README's lobby screenshot is now out of date.
+- 2026-12-29: the TV lobby is tidied up (one round line with a "Byt omgång" popup, a "Skapa en egen:" row, and bottom-left "Stäng av spelet", "Byt värdmobil" and "Fler inställningar"); the README's lobby screenshot shows the new lobby (English mode).
 - 2026-12-29: the Mac app moves itself to Applications ("Flytta till Appar"), see "Moving itself to Applications". Tested with real ditto/xattr/codesign on a locally built app; not yet by a real double-click.
 
 ## What it is
@@ -208,7 +208,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
    - the final's ticking, and the answer timer's last-5-seconds tick;
    - the negative bars on the end screen;
    - the picker's column alignment, fixed twice from screenshots (a fixed 19em name column); confirm it looks right.
-8. **Tidy up the TV lobby: done 2026-12-29** (see "TV lobby" under Architecture): one round line with a "Byt omgång" popup, a visible "Skapa en egen:" row, and bottom left "Stäng av spelet", "Byt värdmobil" and a "Fler inställningar" popup for the two resets. A first version hid the tools behind a ⚙ icon; the user rejected that (non-technical players won't press an icon). **The README screenshot `docs/screenshots/lobby.png` still shows the old lobby**; retake it (cropped, metadata stripped). Not yet seen on a real TV. The original notes:
+8. **Tidy up the TV lobby: done 2026-12-29** (see "TV lobby" under Architecture): one round line with a "Byt omgång" popup, a visible "Skapa en egen:" row, and bottom left "Stäng av spelet", "Byt värdmobil" and a "Fler inställningar" popup for the two resets. A first version hid the tools behind a ⚙ icon; the user rejected that (non-technical players won't press an icon). Not yet seen on a real TV. The original notes: The README screenshot was replaced with the new lobby.
    - Seven round buttons in one row (Omgång 1–5, Extra, Slumpad omgång), and two more coming with the New Year's rounds, plus a second row of four dashed buttons (Slumpa en ny omgång, Välj kategorier, Egna frågor, Sparade omgångar). Too many equal-weight choices.
    - "Slumpad omgång" next to "Slumpa en ny omgång" is confusing.
    - Footer: three small buttons on the left (Byt värdmobil, Börja om helt, Stäng av spelet), the big start button in the middle, "Spela musik" alone on the right.
