@@ -1521,7 +1521,9 @@ async function savedRounds(tv, hostC, P) {
   check(r.status === 200 && r.body.repaired === true, `missing question repaired: ${r.text}`);
   await tv.waitFor((s) => s.boards.at(-1).name === 'Trasig' && s.notice && /bytts mot andra/.test(s.notice.error), 'repair notice on the TV');
   const live = JSON.parse(fs.readFileSync(STATE, 'utf8')).game.rnd.categories[0].clues[3];
-  check(live !== 'finns-inte-alls' && BANK.questions.some((q) => q.id === live && q.kind === 'clue'), `repaired square: ${live}`);
+  // Lagningen kan välja en egen fråga i kategorin (slumpen avgör), så egna frågor räknas också.
+  const ownNow = fs.existsSync(EGNA) ? JSON.parse(fs.readFileSync(EGNA, 'utf8')).questions : [];
+  check(live !== 'finns-inte-alls' && [...BANK.questions, ...ownNow].some((q) => q.id === live && q.kind === 'clue'), `repaired square: ${live}`);
   // Delete both: the lobby keeps the round, without the saved mark.
   await sleep(150);
   check((await tv.post('/api/sparade/delete', { id: broken.id })).status === 200, 'delete the repaired one');
@@ -1569,8 +1571,10 @@ async function savedShare(tv, hostC, P) {
   Object.assign(shared, { name: 'Kusinkväll e2e' });
   shared.board.categories[0].clues[0] = 'egen-remote1';
   shared.board.categories[0].clues[1] = 'saknas-i-banken';
-  shared.own = { questions: [{ id: 'egen-remote1', kind: 'clue', cats: ['egen-kat-abc'], tags: ['alla', 'egen'], level: 1, q: 'E2E kusinfråga unik', a: 'E2E kusinsvar' }],
-    categories: [{ id: 'egen-kat-abc', sv: 'E2E kusiner' }] };
+  // Exportens egna frågor följer med (en slumpad omgång kan innehålla sådana), och de finns redan här, så de återanvänds.
+  const fileOwn = file.own.questions.filter((q) => JSON.stringify(shared.board).includes(`"${q.id}"`));
+  shared.own = { questions: [...fileOwn, { id: 'egen-remote1', kind: 'clue', cats: ['egen-kat-abc'], tags: ['alla', 'egen'], level: 1, q: 'E2E kusinfråga unik', a: 'E2E kusinsvar' }],
+    categories: [...file.own.categories, { id: 'egen-kat-abc', sv: 'E2E kusiner' }] };
   const savedBefore = fs.readFileSync(SAVED, 'utf8'), egnaBefore = fs.existsSync(EGNA) ? fs.readFileSync(EGNA, 'utf8') : null;
   await sleep(1100);
   // Import: the same checks as the other saved-round calls.
@@ -1593,7 +1597,7 @@ async function savedShare(tv, hostC, P) {
   check(fs.readFileSync(SAVED, 'utf8') === savedBefore && (fs.existsSync(EGNA) ? fs.readFileSync(EGNA, 'utf8') : null) === egnaBefore, 'nothing written by refused imports');
   await sleep(1100);
   r = await tv.post('/api/sparade/import', shared);
-  check(r.status === 200 && r.body.ok && r.body.saved.name === 'Kusinkväll e2e' && r.body.added === 1 && r.body.reused === 0 && r.body.swapped === 1 && r.body.dropped === 0, `import: ${r.text}`);
+  check(r.status === 200 && r.body.ok && r.body.saved.name === 'Kusinkväll e2e' && r.body.added === 1 && r.body.reused === fileOwn.length && r.body.swapped === 1 && r.body.dropped === 0, `import: ${r.text}`);
   const egna = readEgna();
   const mine = egna.questions.find((q) => q.q === 'E2E kusinfråga unik');
   const cat = egna.categories.find((c) => c.sv === 'E2E kusiner');
@@ -1606,7 +1610,7 @@ async function savedShare(tv, hostC, P) {
   // The same file again: the question is reused, and the name gets a number.
   await sleep(150);
   r = await tv.post('/api/sparade/import', shared);
-  check(r.status === 200 && r.body.added === 0 && r.body.reused === 1 && r.body.saved.name === 'Kusinkväll e2e (2)', `import again: ${r.text}`);
+  check(r.status === 200 && r.body.added === 0 && r.body.reused === 1 + fileOwn.length && r.body.saved.name === 'Kusinkväll e2e (2)', `import again: ${r.text}`);
   check(readEgna().questions.filter((q) => q.q === 'E2E kusinfråga unik').length === 1, 'no copy of the own question');
   // Export the imported round: its own question and category go along.
   r = await tv.get(`/api/sparade/export?id=${got.id}`);
