@@ -1,8 +1,8 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Nyårstema 2026-12-29: Nyår i Sverige, Festlåtar, Tolvslaget, Nyår på film och TV, plus slutfrågor och skiljefrågor.
-// Fälten beskrivs i HANDOFF.md. src är den URL som kontrollerades.
+// SPOILER WARNING: questions and answers. New Year theme 2026-12-29: Nyår i Sverige, Festlåtar, Tolvslaget, Nyår på film och TV, plus final questions and tiebreakers.
+// The fields are described in HANDOFF.md. src is the URL that was checked.
 module.exports = [
-  // Nyår i Sverige
+  // New Year's in Sweden
   { id: 'ny-01', kind: 'clue', cats: ['jul-traditioner', 'sverige'], tags: ['alla'], level: 1,
     q: "Vad ropar man till varandra vid tolvslaget på nyårsafton, när man skålar?", a: "Gott nytt år", accept: "Gott nytt år!, Gott nytt, Happy New Year",
     fact: "Att vaka in det nya året är en ganska ny sed i Sverige. Den spreds från överklassen under 1800-talet.",
@@ -33,7 +33,7 @@ module.exports = [
     q_en: "Which metal did people once melt on New Year's Eve and pour into water, to read the future in its shape?", a_en: "Tin", accept_en: "Lead, Pewter, Tenn",
     fact_en: "Both tin and lead have been used. In Finland, tin casting is still typical of New Year, and the shapes stand for money, travel, happiness or marriage.",
     src: ['https://www.nordiskamuseet.se/en/traditions-celebrations/new-years-eve/', 'https://historiska.se/en/explore-history/history-hub/new-years-day-and-traditions/', 'https://sv.wikipedia.org/wiki/Ny%C3%A5rsafton'] },
-  // Reserv
+  // Spare
   { id: 'ny-06', kind: 'clue', cats: ['jul-traditioner', 'sverige', 'mat-dryck'], tags: ['alla'], level: 2,
     q: "Vilket rött skaldjur med stora klor är en klassiker på den finare nyårsmiddagen, gärna med champagne?", a: "Hummer", accept: "Hummern, Humrar",
     fact: "Att fira nyår i finkläder med hummer och champagne blev vanligt i Sverige först under slutet av 1900-talet.",
@@ -47,7 +47,7 @@ module.exports = [
     fact_en: "At the World Juniors in Minnesota around New Year 2026, the team won gold for the third time, beating Czechia 4–2 in the final.",
     src: ['https://sv.wikipedia.org/wiki/Juniorkronorna', 'https://en.wikipedia.org/wiki/2026_World_Junior_Ice_Hockey_Championships'] },
 
-  // Festlåtar
+  // Party songs
   { id: 'ny-08', kind: 'clue', cats: ['musik'], tags: ['alla'], level: 1,
     q: "Vilken ABBA-låt spelas ofta vid tolvslaget och har en nyårshälsning som titel?", a: "Happy New Year", accept: "Happy New Year!, Felicidad",
     fact: "Arbetsnamnet var \"Daddy Don't Get Drunk on Christmas Day\". I Vietnam spelas låten fortfarande ofta kring nyår och vid Tet.",
@@ -78,7 +78,7 @@ module.exports = [
     q_en: "Who sang the 1990s hits \"Hello Afrika\", \"It's My Life\" and \"Sing Hallelujah!\"?", a_en: "Dr. Alban", accept_en: "Dr Alban, Doctor Alban, Alban",
     fact_en: "He is a qualified dentist and worked for two years in Uppsala before music took over. He later started his own record label, Dr. Records.",
     src: 'https://sv.wikipedia.org/wiki/Dr._Alban' },
-  // Reserv
+  // Spare
   { id: 'ny-13', kind: 'clue', cats: ['musik'], tags: ['alla'], level: 2,
     q: "Vilken ABBA-låt längtar efter \"a man after midnight\"?", a: "Gimme! Gimme! Gimme!", accept: "Gimme Gimme Gimme, Gimme! Gimme! Gimme! (A Man After Midnight), A Man After Midnight",
     fact: "Madonna lär ha skrivit ett brev till Benny och Björn och bett att få sampla låten. Det blev hennes världshit \"Hung Up\".",
@@ -92,7 +92,7 @@ module.exports = [
     fact_en: "The song was made in about four hours and went to number one in at least eleven countries, for 15 weeks in Norway.",
     src: 'https://en.wikipedia.org/wiki/Cotton_Eye_Joe_(Rednex_song)' },
 
-  // Tolvslaget
+  // The stroke of midnight
   { id: 'ny-15', kind: 'clue', cats: ['vetenskap-kropp', 'jul-traditioner'], tags: ['alla'], level: 1,
     q: "Vad kallas det när man vid tolvslaget lovar att sluta röka eller börja träna?", a: "Nyårslöfte", accept: "Nyårslöften, Nyårslöftet, Löfte",
     fact: "Det äldsta kända belägget för ordet nyårslöfte är från Aftonbladet 1944. Själva seden sägs komma från USA.",
@@ -123,7 +123,7 @@ module.exports = [
     q_en: "What is a champagne bottle holding twice as much as a standard bottle called?", a_en: "Magnum", accept_en: "Magnum bottle",
     fact_en: "Even bigger bottles often have biblical names, such as Methuselah after the Bible's oldest man and Nebuchadnezzar after the king of Babylon.",
     src: 'https://en.wikipedia.org/wiki/Wine_bottle' },
-  // Reserv
+  // Spare
   { id: 'ny-20', kind: 'clue', cats: ['vetenskap-kropp', 'jul-traditioner'], tags: ['alla'], level: 1,
     q: "Vilka gnistrande stickor håller man i handen eller sätter i tårtan på fester?", a: "Tomtebloss", accept: "Tomteblossen, Partybloss, Bloss",
     fact: "Ordet tomtebloss finns i svenskan sedan början av 1900-talet. Då var det en prydnad i julgranen.",
@@ -137,7 +137,7 @@ module.exports = [
     fact_en: "Blue is the hardest firework colour to get right. A deep blue is seen as the mark of a skilled pyrotechnician.",
     src: 'https://en.wikipedia.org/wiki/Pyrotechnic_colorant' },
 
-  // Nyår på film och TV
+  // New Year's on film & TV
   { id: 'ny-22', kind: 'clue', cats: ['film-tv', 'svensk-film-tv'], tags: ['alla'], level: 1,
     q: "Vilken engelskspråkig sketch om en 90-årsmiddag och en allt fullare butler visar SVT varje nyårsafton?", a: "Grevinnan och betjänten", accept: "Dinner for One, Grevinnan & betjänten",
     fact: "SVT har visat den varje nyårsafton sedan 1976, utom 2004 efter tsunamin. Enligt Guinness är det världens mest repriserade TV-program.",
@@ -168,7 +168,7 @@ module.exports = [
     q_en: "In which film does the hero spend New Year's Eve in New York with his former commanding officer, who lost his legs in the war?", a_en: "Forrest Gump",
     fact_en: "In many running scenes Tom Hanks's brother Jim runs in his place, and the girl on the school bus who won't let Forrest sit down is Hanks's daughter.",
     src: 'https://en.wikipedia.org/wiki/Forrest_Gump' },
-  // Reserv
+  // Spare
   { id: 'ny-27', kind: 'clue', cats: ['film-tv'], tags: ['alla'], level: 3,
     q: "Vilken filmhjältinna börjar skriva dagbok med nyårslöften om att sluta röka och hitta rätt man?", a: "Bridget Jones", accept: "Bridget, Bridget Jones dagbok, Bridget Jones's Diary",
     fact: "Renée Zellweger gick upp nio kilo för rollen och jobbade en tid på ett förlag i London för att lära sig jobbet.",
@@ -182,8 +182,8 @@ module.exports = [
     fact_en: "The villain Vigo speaks with Max von Sydow's voice. The actor who played him reportedly only found out at the premiere.",
     src: 'https://en.wikipedia.org/wiki/Ghostbusters_II' },
 
-  // Slutfrågor
-  // Skiljefrågor
+  // Final questions
+  // Tiebreakers
   { id: 'ny-31', kind: 'tiebreak', cats: ['jul-traditioner', 'sverige'], tags: ['alla'],
     q: "Vilket namn har namnsdag på nyårsafton i den svenska almanackan?", a: "Sylvester", accept: "Silvester",
     fact: "Namnet hedrar påven Silvester I, som dog den 31 december år 335, och har stått på dagen sedan gammalt.",

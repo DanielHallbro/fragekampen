@@ -1,8 +1,8 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Påfyllning 2026-12-28: svensk film och TV, plus tunna nivåer i mat, godis, väder, uppfinningar, svensk historia och Sverige.
-// Fälten beskrivs i HANDOFF.md. src är den URL som kontrollerades.
+// SPOILER WARNING: questions and answers. Top-up 2026-12-28: Swedish film and TV, plus thin levels in food, sweets, weather, inventions, Swedish history and Sweden.
+// The fields are described in HANDOFF.md. src is the URL that was checked.
 module.exports = [
-  // Svensk film och TV
+  // Swedish film & TV
   { id: 'pf-01', kind: 'clue', cats: ['svensk-film-tv', 'barndom'], tags: ['alla'], level: 1,
     q: "Vad heter katten utan svans som bor i Uppsala och retas av Elake Måns?", a: "Pelle Svanslös", accept: "Pelle",
     fact: "Pelle Svanslös föddes i barnradion redan 1937. I den tecknade filmen från 1981 gjorde Ernst-Hugo Järegård rösten till Elake Måns.",
@@ -76,7 +76,7 @@ module.exports = [
     fact_en: "After the series more couples sought marriage counselling, and divorces reportedly rose in Denmark. Bergman shot all six episodes in 42 days on Fårö.",
     src: 'https://sv.wikipedia.org/wiki/Scener_ur_ett_%C3%A4ktenskap' },
 
-  // Mat och dryck, nivå 5
+  // Food & drink, level 5
   { id: 'pf-13', kind: 'clue', cats: ['mat-dryck'], tags: ['alla'], level: 5,
     q: "Vilken mörk sås med ansjovis och tamarind, som hör till en Bloody Mary, heter som ett engelskt grevskap?", a: "Worcestershiresås", accept: "Worcestershire, Worcestersås, Worcester",
     fact: "Enligt historien tyckte apotekarna Lea och Perrins att den första satsen smakade illa och ställde undan tunnan. När de hittade den igen hade den jäst och blivit god.",
@@ -96,7 +96,7 @@ module.exports = [
     fact_en: "Back in the 1700s the coffee houses of Vienna served a \"Kapuziner\", coffee with a little cream, named after the same friars.",
     src: 'https://en.wikipedia.org/wiki/Cappuccino' },
 
-  // Godis och snacks, nivå 5
+  // Sweets & snacks, level 5
   { id: 'pf-16', kind: 'clue', cats: ['godis', 'konst-litteratur'], tags: ['alla'], level: 3,
     q: "Vilken spansk klubba har en logga som surrealisten Salvador Dalí ritade?", a: "Chupa Chups", accept: "Chupa Chup, Chupachups",
     fact: "Johan Cruyff slutade röka som tränare för Barcelona och sög i stället på Chupa Chups vid sidlinjen.",
@@ -116,7 +116,7 @@ module.exports = [
     fact_en: "A US law bans sweets with something inedible embedded in them. The yellow capsule inside is meant to look like an egg yolk.",
     src: 'https://en.wikipedia.org/wiki/Kinder_Surprise' },
 
-  // Väder och natur, nivå 4 och 5
+  // Weather & nature, levels 4 and 5
   { id: 'pf-19', kind: 'clue', cats: ['vader-natur', 'varlden'], tags: ['alla'], level: 2,
     q: "Vad kallas regnperioden då fuktiga vindar från havet varje sommar väller in över Indien?", a: "Monsun", accept: "Monsunen, Monsunregn, Monsunregnet",
     fact: "Ordet kommer via portugisiskan från arabiskans mawsim, som betyder årstid.",
@@ -148,7 +148,7 @@ module.exports = [
     fact_en: "Baikal is home to the nerpa, a seal found nowhere else in the world.",
     src: 'https://en.wikipedia.org/wiki/Lake_Baikal' },
 
-  // Uppfinningar, nivå 5
+  // Inventions, level 5
   { id: 'pf-24', kind: 'clue', cats: ['uppfinningar', 'sverige'], tags: ['alla'], level: 3,
     q: "Vilken trådlös teknik, som togs fram hos Ericsson i Lund, är uppkallad efter en dansk vikingakung?", a: "Bluetooth", accept: "Blåtand",
     fact: "Kungen är Harald Blåtand, som enade olika stammar. Loggan är hans initialer skrivna med två runor ihop.",
@@ -168,7 +168,7 @@ module.exports = [
     fact_en: "Ernő Rubik really wanted to build something where many small parts could move without the whole falling apart. He only realised it was a puzzle after he had twisted it out of order.",
     src: 'https://en.wikipedia.org/wiki/Rubik%27s_Cube' },
 
-  // Svensk historia, nivå 5
+  // Swedish history, level 5
   { id: 'pf-27', kind: 'clue', cats: ['svensk-historia', 'historia'], tags: ['alla'], level: 5,
     q: "Vid vilken stad i Ukraina förlorade Karl XII det stora slaget mot tsar Peter den store?", a: "Poltava", accept: "Pultava, Slaget vid Poltava",
     fact: "Karl XII hade skjutits i foten elva dagar före och bars under slaget på en bår mellan två hästar. Efteråt flydde han till Osmanska riket.",
@@ -188,7 +188,7 @@ module.exports = [
     fact_en: "Visby long had two mayors at once, one German and one from Gotland. Bryggen in Bergen is the only Hanseatic trading office whose buildings still stand.",
     src: 'https://sv.wikipedia.org/wiki/Hansan' },
 
-  // Sverige, nivå 4 och 5
+  // Sweden, levels 4 and 5
   { id: 'pf-30', kind: 'clue', cats: ['sverige', 'svensk-historia'], tags: ['alla'], level: 4,
     q: "I vilken av Sveriges första städer, vid Mälaren, präglades landets första mynt åt Olof Skötkonung?", a: "Sigtuna",
     fact: "Stora gatan i Sigtuna går i samma sträckning som för ungefär tusen år sedan, den äldsta bevarade gatan i Sverige.",

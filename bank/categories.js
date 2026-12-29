@@ -1,7 +1,7 @@
 'use strict';
-// Kategorierna i frågebanken: id och namn på svenska och engelska.
-// En fråga har ett eller flera id i cats. Det första är rubriken som används när frågan hamnar på en slumpad tavla.
-// Lägg till nya id längst ner. Ändra aldrig ett id som redan används.
+// The categories in the question bank: id and name in Swedish and English.
+// A question has one or more ids in cats. The first is the heading used when the question ends up on a random board.
+// Add new ids at the bottom. Never change an id that is already in use.
 module.exports = {
   geografi: { sv: 'Geografi', en: 'Geography' },
   europa: { sv: 'Europa', en: 'Europe' },

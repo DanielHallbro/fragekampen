@@ -1,7 +1,7 @@
 'use strict';
-// Håller mobilens skärm tänd. Webbläsarens egen funktion kräver https, så på
-// hemmanätet spelar NoSleep en tyst, osynlig film i stället. Det måste starta
-// av ett tryck, så vi försöker vid varje tryck tills det fungerar.
+// Keeps the phone's screen on. The browser's own feature requires https, so on
+// the home network NoSleep plays a silent, invisible video instead. It has to start
+// from a tap, so we try on every tap until it works.
 const noSleep = new NoSleep();
 let awake = false;
 function keepAwake() {

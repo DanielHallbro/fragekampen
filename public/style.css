@@ -36,19 +36,19 @@ h1, h2 { font-weight: 800; line-height: 1.05; text-wrap: balance; }
 .pick button small { display: block; font-size: .65em; font-weight: 500; }
 .pick button.on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
 .pick button.dice { border-style: dashed; }
-/* Lobbyn: en rad med den valda omgången, och uppe till höger språket och inställningarna */
+/* The lobby: a row with the picked round, and top right the language and the settings */
 .roundline { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1.2vh 2vw; font-size: 3.4vh; }
 .roundline p { text-align: center; } .roundline .label { color: var(--mist); font-weight: 600; } .roundline b { font-weight: 800; }
 .roundline .other { font-size: .6em; }
 .roundline button { border: 2px solid var(--paper); border-radius: 1vh; padding: 1vh 2.6vh; font-size: 2.6vh; font-weight: 700; color: var(--paper); }
 .roundline button.save { border-color: #f5b731; color: #f5b731; }
 .lobby .topright { position: absolute; right: 0; top: 0; display: flex; gap: 1vh; }
-/* Skapa en egen: mindre och stillsammare än omgången och startknappen, men lätt att läsa */
+/* "Skapa en egen": smaller and calmer than the round and the start button, but easy to read */
 .makeown { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 1vh 1.2vw; font-size: 2.2vh; }
 .makeown .label { color: var(--mist); font-weight: 600; }
 .makeown button, .makeown a { border: 2px dashed var(--line); border-radius: 1vh; padding: .8vh 2vh; font-weight: 700; color: var(--mist); text-decoration: none; }
 .makeown button:hover, .makeown a:hover { border-color: var(--mist); color: var(--paper); }
-/* Nere till vänster: Stäng av spelet och Fler inställningar */
+/* Bottom left: "Stäng av spelet" and "Fler inställningar" */
 .lobby .resets { position: absolute; left: 0; bottom: 0; display: flex; gap: 1vh; }
 .lobby .resets button { border: 1px solid var(--line); border-radius: .6vh; padding: 1vh 1.2vw; color: var(--mist); font-size: 2vh; font-weight: 600; }
 .lobby .resets button:hover { border-color: var(--mist); color: var(--paper); }
@@ -103,7 +103,7 @@ h1, h2 { font-weight: 800; line-height: 1.05; text-wrap: balance; }
 .ctl button { font-size: 1.9vh; border: 1px solid var(--line); border-radius: .6vh; padding: .8vh 1vw; color: var(--mist); }
 .ctl button:hover { background: var(--pine); color: var(--paper); } .ctl .warn { background: #ef5a55; color: #26100f; }
 
-/* Mobil */
+/* Phone */
 .phone { overscroll-behavior: none; -webkit-user-select: none; user-select: none; font-size: 20px; }
 .phone .app, .phone .app > div, .phone .app > form { min-height: 100dvh; }
 .msg, .play, .hosting { display: flex; flex-direction: column; gap: 16px; padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); }
@@ -154,7 +154,7 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .door.won { display: grid; place-items: center; background: var(--c); box-shadow: none; }
 .door.won em { font-style: normal; font-weight: 800; font-size: 2.6vh; color: var(--ink); padding: 0 .6vh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .row button.won:disabled { background: var(--c); opacity: .85; }
-/* Genomgång och övningsfråga */
+/* Walkthrough and practice question */
 .starts { display: grid; justify-items: center; gap: 1.2vh; }
 .lobby .alt { font-size: 2.4vh; font-weight: 700; color: var(--mist); border: 2px solid var(--line); border-radius: 1vh; padding: 1vh 3vh; }
 .intro { display: flex; flex-direction: column; justify-content: center; gap: 4vh; padding: 0 8vw; }
@@ -171,7 +171,7 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .slide { list-style: none; padding: 0; display: grid; gap: 12px; } .slide li { font-size: 24px; font-weight: 700; line-height: 1.25; }
 .play.intro .note { font-size: 28px; font-weight: 800; color: var(--paper); }
 .fin ul.rules { list-style: none; padding: 0; display: grid; gap: 1.2vh; max-width: 60em; } .fin ul.rules li { font-size: 3.4vh; }
-/* Språk: knappen och den andra versionen av en text, mindre under huvudtexten */
+/* Language: the button and the other version of a text, smaller below the main text */
 .other { display: block; font-size: .55em; font-weight: 500; line-height: 1.2; opacity: .75; margin-top: .3em; letter-spacing: 0; }
 .lobby .lang { border: 2px solid var(--paper); border-radius: .6vh; padding: 1vh 1.4vw; font-size: 2.2vh; font-weight: 700; color: var(--paper); }
 .ctl .lang { color: var(--paper); border-color: var(--paper); font-weight: 700; }
@@ -179,19 +179,19 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .secret .other { font-size: 18px; font-weight: 700; opacity: .7; }
 .hosting .q .other, .play .q .other { font-size: 20px; }
 .pick button small.other { font-weight: 600; }
-/* Dubbla poäng: stor skylt när rutan väljs, sedan ett tydligt märke */
+/* Double points: a big sign when the cell is picked, then a clear badge */
 .splash { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; border-radius: 2vh; background: #f5b731; color: var(--ink); animation: pop .5s cubic-bezier(.2, 1.6, .4, 1); }
 .splash .big { font-size: min(18vh, 11vw); font-weight: 800; letter-spacing: -.03em; line-height: .95; }
 .splash .val { font-size: 9vh; font-weight: 800; background: var(--ink); color: #f5b731; padding: .5vh 4vh; border-radius: 1.5vh; }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .clue .dbl { background: #f5b731; color: var(--ink); font-size: 4.2vh; font-weight: 800; padding: .8vh 3vh; border-radius: 1vh; box-shadow: 0 0 0 .5vh var(--ink); letter-spacing: .02em; }
 .dbl { background: #f5b731; color: var(--ink); font-weight: 800; font-size: 24px; border-radius: 10px; padding: 12px 14px; text-align: center; }
-/* Svarstiden, fäst vid namnet på den som svarar */
+/* The answer time, attached to the name of whoever is answering */
 .answer { display: flex; align-items: center; gap: 3vw; background: var(--ink); color: var(--paper); border-radius: 2vh; padding: 1.5vh 4vh; }
 .answer .who { font-size: 6vh; font-weight: 800; color: var(--c); }
 .answer .count { font-size: 12vh; line-height: 1; }
 .answer.up { background: #8a1f1b; } .answer .upnote { font-size: 5vh; font-weight: 800; }
-/* Alla som tryckte, snabbast först. Mörka lappar syns mot både papperet och färgen hos den som svarar. */
+/* Everyone who pressed, fastest first. Dark tags show against both the paper and the colour of whoever is answering. */
 .presses { display: grid; gap: 1.2vh; justify-items: center; }
 .race { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 1vh 1vw; justify-content: center; font-variant-numeric: tabular-nums; }
 .race li { display: flex; align-items: baseline; gap: .8vw; background: var(--ink); color: var(--paper); border-left: 1vh solid var(--c); border-radius: 1vh; padding: .8vh 1.6vh; font-size: 3vh; font-weight: 700; }
@@ -208,12 +208,12 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .buzz .left { display: block; font-size: 64px; font-variant-numeric: tabular-nums; margin-top: 8px; }
 .hosting .note.left { font-size: 24px; font-weight: 800; color: var(--paper); } .hosting .note.left .count { font-variant-numeric: tabular-nums; }
 .hosting .note.up { color: #ff8580; }
-/* Skiljefrågan */
+/* The tiebreaker */
 .tied { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 1.5vh; justify-content: center; }
 .tied li { background: var(--c); color: var(--ink); font-size: 5vh; font-weight: 800; padding: 1vh 3vh; border-radius: 1vh; }
 .tiehead { display: grid; gap: 1.5vh; justify-items: center; } .tiehead p { font-size: 5vh; font-weight: 800; color: #b3261e; }
 .clue.tb .tied li { font-size: 3.4vh; padding: .6vh 2vh; }
-/* Omtag när de snabbaste var lika snabba */
+/* Retake when the fastest were equally fast */
 .rerace { display: grid; gap: 1.5vh; justify-items: center; text-align: center; }
 .rerace .heat { font-size: 6vh; font-weight: 800; background: var(--ink); color: #f5b731; padding: .4vh 3vh; border-radius: 1vh; letter-spacing: -.02em; animation: pop .5s cubic-bezier(.2, 1.6, .4, 1); }
 .rerace .tied li { font-size: 3.6vh; padding: .6vh 2vh; }
@@ -221,7 +221,7 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .note.heat { font-weight: 700; }
 .fin.tie .cat { font-size: 5vh; }
 .final h1 .tiewon { display: block; font-size: .4em; font-weight: 700; color: #f5b731; margin-top: 1.5vh; }
-/* Slutställningen: staplar från en nollinje. Plus växer uppåt, minus sjunker nedåt och studsar lite. */
+/* The final standings: bars from a zero line. Plus grows upward, minus sinks downward and bounces a little. */
 .final .chart { flex: 1; min-height: 0; width: 100%; max-width: 92vw; overflow: visible; }
 .chart rect { fill: var(--c); transform-box: fill-box; }
 .chart .top rect { stroke: var(--paper); stroke-width: 6; }
@@ -236,13 +236,13 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 @keyframes fade { from { opacity: 0; } }
 @keyframes ouch { 0% { opacity: 0; transform: translateY(-30px); } 35% { opacity: 1; transform: none; } 55% { transform: rotate(-14deg); } 75% { transform: rotate(10deg); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .chart * { animation: none !important; } }
-/* Spelet är avstängt (Stäng av spelet i lobbyn). */
+/* The game is shut down ("Stäng av spelet" in the lobby). */
 .stopped { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; min-height: 80vh; text-align: center; }
 .stopped h1 { font-size: 8.5vh; }
 .stopped p { font-size: 3.4vh; max-width: 40em; }
 .stopped .meta { font-size: 2.4vh; color: var(--mist); }
 
-/* Datorns sidor: kategoriväljaren och redigeraren. Stor nog för TV:n i 1080p, och går att sköta med mus och tangentbord. */
+/* The computer's pages: the category picker and the editor. Large enough for the TV at 1080p, and usable with mouse and keyboard. */
 .desk { font-size: clamp(15px, 2vh, 28px); }
 .desk .app { padding: 2.5vh 3vw; }
 .desk header { display: flex; align-items: center; justify-content: space-between; gap: 2vw; flex-wrap: wrap; margin-bottom: 2vh; }
@@ -259,7 +259,7 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .desk .search:focus, .desk .in:focus { border-color: var(--mist); outline: none; }
 .desk textarea.in { resize: vertical; font: inherit; line-height: 1.3; }
 .desk select.in { appearance: auto; }
-/* Kategoriväljaren: lista till vänster, platserna till höger. Hela sidan ryms på skärmen, listan rullar. */
+/* The category picker: list on the left, the slots on the right. The whole page fits on the screen, the list scrolls. */
 .picker { height: 100vh; overflow: hidden; }
 .picker .app, .pickpage { height: 100%; }
 .pickpage { display: flex; flex-direction: column; }
@@ -271,7 +271,7 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .seg button.on, .toggle.on { background: var(--paper); color: var(--ink); border-color: var(--paper); }
 .toggle small { font-weight: 500; }
 .cats { list-style: none; padding: 0 .4em 0 0; flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: .5vh; align-content: start; }
-/* Namnkolumnen har fast bredd så att nivåkolumnerna börjar på samma ställe i rubriken och i listan, med eller utan rullist. */
+/* The name column has a fixed width so the level columns start at the same place in the header and the list, with or without a scrollbar. */
 .cat { width: 100%; display: grid; grid-template-columns: 19em auto minmax(0, 1fr); gap: 1.2vw; align-items: center; text-align: left; padding: .55em .9em; border-radius: .6em; background: var(--deep); border: 2px solid transparent; }
 .cat:hover { border-color: var(--line); }
 .cat.on { background: var(--paper); color: var(--ink); }
@@ -282,7 +282,7 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .cat .state { color: var(--mist); font-size: .8em; } .cat.on .state { color: var(--ink); }
 .cat.thin .state { color: #ff9d98; } .cat.on.thin .state { color: #8a1f1b; }
 .cat.head { background: none; padding-top: 0; padding-bottom: 0; color: var(--mist); }
-/* Rubrikraden har samma teckenstorlek som raderna, så att kolumnerna (i em) hamnar rakt ovanför siffrorna. */
+/* The header row has the same font size as the rows, so the columns (in em) line up right above the numbers. */
 .cat.head .lv b { background: none; font-size: .85em; font-weight: 700; } .cat.head .cname { font-size: .85em; font-weight: 500; }
 .cats .empty { color: var(--mist); padding: 1em; }
 .slots { display: flex; flex-direction: column; gap: 1.5vh; min-height: 0; }
@@ -295,7 +295,7 @@ details { border-top: 1px solid var(--line); padding-top: 12px; } summary { padd
 .slot .up { border: 2px solid var(--line); border-radius: .6em; padding: 0 .7em; color: var(--mist); }
 .slot.empty span { flex: 1; display: flex; gap: .6em; border: 2px dashed var(--line); border-radius: .6em; padding: .65em 1em; color: var(--mist); font-size: 1.1em; }
 .slots .acts, .form .acts { display: flex; flex-wrap: wrap; gap: 1vh 1vw; align-items: center; }
-/* Redigeraren: egna frågor, formuläret och banken bredvid varandra. Varje del rullar för sig. */
+/* The editor: own questions, the form and the bank side by side. Each part scrolls on its own. */
 .editor { height: 100vh; overflow: hidden; font-size: clamp(14px, 1.7vh, 24px); }
 .editor .app, .editpage { height: 100%; }
 .editpage { display: flex; flex-direction: column; }
@@ -320,7 +320,7 @@ button.qitem:hover { border-color: var(--line); } .qitem.on { border-color: var(
 .form .dupwarn { background: #5a4a12; color: #ffe7a3; border-radius: .6em; padding: .5em .8em; font-size: .9em; }
 .form .danger { color: #ff8580; border-color: #7a2c2a; } .form .danger.warn { background: #ef5a55; color: #26100f; }
 .formpane .notice { color: #f5b731; }
-/* Egna kategorier: märket Egen i väljaren och formuläret, och listan överst i redigerarens vänstra del. */
+/* Own categories: the "Egen" badge in the picker and the form, and the list at the top of the editor's left part. */
 .ownmark { font-style: normal; font-size: .7em; font-weight: 800; background: #f5b731; color: var(--ink); border-radius: .4em; padding: .05em .45em; margin-left: .5em; vertical-align: .1em; }
 .box .ownmark { margin-left: 0; }
 .owncats { display: flex; flex-direction: column; gap: .8vh; border-bottom: 2px solid var(--line); padding-bottom: 1.5vh; margin-bottom: .5vh; }
@@ -338,12 +338,12 @@ button.qitem:hover { border-color: var(--line); } .qitem.on { border-color: var(
   .pickpage .cols, .cols3 { grid-template-columns: 1fr; }
   .cats { max-height: 60vh; }
 }
-/* Ikappregeln i slutfrågan: dubbelt betalt för den som ligger för långt efter */
+/* The catch-up rule in the final question: paid double for whoever is too far behind */
 .fin .dblpay { font-size: 3vh; font-weight: 700; color: #f5b731; }
 .ticks em.x2 { font-style: normal; background: #f5b731; color: var(--ink); border-radius: .6vh; padding: 0 .7vh; margin-left: .8vh; font-size: .8em; }
 .fq .dbl { font-size: 18px; padding: 8px 10px; }
 .hosting .dblpay { color: #f5b731; font-weight: 700; }
-/* Sparade omgångar: rutan ovanpå lobbyn på TV:n */
+/* Saved rounds: the box on top of the lobby on the TV */
 .modal { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .72); display: flex; align-items: center; justify-content: center; }
 .modal[hidden] { display: none; }
 .dialog { background: var(--deep); border: 2px solid var(--line); border-radius: 1.4vh; padding: 3vh 3vw; width: min(92vw, 120vh); max-height: 86vh; overflow: auto;
@@ -362,7 +362,7 @@ button.qitem:hover { border-color: var(--line); } .qitem.on { border-color: var(
 .savedlist li.on { border-color: var(--paper); }
 .savedlist .sname { flex: 1; min-width: 0; } .savedlist .sname small { display: block; color: var(--mist); font-size: .8em; }
 .savedlist .rename { display: flex; flex-wrap: wrap; gap: 1vh; align-items: center; width: 100%; } .savedlist .rename input { flex: 1; min-width: 12em; }
-/* Byt omgång och Fler inställningar */
+/* "Byt omgång" and "Fler inställningar" */
 .roundlist { display: flex; flex-wrap: wrap; gap: 1vh; }
 .roundlist button { font-size: 2.6vh; padding: 1vh 2.4vh; text-align: left; } .roundlist button small { display: block; font-size: .7em; font-weight: 500; }
 .roundlist button.on { background: var(--paper); color: var(--ink); border-color: var(--paper); }

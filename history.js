@@ -1,11 +1,11 @@
 'use strict';
-// Historik och statistik för frågebanken. Sparas i history.json, utanför state.json.
-// round = hur många omgångar som har startats. used[id] = den senaste omgången frågan var med i.
-// stats[id] = { asked, correct }: hur många gånger rutan har spelats och hur många gånger någon svarade rätt.
-// Statistiken är kalibrering och nollas aldrig. Omgångarna och used nollas med clear().
+// History and statistics for the question bank. Saved in history.json, separate from state.json.
+// round = how many rounds have been started. used[id] = the latest round the question was in.
+// stats[id] = { asked, correct }: how many times the cell has been played and how many times someone answered correctly.
+// The statistics are calibration and are never reset. The rounds and used are reset with clear().
 
 const empty = () => ({ v: 1, round: 0, used: {}, stats: {} });
-// Tar bara med det som ser rätt ut, så att en trasig fil inte stoppar spelet.
+// Keeps only what looks right, so a broken file doesn't stop the game.
 function normalize(d) {
   const H = empty();
   if (!d || typeof d !== 'object') return H;
@@ -17,25 +17,25 @@ function normalize(d) {
   return H;
 }
 
-// Gränssnittet som game.js använder. save anropas efter varje ändring med hela historiken.
+// The interface game.js uses. save is called after every change with the whole history.
 function createHistory({ data, save = () => {} } = {}) {
   const H = normalize(data);
   return {
     data: () => H,
-    // En ny omgång startar. Alla dess frågor får omgångens nummer.
+    // A new round starts. All its questions get the round's number.
     start(ids) {
       H.round++;
       for (const id of ids) H.used[id] = H.round;
       save(H);
     },
-    // En ruta är klar. ok = någon svarade rätt.
+    // A cell is done. ok = someone answered correctly.
     record(id, ok) {
       const s = H.stats[id] || (H.stats[id] = { asked: 0, correct: 0 });
       s.asked++;
       if (ok) s.correct++;
       save(H);
     },
-    // Glömmer spelade omgångar, men behåller statistiken.
+    // Forgets played rounds, but keeps the statistics.
     clear() {
       H.round = 0;
       H.used = {};
@@ -44,7 +44,7 @@ function createHistory({ data, save = () => {} } = {}) {
   };
 }
 
-// Läser och skriver filen. Bara servern använder dessa.
+// Reads and writes the file. Only the server uses these.
 function loadHistory(file) {
   const fs = require('node:fs');
   try { return normalize(JSON.parse(fs.readFileSync(file, 'utf8'))); } catch { return empty(); }

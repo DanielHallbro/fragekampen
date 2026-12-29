@@ -1,6 +1,6 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Från Omgång 4 (flyttad hit 2026-12-28).
-// Fälten beskrivs i HANDOFF.md. src är en URL, eller en lista när flera källor kontrollerades.
+// SPOILER WARNING: questions and answers. From Omgång 4 (moved here 2026-12-28).
+// The fields are described in HANDOFF.md. src is a URL, or a list when several sources were checked.
 module.exports = [
   { id: 'o4-01', kind: 'clue', cats: ['sverige', 'stader'], tags: ['alla'], level: 1, q: 'I vilken stad står den skruvade skyskrapan Turning Torso?', a: 'Malmö', accept: 'Malmo', fact: 'Santiago Calatrava byggde huset efter en skulptur han gjort av en människokropp som vrider sig.', q_en: 'In which city does the twisting skyscraper Turning Torso stand?', a_en: 'Malmö', accept_en: 'Malmo', fact_en: 'Santiago Calatrava based the building on a sculpture he had made of a twisting human body.', src: 'https://en.wikipedia.org/wiki/Turning_Torso' },
   { id: 'o4-02', kind: 'clue', cats: ['sverige'], tags: ['alla'], level: 2, q: 'Från vilket landskap kommer dalahästen?', a: 'Dalarna', accept: 'Dalecarlia', fact: 'Hästen blev känd i världen när Sverige valde den som symbol för sin paviljong på världsutställningen i New York 1939.', q_en: 'Which Swedish province does the Dala horse come from?', a_en: 'Dalarna', accept_en: 'Dalecarlia', fact_en: 'The horse became known worldwide when Sweden showed it at its pavilion at the 1939 New York World\'s Fair.', src: 'https://en.wikipedia.org/wiki/Dala_horse' },

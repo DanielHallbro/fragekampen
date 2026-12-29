@@ -1,8 +1,8 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Nyårsomgång 2026: vanliga allmänbildningsfrågor (Sport och spel, Kändisar, Sverige).
-// Fälten beskrivs i HANDOFF.md. src är den URL som kontrollerades.
+// SPOILER WARNING: questions and answers. New Year's Eve round 2026: regular general-knowledge questions (Sports & games, Famous people, Sweden).
+// The fields are described in HANDOFF.md. src is the URL that was checked.
 module.exports = [
-  // Sport och spel
+  // Sports & games
   { id: 'nw-01', kind: 'clue', cats: ['sport-spel'], tags: ['alla'], level: 1,
     q: "I vilket spel kastar man tre små pilar mot en rund tavla på väggen?", a: "Dart", accept: "Darts, Pilkastning",
     fact: "Högsta möjliga poäng med tre pilar är 180, alltså tre träffar i trippel-20. Mitten kallas bull's eye.",
@@ -34,7 +34,7 @@ module.exports = [
     fact_en: "IFK became the first Swedish club to win a European title. The club only eats pyttipanna, \"golden hash\", after winning the Allsvenskan league.",
     src: 'https://sv.wikipedia.org/wiki/IFK_G%C3%B6teborg' },
 
-  // Kändisar
+  // Famous people
   { id: 'nw-06', kind: 'clue', cats: ['kandisar'], tags: ['alla'], level: 1,
     q: "Jag föddes i Heidelberg, växte delvis upp i Brasilien och blev Sveriges drottning. Vem är jag?", a: "Drottning Silvia", accept: "Silvia, Silvia Sommerlath, Sommerlath",
     fact: "Hon träffade kungen när hon jobbade som värdinna vid OS i München 1972. Hon talar sju språk, svenskt teckenspråk inräknat.",
@@ -66,7 +66,7 @@ module.exports = [
     fact_en: "He was UN Secretary-General and died in a plane crash in what is now Zambia. Since 2015 he has been on the Swedish 1000-kronor note.",
     src: 'https://sv.wikipedia.org/wiki/Dag_Hammarskj%C3%B6ld' },
 
-  // Sverige
+  // Sweden
   { id: 'nw-11', kind: 'clue', cats: ['sverige', 'geografi'], tags: ['alla'], level: 1,
     q: "Vilken är Sveriges största ö?", a: "Gotland",
     fact: "Gotland har 91 medeltida kyrkor och är Sveriges kyrkotätaste kommun. På Fårö spelade Ingmar Bergman in flera av sina filmer.",

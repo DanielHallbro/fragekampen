@@ -1,33 +1,33 @@
 'use strict';
-// Egna frågor och egna kategorier, som användaren skriver i redigeraren. De sparas i bank/egna.json, som servern skriver:
-// { v: 2, categories: [{ id, sv, en? }], questions: [...] }. En fil med v: 1 har bara questions och läses som om categories var tom.
-// Filen är JSON och körs aldrig som kod. Varje fråga har samma format som bank/*.js och taggen egen.
-// Allt utom loadOwn och saveOwn är rena funktioner, så att testerna kan styra dem.
+// Own questions and own categories, which the user writes in the editor. They are saved in bank/egna.json, which the server writes:
+// { v: 2, categories: [{ id, sv, en? }], questions: [...] }. A file with v: 1 has only questions and is read as if categories were empty.
+// The file is JSON and is never run as code. Each question has the same format as bank/*.js and the tag egen.
+// Everything except loadOwn and saveOwn is a pure function, so the tests can control it.
 const { checkBank, KINDS, AUDIENCE, OWN, OWN_CAT_ID, OWN_FILE } = require('./bank.js');
 
-// Högst så här många egna frågor, och högst så här långa texter.
+// At most this many own questions, and texts at most this long.
 const MAX_OWN = 2000;
 const MAX = { q: 300, a: 120, accept: 120, fact: 500, cat: 60, src: 500 };
-const MAX_ALTS = 12;        // godtagna svar per språk
-const MAX_SRC = 5;          // källor per fråga
-const MAX_CATS = 5;         // kategorier per fråga
+const MAX_ALTS = 12;        // accepted answers per language
+const MAX_SRC = 5;          // sources per question
+const MAX_CATS = 5;         // categories per question
 const INPUT = ['id', 'kind', 'cats', 'tag', 'level', 'q', 'a', 'accept', 'fact', 'q_en', 'a_en', 'accept_en', 'fact_en', 'cat', 'cat_en', 'src'];
 const FILE_NAME = OWN_FILE;
 const VERSION = 2;
-// Egna kategorier: högst så många, och namn på högst så många tecken.
+// Own categories: at most this many, and names of at most this many characters.
 const MAX_OWN_CATS = 200;
 const MAX_CAT_NAME = 40;
 const CAT_INPUT = ['id', 'sv', 'en'];
 
-// Fel på båda språken, eftersom redigeraren visar det språk datorn har valt.
+// Errors in both languages, since the editor shows the language the computer has chosen.
 const bad = (sv, en) => ({ error: sv, error_en: en });
-// Tvättar text: inga styrtecken, ett mellanslag i taget. Tom text blir ''. Annat än text blir null.
+// Cleans text: no control characters, one space at a time. Empty text becomes ''. Anything other than text becomes null.
 function clean(raw) {
   if (typeof raw !== 'string') return null;
   return raw.normalize('NFC').replace(/[\p{C}\p{Z}]+/gu, ' ').trim();
 }
 const len = (s) => [...s].length;
-// "a, b, c" eller ['a', 'b'] blir en lista utan tomma. undefined blir [].
+// "a, b, c" or ['a', 'b'] becomes a list without empty items. undefined becomes [].
 function list(raw, split) {
   if (raw === undefined || raw === null) return [];
   const parts = Array.isArray(raw) ? raw : [raw];
@@ -37,8 +37,8 @@ function list(raw, split) {
 const LABEL = { q: ['frågan', 'the question'], a: ['svaret', 'the answer'], fact: ['faktan', 'the fact'], q_en: ['den engelska frågan', 'the English question'],
   a_en: ['det engelska svaret', 'the English answer'], fact_en: ['den engelska faktan', 'the English fact'], cat: ['rubriken', 'the heading'], cat_en: ['den engelska rubriken', 'the English heading'] };
 
-// Gör en fråga från redigeraren till en fråga i bankens format. own är de egna frågorna som finns, base frågorna i bank/*.js.
-// input.id finns när en fråga ändras. newId() ger ett nytt id. Returnerar { question } eller { error, error_en }.
+// Turns a question from the editor into a question in the bank's format. own is the existing own questions, base the questions in bank/*.js.
+// input.id is set when a question is edited. newId() gives a new id. Returns { question } or { error, error_en }.
 function normalizeOwn(input, { cats, base = [], own = [], newId }) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return bad('Frågan ska vara ett objekt.', 'The question must be an object.');
   const odd = Object.keys(input).find((k) => !INPUT.includes(k));
@@ -87,15 +87,15 @@ function normalizeOwn(input, { cats, base = [], own = [], newId }) {
     return bad(`Källan ska vara en eller flera adresser som börjar med http:// eller https:// (högst ${MAX_SRC}).`, `The source must be one or more addresses starting with http:// or https:// (at most ${MAX_SRC}).`);
   }
   if (urls.length) o.src = urls.length === 1 ? urls[0] : urls;
-  // Samma regler som för hela banken, så att servern alltid kan starta med filen.
+  // The same rules as for the whole bank, so the server can always start with the file.
   const rest = own.filter((x) => x.id !== id);
   const e = checkBank({ cats, questions: [...base, ...rest, o], files: [...base.map(() => 'bank/*.js'), ...rest.map(() => FILE_NAME), FILE_NAME] });
   if (e) return bad(`Frågan gick inte att spara: ${e}`, 'The question could not be saved. Check the fields.');
   return { question: o };
 }
 
-// Lägger till eller ändrar en fråga. Returnerar { own, question, same } eller { error, error_en }.
-// same är frågor i banken som har samma svar, som varning.
+// Adds or edits a question. Returns { own, question, same } or { error, error_en }.
+// same is questions in the bank with the same answer, as a warning.
 function upsertOwn(own, input, opts) {
   const r = normalizeOwn(input, { ...opts, own });
   if (r.error) return r;
@@ -103,13 +103,13 @@ function upsertOwn(own, input, opts) {
   const next = i < 0 ? [...own, q] : own.map((x, j) => (j === i ? q : x));
   return { own: next, question: q, same: sameAnswer(q, [...(opts.base || []), ...next]) };
 }
-// Tar bort en egen fråga. Returnerar { own } eller { error, error_en }.
+// Deletes an own question. Returns { own } or { error, error_en }.
 function deleteOwn(own, id) {
   if (typeof id !== 'string' || !own.some((x) => x.id === id)) return bad('Frågan finns inte längre. Ladda om sidan.', 'The question no longer exists. Reload the page.');
   return { own: own.filter((x) => x.id !== id) };
 }
 
-// Frågor med samma svar som q, utan hänsyn till stora och små bokstäver. Svaret jämförs med de andras svar och godtagna svar.
+// Questions with the same answer as q, ignoring case. The answer is compared with the others' answers and accepted answers.
 const norm = (s) => s.normalize('NFC').trim().toLocaleLowerCase('sv');
 function answers(x) {
   const alts = (v) => (v === undefined ? [] : [].concat(v));
@@ -120,16 +120,16 @@ function sameAnswer(q, questions) {
   return questions.filter((x) => x.id !== q.id && answers(x).some((v) => mine.has(v))).map((x) => x.id);
 }
 
-// Egna kategorier. base är kategorierna i bank/categories.js ({ id: { sv, en } }), list de egna ([{ id, sv, en? }]).
-// Kategorierna i banken plus de egna, som spelet använder. En egen kategori utan engelskt namn får det svenska.
+// Own categories. base is the categories in bank/categories.js ({ id: { sv, en } }), list the own ones ([{ id, sv, en? }]).
+// The bank's categories plus the own ones, which the game uses. An own category without an English name gets the Swedish one.
 function catMap(base, list) {
   const o = { ...base };
   for (const c of list) o[c.id] = { sv: c.sv, en: c.en || c.sv, own: true };
   return o;
 }
-// Gör en kategori från redigeraren till { id, sv, en? }. input.id finns när en kategori byter namn. newId() ger ett nytt id.
-// Namnet får inte vara samma som någon annan kategoris, på svenska eller engelska, utan hänsyn till stora och små bokstäver.
-// Returnerar { category } eller { error, error_en }.
+// Turns a category from the editor into { id, sv, en? }. input.id is set when a category is renamed. newId() gives a new id.
+// The name must not be the same as any other category's, in Swedish or English, ignoring case.
+// Returns { category } or { error, error_en }.
 function normalizeCat(input, { base, list = [], newId }) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return bad('Kategorin ska vara ett objekt.', 'The category must be an object.');
   const odd = Object.keys(input).find((k) => !CAT_INPUT.includes(k));
@@ -154,15 +154,15 @@ function normalizeCat(input, { base, list = [], newId }) {
   if (clash) return bad(`Det finns redan en kategori som heter ${clash}. Välj ett annat namn.`, `There is already a category called ${clash}. Choose another name.`);
   return { category: en ? { id, sv, en } : { id, sv } };
 }
-// Lägger till en kategori eller byter namn på en. Returnerar { cats, category } eller { error, error_en }.
+// Adds a category or renames one. Returns { cats, category } or { error, error_en }.
 function upsertCat(list, input, opts) {
   const r = normalizeCat(input, { ...opts, list });
   if (r.error) return r;
   const c = r.category, i = list.findIndex((x) => x.id === c.id);
   return { cats: i < 0 ? [...list, c] : list.map((x, j) => (j === i ? c : x)), category: c };
 }
-// Tar bort en egen kategori. Det går bara när ingen egen fråga använder den (frågorna i bank/*.js kan inte göra det),
-// så att ingen fråga blir utan kategori. Returnerar { cats } eller { error, error_en }.
+// Deletes an own category. Only possible when no own question uses it (the questions in bank/*.js can't),
+// so that no question is left without a category. Returns { cats } or { error, error_en }.
 function deleteCat(list, id, own) {
   if (typeof id !== 'string' || !list.some((c) => c.id === id)) return bad('Kategorin finns inte längre. Ladda om sidan.', 'The category no longer exists. Reload the page.');
   const n = own.filter((q) => q.cats.includes(id)).length;
@@ -173,8 +173,8 @@ function deleteCat(list, id, own) {
   return { cats: list.filter((c) => c.id !== id) };
 }
 
-// Läser filen. Saknas den finns inga egna frågor eller kategorier. cats är kategorierna i bank/categories.js.
-// Returnerar { own, cats } (cats = de egna kategorierna) eller { error } på svenska.
+// Reads the file. If it is missing there are no own questions or categories. cats is the categories in bank/categories.js.
+// Returns { own, cats } (cats = the own categories) or { error } in Swedish.
 function loadOwn(file, { cats, base = [] }) {
   const fs = require('node:fs');
   let text;
@@ -186,7 +186,7 @@ function loadOwn(file, { cats, base = [] }) {
   try { d = JSON.parse(text); } catch (e) { return { error: `${FILE_NAME} är inte giltig JSON: ${e.message}` }; }
   const own = Array.isArray(d) ? d : d && Array.isArray(d.questions) ? d.questions : null;
   if (!own) return { error: `${FILE_NAME} ska innehålla { "questions": [ ... ] }.` };
-  // Version 1 hade inga egna kategorier.
+  // Version 1 had no own categories.
   const rawCats = Array.isArray(d) || d.categories === undefined ? [] : d.categories;
   if (!Array.isArray(rawCats)) return { error: `${FILE_NAME}: categories ska vara en lista.` };
   if (rawCats.length > MAX_OWN_CATS) return { error: `${FILE_NAME} har fler än ${MAX_OWN_CATS} egna kategorier.` };
@@ -206,8 +206,8 @@ function loadOwn(file, { cats, base = [] }) {
   if (e) return { error: `Fel i de egna frågorna: ${e}` };
   return { own, cats: list };
 }
-// Skriver filen säkert: först en tillfällig fil med läsrätt bara för ägaren, sedan byts den in. Kastar ett fel om det inte gick.
-// Alltid version 2, så en gammal fil blir ny första gången något sparas.
+// Writes the file safely: first a temporary file readable only by the owner, then it is swapped in. Throws if that failed.
+// Always version 2, so an old file becomes new the first time something is saved.
 function saveOwn(file, own, cats = []) {
   const fs = require('node:fs');
   const tmp = `${file}.tmp`;

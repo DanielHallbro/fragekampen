@@ -1,6 +1,6 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Från Omgång 3 (flyttad hit 2026-12-28).
-// Fälten beskrivs i HANDOFF.md. src är en URL, eller en lista när flera källor kontrollerades.
+// SPOILER WARNING: questions and answers. From Omgång 3 (moved here 2026-12-28).
+// The fields are described in HANDOFF.md. src is a URL, or a list when several sources were checked.
 module.exports = [
   { id: 'o3-01', kind: 'clue', cats: ['europa', 'stader'], tags: ['alla'], level: 1, q: 'I vilken stad står Colosseum och Fontana di Trevi?', a: 'Rom', accept: 'Roma, Rome', fact: 'Varje dag kastas mynt för omkring 3 000 euro i Fontana di Trevi. Pengarna går till välgörenhet genom Caritas.', q_en: 'In which city are the Colosseum and the Trevi Fountain?', a_en: 'Rome', accept_en: 'Roma, Rom', fact_en: 'Coins worth around 3,000 euros are thrown into the Trevi Fountain every day. The money goes to charity through Caritas.', src: 'https://en.wikipedia.org/wiki/Trevi_Fountain' },
   { id: 'o3-02', kind: 'clue', cats: ['europa', 'geografi'], tags: ['alla'], level: 2, q: 'Vilken flod rinner genom Paris?', a: 'Seine', accept: 'Seinen, Sena', fact: 'Seine mynnar ut i Engelska kanalen vid hamnstaden Le Havre.', q_en: 'Which river flows through Paris?', a_en: 'The Seine', accept_en: 'Seine', fact_en: 'The Seine flows into the English Channel at the port of Le Havre.', src: 'https://en.wikipedia.org/wiki/Seine' },

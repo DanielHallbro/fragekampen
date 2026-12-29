@@ -1,35 +1,35 @@
 'use strict';
-// Spelets regler, utan nätverk. Används av servern och av testerna.
+// The game's rules, with no network. Used by the server and by the tests.
 const { checkText, makeBoard, resolveBoards, boardIds, repairBoard, pickFilter, gaps, AUD_FILTERS, BOARD_CATS } = require('./bank.js');
 const { createHistory } = require('./history.js');
-const OPEN_MS = 15000;      // tid att buzza
-const ANSWER_MS = 15000;    // tid att säga svaret efter buzzen. Sedan avgör värden, inget händer av sig självt.
-const FINAL_MS = 60000;     // tid att svara på slutfrågan
-// Den som trycker innan knappen lyser får trycka först så här långt efter att den tänts.
-// Räknas från öppningen, inte från trycket, så den som chansar förlorar mot alla som reagerar inom en sekund.
+const OPEN_MS = 15000;      // time to buzz
+const ANSWER_MS = 15000;    // time to say the answer after the buzz. Then the host decides; nothing happens on its own.
+const FINAL_MS = 60000;     // time to answer the final question
+// Whoever presses before the button lights up may press again only this long after it lit up.
+// Counted from the opening, not from the press, so whoever gambles loses to everyone who reacts within a second.
 const EARLY_LOCK_MS = 1000;
-// Efter första buzzen väntar servern så här länge på andra buzzar. Den med kortast reaktionstid vinner,
-// även om den kom fram senare över wifi.
+// After the first buzz the server waits this long for other buzzes. The one with the shortest reaction time wins,
+// even if it arrived later over wifi.
 const COLLECT_MS = 275;
-// En mobil får påstå att den tryckte högst så här mycket senare än trycket kom fram (klockorna går aldrig exakt lika).
+// A phone may claim it pressed at most this much later than the press arrived (the clocks never run exactly alike).
 const CLAIM_SLACK_MS = 50;
-// Är de snabbaste lika snabba på hundradelen blir det omtag: bara de får trycka igen, efter en ny nedräkning så här lång.
+// If the fastest are equally fast to the hundredth, there is a retake: only they may press again, after a new countdown this long.
 const RERACE_MS = 5000;
-// Reaktionstiden i hundradelar, avrundad precis som TV:n visar den (T.react i public/common.js gör samma sak).
-// Två tider som blir samma hundradel räknas som lika snabba.
+// The reaction time in hundredths, rounded exactly as the TV shows it (T.react in public/common.js does the same).
+// Two times that round to the same hundredth count as equally fast.
 const hundredths = (ms) => Math.round(ms / 10);
-// En liten slumpgenerator med frö (mulberry32), för testerna: samma frö ger samma tal i samma ordning (0 <= x < 1).
-// Servern använder den bara med FRAGEKAMPEN_SEED. Den är inte säker och får aldrig användas till koder eller id.
+// A small seeded random generator (mulberry32), for the tests: the same seed gives the same numbers in the same order (0 <= x < 1).
+// The server uses it only with FRAGEKAMPEN_SEED. It is not secure and must never be used for codes or ids.
 function seeded(seed) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const MAX_PLAYERS = 8;
 const MAX_CATS = 8;
-const BET_FLOOR = 500;      // alla får satsa minst upp till så här mycket
+const BET_FLOOR = 500;      // everyone may bet at least up to this much
 const FINAL = ['final-bet', 'final-answer', 'final-judge', 'final-reveal'];
 const ASKING = ['clue', 'countdown', 'open', 'buzzed', 'reveal'];
-// Skiljefrågor som används när omgången inte har några egna, eller när de har tagit slut.
+// Tiebreakers used when the round has none of its own, or when they have run out.
 const TIEBREAK = [
   { q: 'Vilken färg får man om man blandar blått och gult?', a: 'Grönt', accept: 'Grön', fact: 'Blått och gult är två av grundfärgerna i målarlådan. Den tredje är rött.',
     q_en: 'What colour do you get if you mix blue and yellow?', a_en: 'Green', fact_en: 'Blue and yellow are two of the primary colours in a paint box. The third is red.' },
@@ -38,23 +38,23 @@ const TIEBREAK = [
   { q: 'Vilket djur brukar kallas djungelns konung?', a: 'Lejonet', accept: 'Lejon', fact: 'Lejon lever egentligen mest på savannen, inte i djungeln.',
     q_en: 'Which animal is called the king of the jungle?', a_en: 'The lion', accept_en: 'Lion', fact_en: 'Lions actually live mostly on the savanna, not in the jungle.' },
 ];
-// Namnet på en omgång som byggts i kategoriväljaren.
+// The name of a round built in the category picker.
 const PICKED_NAME = { name: 'Vald omgång', name_en: 'Custom round' };
-// Kategorin som visas för en skiljefråga.
+// The category shown for a tiebreaker.
 const TIE_CAT = { name: 'Skiljefråga', name_en: 'Tiebreaker' };
-// Övningsfrågan som används när omgången inte har någon egen.
+// The practice question used when the round has none of its own.
 const PRACTICE = { cat: 'Övning', q: 'Vad heter spelet som ni spelar just nu?', a: 'Frågekampen', fact: 'Bra! Nu vet ni hur det går till.',
   cat_en: 'Practice', q_en: 'What is the name of the game you are playing right now?', a_en: 'Frågekampen', fact_en: 'Nice! Now you know how it works.' };
 const has = Object.hasOwn;
-// accept får vara en text eller en lista med texter.
+// accept may be a text or a list of texts.
 const alts = (x) => (x === undefined ? [] : [].concat(x));
-// Den engelska versionen av ett fält. Saknas den används den svenska.
+// The English version of a field. If it is missing, the Swedish one is used.
 const en = (o, k) => (o[`${k}_en`] !== undefined ? o[`${k}_en`] : o[k]);
-// 500 blir "en halv sekund", 3000 blir "3 sekunder".
+// 500 becomes "en halv sekund", 3000 becomes "3 sekunder".
 const secs = (ms) => (ms === 500 ? 'en halv sekund' : ms === 1000 ? '1 sekund' : `${String(ms / 1000).replace('.', ',')} sekunder`);
 const secsEn = (ms) => (ms === 500 ? 'half a second' : ms === 1000 ? '1 second' : `${ms / 1000} seconds`);
 
-// Genomgången före spelet, på svenska och engelska. Tiderna kommer från de riktiga inställningarna.
+// The walkthrough before the game, in Swedish and English. The times come from the real settings.
 function slides(countdownMs, finalMs) {
   const sv = [
     { title: 'Så går det till', lines: [
@@ -105,16 +105,16 @@ function slides(countdownMs, finalMs) {
   return sv.map((x, i) => ({ ...x, title_en: english[i].title, lines_en: english[i].lines }));
 }
 
-// Tvättar text från mobilerna: inga styrtecken, ett mellanslag i taget, högst max tecken.
+// Cleans text from the phones: no control characters, one space at a time, at most max characters.
 function clean(raw, max) {
   const t = String(raw).normalize('NFC').replace(/[\p{C}\p{Z}]+/gu, ' ').trim();
   return t && [...t].length <= max ? t : null;
 }
 
-// Kontrollerar questions.js. Returnerar ett felmeddelande, eller null om allt är rätt.
+// Checks questions.js. Returns an error message, or null if everything is fine.
 function checkBoards(B) {
   const str = (x) => typeof x === 'string' && x.trim() !== '';
-  // Valfria fält: accept, fact och de engelska versionerna.
+  // Optional fields: accept, fact and the English versions.
   const extra = checkText;
   const nameEn = (o, at) => (o.name_en !== undefined && !str(o.name_en) ? `${at}: name_en ska vara text.` : null);
   if (!Array.isArray(B) || !B.length) return 'questions.js ska innehålla en lista med minst en omgång.';
@@ -140,14 +140,14 @@ function checkBoards(B) {
     if (!f || !str(f.cat) || !str(f.q) || !str(f.a)) return `${b.name}: final ska ha cat, q och a som text.`;
     const e = extra(f, `${b.name}, slutfrågan`);
     if (e) return e;
-    // Övningsfrågan får utelämnas. Då används en inbyggd.
+    // The practice question may be left out. Then a built-in one is used.
     const o = b.practice;
     if (o !== undefined) {
       if (!o || !str(o.cat) || !str(o.q) || !str(o.a)) return `${b.name}: practice ska ha cat, q och a som text.`;
       const pe = extra(o, `${b.name}, övningsfrågan`);
       if (pe) return pe;
     }
-    // Skiljefrågorna får utelämnas. Då används de inbyggda.
+    // The tiebreakers may be left out. Then the built-in ones are used.
     if (b.tiebreak !== undefined) {
       if (!Array.isArray(b.tiebreak)) return `${b.name}: tiebreak ska vara en lista med frågor.`;
       for (const [j, x] of b.tiebreak.entries()) {
@@ -161,16 +161,16 @@ function checkBoards(B) {
   return null;
 }
 
-// Ikappregeln: id för dem som inte kan nå ledarens poäng ens om de satsar max och svarar rätt.
-// Ledaren och den som delar ledningen är aldrig med. Exakt ikapp (s + max = ledaren) räknas som att man når.
+// The catch-up rule: ids of those who can't reach the leader's score even if they bet the max and answer correctly.
+// The leader and anyone sharing the lead are never included. Exactly catching up (s + max = leader) counts as reaching.
 function outOfReach(players) {
   if (!players.length) return [];
   const lead = Math.max(...players.map((p) => p.score));
   return players.filter((p) => p.score + Math.max(p.score, BET_FLOOR) < lead).map((p) => p.id);
 }
 
-// Placering med delade platser: 300, 300, 100 ger 1, 1, 3.
-// Med en vinnare av skiljefrågan blir hen ensam etta och de andra med samma poäng tvåor: 1, 2, 3.
+// Placing with shared places: 300, 300, 100 gives 1, 1, 3.
+// With a tiebreaker winner, they are alone in first place and the others with the same score second: 1, 2, 3.
 function ranking(players, tieWinner) {
   const sorted = [...players].sort((a, b) => b.score - a.score || (b.id === tieWinner) - (a.id === tieWinner));
   const top = sorted.length ? sorted[0].score : 0, won = sorted.some((p) => p.id === tieWinner && p.score === top);
@@ -181,22 +181,22 @@ function ranking(players, tieWinner) {
   });
 }
 
-// same = false betyder att frågefilen har ändrats sedan spelet sparades.
-// now är serverns klocka i millisekunder. Testerna kan styra den.
-// bank är frågebanken ({ cats, questions }) som slumpade omgångar tas ur, och rand är deras slumpkälla (0 <= x < 1).
-// history är gränssnittet mot historiken (history.js): data(), start(ids), record(id, ok) och clear().
+// same = false means the question file has changed since the game was saved.
+// now is the server's clock in milliseconds. The tests can control it.
+// bank is the question bank ({ cats, questions }) random rounds are drawn from, and rand is their random source (0 <= x < 1).
+// history is the interface to the history (history.js): data(), start(ids), record(id, ok) and clear().
 function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = true, countdownMs = 3000, finalMs = FINAL_MS, now = () => Date.now(),
   bank = { cats: {}, questions: [] }, history = createHistory(), rand = Math.random, reraceMs = RERACE_MS }) {
   const firstFree = (played) => Math.max(0, boards.findIndex((b) => !played.includes(b.name)));
-  // intro = vilken bild i genomgången som visas, practice = övningsfrågan pågår, fresh = första rutan i riktiga spelet.
-  // tie = skiljefrågan: vilka som delar förstaplatsen, hur många frågor som är använda och vem som vann.
-  // rnd = den slumpade omgången, med id som i questions.js. Den står sist i listan, efter omgångarna i questions.js.
-  // notice = felet när banken inte räckte till en slumpad omgång.
+  // intro = which slide of the walkthrough is shown, practice = the practice question is on, fresh = the first cell of the real game.
+  // tie = the tiebreaker: who shares first place, how many questions have been used and who won.
+  // rnd = the random round, with ids as in questions.js. It comes last in the list, after the rounds in questions.js.
+  // notice = the error when the bank wasn't enough for a random round.
   let S = { seq: 1, phase: 'lobby', host: null, players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null,
     intro: null, practice: false, fresh: false, tie: null, rnd: null, notice: null };
   if (saved && same) S = { ...S, ...saved };
   else if (saved) {
-    // Behåll spelare och värd, men börja om i lobbyn med de nya frågorna.
+    // Keep the players and the host, but restart in the lobby with the new questions.
     S.seq = (Number(saved.seq) || 0) + 1;
     S.host = saved.host || null;
     S.players = (saved.players || []).map((p) => ({ ...p, score: 0 }));
@@ -204,8 +204,8 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     S.board = firstFree(S.played);
     S.rnd = saved.rnd || null;
   }
-  // Den slumpade omgången sparas med id och slås upp i banken. Har en fråga försvunnit (en egen fråga som tagits bort)
-  // byts den mot en annan på samma nivå. Går omgången inte att laga försvinner den.
+  // The random round is saved with ids and looked up in the bank. If a question has disappeared (an own question that was deleted)
+  // it is replaced with another at the same level. If the round can't be repaired, it disappears.
   let rndBoard = null;
   function setRnd(r) {
     S.rnd = null;
@@ -215,8 +215,8 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     if (!x.error && x.boards[0] && x.boards[0].categories.length) { S.rnd = fixed; rndBoard = x.boards[0]; }
   }
   const all = () => (rndBoard ? [...boards, rndBoard] : boards);
-  // Lagar den slumpade omgången. Tappade den kategorier mitt i spelet stämmer inte tavlan längre, och då börjar spelet om i lobbyn.
-  // Returnerar true om något ändrades.
+  // Repairs the random round. If it lost categories mid-game the board no longer matches, and then the game restarts in the lobby.
+  // Returns true if anything changed.
   function refreshRnd() {
     const before = S.rnd, active = S.board === boards.length && !!before;
     const cats = before && Array.isArray(before.categories) ? before.categories.length : 0;
@@ -234,47 +234,47 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   if (!Number.isInteger(S.board) || !all()[S.board]) S.board = 0;
   const SLIDES = slides(countdownMs, finalMs);
   const tieList = () => [...(all()[S.board].tiebreak || []), ...TIEBREAK];
-  // Sparat spel från en äldre version saknar fälten för buzzarna. Omstart mitt i en öppning börjar om från frågan.
-  // Ett omtag som avbröts står kvar: värden öppnar igen och bara de som var lika snabba får trycka.
+  // A saved game from an older version lacks the buzz fields. A restart in the middle of an opening starts over from the question.
+  // An interrupted retake stays: the host opens again and only those who were equally fast may press.
   if (S.clue) S.clue = { early: [], race: [], late: [], prev: null, opening: 0, at: 0, rerace: null, ...S.clue, cands: [], openAt: null };
   if (S.clue && !(Array.isArray(S.clue.rerace) && S.clue.rerace.length > 1 && ['clue', 'countdown', 'open'].includes(S.phase))) S.clue.rerace = null;
   if (S.clue && S.clue.tb && !(S.tie && Number.isInteger(S.clue.n) && tieList()[S.clue.n])) { S.clue = null; S.phase = 'end'; }
   if (S.phase === 'tiebreak' && !S.tie) S.phase = 'end';
-  // För tidiga tryck under den avbrutna nedräkningen ska inte låsa i nästa.
+  // Early presses during the interrupted countdown must not lock in the next one.
   if (S.phase === 'open' || S.phase === 'countdown') { S.phase = 'clue'; if (S.clue) S.clue.early = []; }
   if ((FINAL.includes(S.phase) && !S.fin) || (['clue', 'buzzed', 'reveal'].includes(S.phase) && !S.clue)) S.phase = S.tie ? 'tiebreak' : S.practice ? 'practice' : 'board';
   if (S.phase === 'buzzed' && !S.clue.buzz) S.phase = 'clue';
-  // Ett sparat spel från en äldre version saknar ikappregeln. Poängen ändras inte förrän avslöjandet, så de räknas från dem
-  // (under avslöjandet från poängen före).
+  // A saved game from an older version lacks the catch-up rule. The scores don't change until the reveal, so it is computed from them
+  // (during the reveal, from the scores before).
   if (S.fin && !Array.isArray(S.fin.behind)) {
     S.fin.behind = outOfReach(S.players.map((p) => ({ id: p.id, score: has(S.fin.before || {}, p.id) ? S.fin.before[p.id] : p.score })));
   }
   if (S.phase === 'intro' && !(S.intro && Number.isInteger(S.intro.step) && S.intro.step >= 0 && S.intro.step < SLIDES.length)) S.intro = { step: 0 };
   if (S.phase === 'practice') S.practice = true;
-  // from och to är när tiden för läget började och tar slut, i serverns tid. Mobilerna räknar ner mot samma tider.
+  // from and to are when the time for the state started and ends, in server time. The phones count down to the same times.
   let timer = null, collect = null, from = 0, to = 0;
   const player = (id) => S.players.find((p) => p.id === id);
   const B = () => all()[S.board];
   const total = () => B().categories.length * 5;
   const value = (k) => (k.tb ? 0 : (k.r + 1) * 100 * (k.double ? 2 : 1));
   const practiceOf = () => B().practice || PRACTICE;
-  // Frågan som visas just nu, från tavlan, övningen eller skiljefrågorna.
+  // The question shown right now, from the board, the practice or the tiebreakers.
   const clueOf = (k) => (k.practice ? practiceOf() : k.tb ? tieList()[k.n] : B().categories[k.c].clues[k.r]);
-  // race är insamlingens reaktionstider, late är tryck som kom fram efter insamlingen och prev är förra öppningens tider.
-  // rerace är de som var lika snabba och nu gör om det, annars null.
+  // race is the collection's reaction times, late is presses that arrived after the collection and prev is the previous opening's times.
+  // rerace is those who were equally fast and are now redoing it, otherwise null.
   const newClue = (x) => ({ c: null, r: 0, double: false, buzz: null, result: null, locked: [], early: [], cands: [], race: [], late: [], prev: null, opening: 0, at: now(), openAt: null, rerace: null, ...x });
-  // De som tävlar om frågan: alla, bara de som delar förstaplatsen i skiljefrågan, eller bara de som var lika snabba i ett omtag.
+  // Those competing for the question: everyone, only those sharing first place in the tiebreaker, or only those who were equally fast in a retake.
   const field = (k) => (k.rerace ? k.rerace : k.tb ? S.tie.ids : S.players.map((p) => p.id));
   const tbOn = () => !!S.tie && (S.phase === 'tiebreak' || (ASKING.includes(S.phase) && !!S.clue && !!S.clue.tb));
   const maxBet = (p) => Math.max(p.score, BET_FLOOR);
-  // Ikappregeln i slutfrågan: den som inte kan nå ledarens poäng ens med största insatsen och rätt svar
-  // får dubbelt betalt för rätt svar. Räknas en gång, när insatserna öppnar, och gäller hela slutfrågan.
+  // The catch-up rule in the final question: whoever can't reach the leader's score even with the biggest bet and a correct answer
+  // gets paid double for a correct answer. Computed once, when betting opens, and applies to the whole final question.
   const behindIds = (ps) => outOfReach(ps.map((p) => ({ id: p.id, score: p.score })));
   const paysDouble = (id) => !!S.fin && Array.isArray(S.fin.behind) && S.fin.behind.includes(id);
   const allBet = () => S.players.every((p) => !isOnline(p.id) || has(S.fin.bets, p.id));
   const allJudged = () => S.players.every((p) => !has(S.fin.answers, p.id) || has(S.fin.judged, p.id));
-  // Statistik för frågebanken: en ruta på tavlan är klar. Rätt om någon svarade rätt.
-  // En ruta som hoppas över innan knapparna har öppnats räknas inte.
+  // Statistics for the question bank: a cell on the board is done. Correct if someone answered correctly.
+  // A cell skipped before the buttons have opened doesn't count.
   function stat(k) {
     if (k.practice || k.tb || (k.result === 'skipped' && !k.opening)) return;
     const o = clueOf(k);
@@ -287,11 +287,11 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     const ms = { countdown: S.clue && S.clue.rerace ? reraceMs : countdownMs, open: OPEN_MS, buzzed: ANSWER_MS, 'final-answer': finalMs }[S.phase];
     if (!ms) return;
     const t0 = now();
-    // Knapparna öppnas på en bestämd tid, och tiden att buzza räknas därifrån, även om timern slog till lite sent.
+    // The buttons open at a fixed time, and the time to buzz counts from there, even if the timer fired a little late.
     from = S.phase === 'open' ? S.clue.openAt : t0;
     to = from + ms;
     if (S.phase === 'countdown') S.clue.openAt = to;
-    // Svarstiden är bara en klocka. Värden avgör ändå.
+    // The answer time is only a clock. The host decides anyway.
     if (S.phase === 'buzzed') return;
     timer = setTimeout(fire, Math.max(0, to - t0));
     if (timer && timer.unref) timer.unref();
@@ -299,7 +299,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   function fire() {
     if (S.phase === 'countdown') setPhase('open');
     else if (S.phase === 'open') {
-      // Någon har buzzat och servern samlar in reaktionstider. decide() avgör snart.
+      // Someone has buzzed and the server is collecting reaction times. decide() settles it soon.
       if (S.clue.cands.length) return;
       S.clue.result = 'timeout';
       stat(S.clue);
@@ -309,14 +309,14 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     onChange();
   }
   function setPhase(phase) {
-    // Omtaget gäller bara tills buzzen är avgjord eller frågan är slut.
+    // The retake only applies until the buzz is settled or the question is over.
     if (S.clue && !['clue', 'countdown', 'open'].includes(phase)) S.clue.rerace = null;
     S.phase = phase; S.seq++; arm();
   }
-  // Efter omstart mitt i slutfrågan får spelarna en ny hel minut, och den som svarar nya 15 sekunder.
+  // After a restart in the middle of the final question the players get a new full minute, and the one answering a new 15 seconds.
   if (S.phase === 'final-answer' || S.phase === 'buzzed') arm();
-  // Nedräkning till en ny öppning. Ett fel svar öppnar igen, och då gäller nya för tidiga tryck.
-  // Förra öppningens tider sparas, så att TV:n kan visa dem mindre.
+  // Countdown to a new opening. A wrong answer opens again, and then new early presses count.
+  // The previous opening's times are saved, so the TV can show them smaller.
   function countdown(again) {
     const k = S.clue;
     k.opening++;
@@ -329,13 +329,13 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     k.late = [];
     setPhase('countdown');
   }
-  // Reaktionstiden kan inte vara negativ, och inte längre än tiden tills trycket kom fram.
+  // The reaction time can't be negative, nor longer than the time until the press arrived.
   function reaction(k, m, at) {
     const claim = Number.isFinite(m.pressedAt) ? m.pressedAt - k.openAt : at - k.openAt;
     return Math.round(Math.max(0, Math.min(claim, at - k.openAt + CLAIM_SLACK_MS)));
   }
-  // Ett giltigt tryck som kom fram efter insamlingen men inom öppningen. Det sparas bara för att visas,
-  // och ändrar aldrig vem som vann.
+  // A valid press that arrived after the collection but within the opening. It is saved only to be shown,
+  // and never changes who won.
   function lateBuzz(k, me, m, at) {
     if (m.early === true || at > k.openAt + OPEN_MS || [...k.race, ...k.late].some((x) => x.id === me.id)) return false;
     const rt = reaction(k, m, at);
@@ -344,8 +344,8 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     k.late.sort((a, b) => a.rt - b.rt);
     return true;
   }
-  // Insamlingen är slut: kortast reaktionstid vinner. Är flera lika snabba på hundradelen (som TV:n visar tiden)
-  // vinner ingen. Då blir det omtag med en ny nedräkning, och bara de lika snabba får trycka. Igen och igen tills en är snabbast.
+  // The collection is over: the shortest reaction time wins. If several are equally fast to the hundredth (as the TV shows the time)
+  // nobody wins. Then there is a retake with a new countdown, and only the equally fast may press. Again and again until one is fastest.
   function decide() {
     const k = S.clue;
     if (S.phase !== 'open' || !k.cands.length) return;
@@ -354,7 +354,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     k.cands = [];
     const tied = race.filter((x) => hundredths(x.rt) === hundredths(race[0].rt)).map((x) => x.id);
     if (tied.length > 1) {
-      // Omtagets tider sparas som förra öppningen, så att TV:n visar dem för sig och inte blandar ihop dem med de nya.
+      // The retake's times are saved as the previous opening, so the TV shows them separately and doesn't mix them up with the new ones.
       k.rerace = tied;
       countdown(true);
     } else {
@@ -363,19 +363,19 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     }
     onChange();
   }
-  // m.pressedAt är när mobilen trycktes, i serverns tid enligt mobilens klocka. m.early betyder att knappen inte lyste.
+  // m.pressedAt is when the phone was pressed, in server time according to the phone's clock. m.early means the button wasn't lit.
   function buzz(me, m) {
     const k = S.clue;
     if (!me || !k || !['clue', 'countdown', 'open', 'buzzed'].includes(S.phase) || k.locked.includes(me.id) || !field(k).includes(me.id)) return false;
     const at = now(), early = m.early === true;
-    // Trycket hörde till en tidigare öppning eller fråga (gammal vy). Det räknas inte, inte heller som för tidigt.
+    // The press belonged to an earlier opening or question (old view). It doesn't count, not even as early.
     if (!early && m.openAt !== undefined && m.openAt !== k.openAt) return false;
     if (S.phase === 'buzzed') return lateBuzz(k, me, m, at);
-    // Timern hann inte öppna knapparna, men tiden har gått. Öppna nu. Läget har ändrats, så svaret blir true.
+    // The timer didn't get to open the buttons, but the time has passed. Open now. The state has changed, so the answer is true.
     let opened = false;
     if (S.phase === 'countdown' && !early && at >= k.openAt) { setPhase('open'); opened = true; }
     if (S.phase !== 'open' || early) {
-      // För tidigt, enligt mobilen eller enligt servern. Låst tills knappen har lyst i EARLY_LOCK_MS.
+      // Too early, according to the phone or the server. Locked until the button has been lit for EARLY_LOCK_MS.
       if (k.early.includes(me.id)) return false;
       k.early.push(me.id);
       return true;
@@ -398,7 +398,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     B().categories.forEach((_, c) => { for (let r = 2; r < 5; r++) pool.push(`${c},${r}`); });
     for (let i = 0; i < 2; i++) S.doubles.push(pool.splice(randInt(pool.length), 1)[0]);
   }
-  // Från genomgången eller övningen till riktiga spelet. Övningspoängen nollas.
+  // From the walkthrough or the practice to the real game. The practice scores are reset.
   function toReal() {
     S.players.forEach((p) => { p.score = 0; });
     Object.assign(S, { clue: null, intro: null, practice: false, fresh: true });
@@ -411,7 +411,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     S.fin = { bets: {}, answers: {}, judged: {}, before: {}, order: [], step: 0, behind: behindIds(S.players) };
     setPhase('final-bet');
   }
-  // Den som inte svarade räknas som fel.
+  // Whoever didn't answer counts as wrong.
   function toJudge() {
     for (const p of S.players) if (!has(S.fin.answers, p.id)) S.fin.judged[p.id] = false;
     setPhase('final-judge');
@@ -421,15 +421,15 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     const double = paysDouble(id), gain = ok ? bet * (double ? 2 : 1) : -bet;
     return { id, answer: has(F.answers, id) ? F.answers[id] : null, ok, bet, noBet: !has(F.bets, id), double, gain, before, after: before + gain };
   }
-  // Nästa skiljefråga. När de är slut blir det delad seger.
+  // The next tiebreaker. When they run out, it's a shared win.
   function tieClue() {
     if (S.tie.n >= tieList().length) { S.clue = null; setPhase('end'); return; }
     S.clue = newClue({ tb: true, n: S.tie.n++ });
     setPhase('clue');
   }
 
-  // Varje roll får bara det den behöver. Spelare får varken fråga eller svar,
-  // och ingen ser någon annans insats eller svar på slutfrågan före avslöjandet.
+  // Each role gets only what it needs. Players get neither question nor answer,
+  // and nobody sees anyone else's bet or answer to the final question before the reveal.
   function view(who) {
     const me = who.pid ? player(who.pid) : null;
     const role = who.tv ? 'tv' : who.host ? 'host' : me ? 'player' : 'guest';
@@ -451,29 +451,29 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     }
     if (S.practice) v.practice = true;
     if (p === 'board' && S.fresh) v.fresh = true;
-    // Spelarna får bara rubriken. TV:n och värden får hela texten. Båda språken, eftersom språket väljs i varje enhet.
+    // The players get only the heading. The TV and the host get the whole text. Both languages, since the language is chosen on each device.
     if (p === 'intro') {
       const x = SLIDES[S.intro.step];
       v.intro = { step: S.intro.step, count: SLIDES.length, title: x.title, title_en: x.title_en };
       if (role !== 'player') Object.assign(v.intro, { lines: x.lines, lines_en: x.lines_en });
     }
-    // Tiderna är absoluta, i serverns klocka. left finns kvar för den som inte har synkat klockan.
+    // The times are absolute, in the server's clock. left remains for anyone who hasn't synced the clock.
     if (['countdown', 'open', 'buzzed', 'final-answer'].includes(p)) v.timer = { from, to, total: to - from, left: Math.max(0, to - now()) };
     if (S.tie && (tbOn() || p === 'end')) v.tie = { ids: S.tie.ids, winner: S.tie.winner, left: tieList().length - S.tie.n };
     const k = S.clue;
     if (k && !['board', 'lobby', 'end', 'tiebreak'].includes(p) && !FINAL.includes(p)) {
-      // Varje text skickas på båda språken, men bara till den som får se den.
+      // Every text is sent in both languages, but only to whoever may see it.
       const o = clueOf(k), c = k.practice ? { name: o.cat, name_en: en(o, 'cat') } : k.tb ? TIE_CAT : b.categories[k.c];
       v.clue = { cat: c.name, cat_en: en(c, 'name'), value: value(k), double: k.double, locked: k.locked, buzz: k.buzz, result: k.result,
         at: k.at, opening: k.opening, openAt: k.openAt, openMs: OPEN_MS, earlyMs: EARLY_LOCK_MS, race: k.race };
       if (k.practice) v.clue.practice = true;
       if (k.tb) v.clue.tb = true;
-      // Vilka som gör om det efter lika snabba tider. Bara id, så alla får veta det.
+      // Who is redoing it after equally fast times. Only ids, so everyone gets to know.
       if (k.rerace) v.clue.rerace = k.rerace;
-      // Bara den som tryckte för tidigt får veta det.
+      // Only whoever pressed too early gets to know.
       if (role === 'player' && k.early.includes(me.id)) v.clue.early = true;
-      // När buzzen är avgjord: alla tider och vilka som tryckte för tidigt till TV:n och värden, den egna tiden till spelaren.
-      // Bara id och millisekunder, aldrig något om frågan.
+      // When the buzz is settled: all times and who pressed too early to the TV and the host, their own time to the player.
+      // Only ids and milliseconds, never anything about the question.
       if (p === 'buzzed' || p === 'reveal') {
         if (role !== 'player') Object.assign(v.clue, { late: k.late, earlyIds: k.early, prev: k.prev });
         else {
@@ -481,7 +481,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
           if (mine) v.clue.myRt = mine.rt;
         }
       }
-      // Under omtaget ser TV:n och värden de lika tiderna, som förra öppningen.
+      // During the retake the TV and the host see the equal times, as the previous opening.
       if (k.rerace && role !== 'player') v.clue.prev = k.prev;
       if (role !== 'player') Object.assign(v.clue, { q: o.q, q_en: en(o, 'q') });
       if (role === 'host') Object.assign(v.clue, { a: o.a, a_en: en(o, 'a'), accept: alts(o.accept), accept_en: alts(en(o, 'accept')), fact: o.fact, fact_en: en(o, 'fact') });
@@ -493,7 +493,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
   }
   function finView(role, me) {
     const F = S.fin, f = B().final, p = S.phase, n = F.order.length;
-    // Vilka som får dubbelt betalt är offentligt: det följer av poängen som alla ser.
+    // Who gets paid double is public: it follows from the scores everyone sees.
     const o = { cat: f.cat, cat_en: en(f, 'cat'), behind: F.behind };
     if (p !== 'final-bet' || role === 'host') Object.assign(o, { q: f.q, q_en: en(f, 'q') });
     if (role === 'player') {
@@ -503,7 +503,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       if (p === 'final-reveal' && F.order.slice(0, F.step).includes(me.id)) o.mine = result(me.id);
       return o;
     }
-    // Bara vem som har satsat eller svarat, aldrig vad.
+    // Only who has bet or answered, never what.
     if (p === 'final-bet') { o.betIds = S.players.filter((x) => has(F.bets, x.id)).map((x) => x.id); o.ready = allBet(); }
     if (p === 'final-answer') o.answered = S.players.filter((x) => has(F.answers, x.id)).map((x) => x.id);
     if (role === 'host') {
@@ -523,7 +523,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
 
   function join(rawName, pid) {
     const name = clean(rawName, 14);
-    // Felen skickas på båda språken. Mobilen visar det som passar.
+    // The errors are sent in both languages. The phone shows the one that fits.
     if (!name) return { error: 'Skriv ett namn på 1 till 14 tecken.', error_en: 'Enter a name of 1 to 14 characters.' };
     const old = pid ? player(pid) : null;
     if (S.players.some((p) => p !== old && p.name.toLowerCase() === name.toLowerCase())) return { error: 'Namnet är upptaget. Välj ett annat.', error_en: 'That name is taken. Pick another one.' };
@@ -536,9 +536,9 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     return { id: p.id, isNew: true };
   }
 
-  // Kategoriväljaren: en omgång med de valda kategorierna, i ordning. rest = slumpa kategorier till de tomma platserna.
-  // aud och own är filtret (se pickFilter i bank.js). Går en vald kategori inte att fylla skapas ingen omgång,
-  // och S.notice säger vilken och vilka nivåer som saknas.
+  // The category picker: a round with the picked categories, in order. rest = random categories for the empty slots.
+  // aud and own are the filter (see pickFilter in bank.js). If a picked category can't be filled, no round is created,
+  // and S.notice says which one and which levels are missing.
   function build(m) {
     if (S.phase !== 'lobby' || !Array.isArray(m.cats) || m.cats.length > BOARD_CATS) return false;
     if (!m.cats.every((c) => typeof c === 'string' && has(bank.cats, c)) || new Set(m.cats).size !== m.cats.length) return false;
@@ -569,12 +569,12 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     return true;
   }
 
-  // Returnerar true om något ändrades.
+  // Returns true if anything changed.
   function act(who, m) {
     const k = S.clue, F = S.fin;
     const me = who.pid && !who.tv && !who.host ? player(who.pid) : null;
     if (m.type === 'buzz') return buzz(me, m);
-    // Insats och svar kan ändras hela läget ut, så de behöver inget seq.
+    // Bet and answer can be changed throughout the state, so they need no seq.
     if (m.type === 'bet') {
       if (!me || S.phase !== 'final-bet' || !Number.isInteger(m.amount) || m.amount < 0 || m.amount > maxBet(me)) return false;
       F.bets[me.id] = m.amount;
@@ -587,7 +587,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       F.answers[me.id] = text;
       return true;
     }
-    // Skyddar mot dubbeltryck: knappen måste höra till det läge som gäller nu.
+    // Protects against double presses: the button must belong to the current state.
     if (!(who.tv || who.host) || m.seq !== S.seq) return false;
     switch (m.type) {
       case 'pick':
@@ -596,7 +596,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         S.notice = null;
         return true;
       case 'random': {
-        // Slumpad omgång ur banken, utan frågor från de senaste omgångarna. Den blir vald i lobbyn.
+        // A random round from the bank, without questions from the latest rounds. It becomes the picked one in the lobby.
         if (S.phase !== 'lobby') return false;
         const r = makeBoard({ bank, rand, history: history.data() });
         if (r.error) { S.notice = { error: r.error, error_en: r.error_en }; return true; }
@@ -614,15 +614,15 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         reset();
         S.notice = null;
         if (!S.played.includes(B().name)) S.played.push(B().name);
-        // Historiken: en ny omgång, och alla dess frågor stämplas med den.
+        // The history: a new round, and all its questions are stamped with it.
         history.start(boardIds(B()));
-        // Med genomgång väljs den som börjar först när riktiga spelet startar.
+        // With a walkthrough, who starts is chosen only when the real game starts.
         if (m.intro) { S.intro = { step: 0 }; setPhase('intro'); return true; }
         S.turn = S.players[randInt(S.players.length)].id;
         setPhase('board');
         return true;
       case 'skipintro':
-        // Hoppar över både genomgången och övningsfrågan.
+        // Skips both the walkthrough and the practice question.
         if (S.phase !== 'intro') return false;
         toReal();
         return true;
@@ -631,7 +631,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         toReal();
         return true;
       case 'select': {
-        // Övningstavlan har bara en ruta, och den lämnar inga spår på den riktiga tavlan.
+        // The practice board has only one cell, and it leaves no trace on the real board.
         if (S.phase === 'practice') {
           if (m.practice !== true) return false;
           S.clue = newClue({ practice: true });
@@ -649,12 +649,12 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         return true;
       }
       case 'open':
-        // För tidiga tryck medan värden läste frågan gäller den här öppningen.
+        // Early presses while the host was reading the question apply to this opening.
         if (S.phase !== 'clue') return false;
         countdown(false);
         return true;
       case 'judge': {
-        // TV:n får också döma, ifall värdens mobil har dött. Skiljefrågan ändrar inga poäng.
+        // The TV may also judge, in case the host's phone has died. The tiebreaker changes no scores.
         if (S.phase !== 'buzzed' || typeof m.ok !== 'boolean') return false;
         const p = player(k.buzz);
         if (!k.tb) p.score += m.ok ? value(k) : -value(k);
@@ -715,7 +715,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         toJudge();
         return true;
       case 'fjudge': {
-        // Bara värden ser svaren, så bara värden rättar.
+        // Only the host sees the answers, so only the host marks them.
         const p = typeof m.id === 'string' && player(m.id);
         if (!who.host || S.phase !== 'final-judge' || !p || !has(F.answers, p.id) || typeof m.ok !== 'boolean') return false;
         F.judged[p.id] = m.ok;
@@ -723,7 +723,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       }
       case 'freveal':
         if (S.phase !== 'final-judge' || !allJudged()) return false;
-        // Lägst poäng först. Lika poäng visas i den ordning de gick med.
+        // Lowest score first. Equal scores are shown in the order they joined.
         F.order = [...S.players].sort((a, b) => a.score - b.score).map((p) => p.id);
         for (const p of S.players) F.before[p.id] = p.score;
         F.step = 0;
@@ -732,7 +732,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       case 'fnext':
         if (S.phase !== 'final-reveal') return false;
         if (F.step > F.order.length) {
-          // Delar flera förstaplatsen blir det skiljefråga i stället för vinnare.
+          // If several share first place, there is a tiebreaker instead of a winner.
           const top = ranking(S.players).filter((r) => r.place === 1).map((r) => r.id);
           if (top.length > 1) { S.tie = { ids: top, n: 0, winner: null }; setPhase('tiebreak'); } else setPhase('end');
           return true;
@@ -742,7 +742,7 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         S.seq++;
         return true;
       case 'tieshare':
-        // Värden kan när som helst under skiljefrågan bestämma att det blir delad seger.
+        // The host can at any time during the tiebreaker decide that it's a shared win.
         if (!tbOn() || S.tie.winner) return false;
         S.clue = null;
         setPhase('end');
@@ -754,15 +754,15 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
         setPhase('lobby');
         return true;
       case 'wipe':
-        // Börja om helt: inga spelare, inga poäng, inga spelade omgångar. Värden blir kvar.
-        // Historiken glöms också, men statistiken finns kvar.
+        // Start over completely: no players, no scores, no played rounds. The host stays.
+        // The history is forgotten too, but the statistics remain.
         Object.assign(S, { players: [], played: [], board: 0, used: [], won: {}, doubles: [], turn: null, clue: null, fin: null, intro: null, practice: false, fresh: false, tie: null, notice: null });
         setRnd(null);
         history.clear();
         setPhase('lobby');
         return true;
       case 'unplay':
-        // Glömmer vilka omgångar som är spelade, och historiken. Spelarna och statistiken blir kvar.
+        // Forgets which rounds have been played, and the history. The players and the statistics remain.
         if (S.phase !== 'lobby' || !S.played.length) return false;
         S.played = [];
         history.clear();
@@ -778,8 +778,8 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
       default: return false;
     }
   }
-  // En egen kategori har bytt namn: den sparade omgången får det nya namnet. En borttagen kategori behåller sitt gamla namn,
-  // och dess rutor lagas av repairBoard som vanligt. Returnerar true om något namn ändrades.
+  // An own category has been renamed: the saved round gets the new name. A deleted category keeps its old name,
+  // and its cells are repaired by repairBoard as usual. Returns true if any name changed.
   function renameCats() {
     if (!S.rnd || !Array.isArray(S.rnd.categories)) return false;
     let changed = false;
@@ -792,18 +792,18 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     if (changed) S.rnd = { ...S.rnd, categories };
     return changed;
   }
-  // Frågebanken har ändrats medan servern kör (egna frågor och kategorier). Den slumpade omgången slås upp igen och lagas vid behov.
-  // Returnerar true om något ändrades.
+  // The question bank has changed while the server runs (own questions and categories). The random round is looked up again and repaired if needed.
+  // Returns true if anything changed.
   function bankChanged() { const had = !!S.rnd, renamed = renameCats(); return refreshRnd() || renamed || had; }
 
-  // Sparade omgångar (saved.js). Bara servern anropar dessa, för TV:n på datorn. Mobilerna når dem inte via act().
-  // Namnet på en sparad omgång i lobbyn. Krockar det med en omgång i questions.js får det ett tillägg,
-  // eftersom spelade omgångar hålls reda på med namnet.
+  // Saved rounds (saved.js). Only the server calls these, for the TV on the computer. The phones can't reach them via act().
+  // The name of a saved round in the lobby. If it clashes with a round in questions.js it gets a suffix,
+  // since played rounds are tracked by name.
   const savedName = (name) => (boards.some((b) => b.name === name || en(b, 'name') === name)
     ? { name: `${name} (sparad)`, name_en: `${name} (saved)` } : { name, name_en: name });
-  // Den slumpade eller valda omgången har sparats som id, med namnet name. only: gäll bara om omgången redan är den sparade only
-  // (byta namn, ta bort). id = null: den sparade togs bort, och namnet står kvar. Namnet byts bara i lobbyn, så att
-  // en omgång som spelas inte byter namn mitt i. Returnerar true om något ändrades.
+  // The random or picked round has been saved as id, with the name name. only: apply only if the round is already the saved one only
+  // (rename, delete). id = null: the saved one was deleted, and the name stays. The name only changes in the lobby, so that
+  // a round being played doesn't change name midway. Returns true if anything changed.
   function markSaved(id, name, only) {
     if (!S.rnd || (only !== undefined && S.rnd.saved !== only)) return false;
     const next = { ...S.rnd, ...(name && S.phase === 'lobby' ? savedName(name) : {}) };
@@ -812,12 +812,12 @@ function createGame({ boards, randInt, newId, isOnline, onChange, saved, same = 
     S.seq++;
     return true;
   }
-  // Väljer en sparad omgång i lobbyn, som en slumpad omgång. Frågor som inte finns längre (en borttagen egen fråga)
-  // byts som vanligt av repairBoard. Går den inte att laga står den förra omgången kvar.
-  // Returnerar { ok, repaired } eller { error, error_en }.
+  // Picks a saved round in the lobby, like a random round. Questions that no longer exist (a deleted own question)
+  // are replaced as usual by repairBoard. If it can't be repaired, the previous round stays.
+  // Returns { ok, repaired } or { error, error_en }.
   function useSaved(entry) {
     if (S.phase !== 'lobby') return { error: 'Spelet är inte i lobbyn. Avsluta omgången först.', error_en: 'The game is not in the lobby. Finish the round first.' };
-    // Kategorierna får sina namn från banken som de heter nu.
+    // The categories get their names from the bank as they are called now.
     const categories = entry.board.categories.map((c) => (has(bank.cats, c.cat) ? { ...c, name: bank.cats[c.cat].sv, name_en: bank.cats[c.cat].en } : c));
     const raw = { ...savedName(entry.name), random: true, saved: entry.id, ...entry.board, categories };
     const fixed = repairBoard(raw, { bank, rand, history: history.data() });

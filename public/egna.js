@@ -1,15 +1,15 @@
 'use strict';
-// Redigeraren för egna frågor och egna kategorier, på datorn som kör spelet. De sparas i bank/egna.json av servern.
-// Frågorna i bank/*.js visas bara, så att man ser vad som redan finns och slipper dubbletter.
-// En egen kategori kan bara tas bort när ingen fråga använder den. Då blir ingen fråga utan kategori.
+// The editor for own questions and own categories, on the computer running the game. The server saves them in bank/egna.json.
+// The questions in bank/*.js are only shown, so you can see what already exists and avoid duplicates.
+// An own category can only be deleted when no question uses it. Then no question is left without a category.
 const app = document.querySelector('.desk .app');
 const BANK_SHOWN = 60;
 const KINDS = [['clue', 'kindClue'], ['final', 'kindFinal'], ['tiebreak', 'kindTie']];
 const TAGS = [['alla', 'tagAlla'], ['ung', 'tagUng'], ['äldre', 'tagOld']];
-// data = svaret från /api/egna. edit = id på frågan som ändras, null för en ny. F = formulärets fält.
+// data = the answer from /api/egna. edit = id of the question being edited, null for a new one. F = the form's fields.
 let data = null, edit = null, msg = null, ownSearch = '', bankSearch = '', sure = false, F = null;
 let ownEl = null, bankEl = null, formEl = null, msgEl = null, catsEl = null;
-// Egna kategorier: catEdit = id på den som byter namn, catDraft = det som står i namnfälten, catSure = id som väntar på andra trycket.
+// Own categories: catEdit = id of the one being renamed, catDraft = what is in the name fields, catSure = id waiting for the second press.
 let catEdit = null, catDraft = { sv: '', en: '' }, catSure = null, catMsg = null;
 const alts = (x) => (x === undefined || x === null ? [] : [].concat(x));
 const norm = (s) => String(s).normalize('NFC').trim().toLocaleLowerCase('sv');
@@ -17,7 +17,7 @@ const catName = (id) => (data.cats[id] ? loc(data.cats[id].sv, data.cats[id].en)
 const uses = (id) => data.own.filter((q) => q.cats.includes(id)).length;
 const tagOf = (q) => (q.tags || []).find((x) => x !== 'egen') || 'alla';
 const label = (list, v) => t((list.find((x) => x[0] === v) || list[0])[1]);
-// Rad under frågan i listorna: kategorier, poäng eller typ, och publik.
+// Line below the question in the lists: categories, points or type, and audience.
 const meta = (q) => [q.cats.map(catName).join(', '), q.kind === 'clue' ? String(q.level * 100) : label(KINDS, q.kind), label(TAGS, tagOf(q))].join(' · ');
 const matches = (q, s) => !s || [q.id, q.q, q.a, q.q_en, q.a_en, ...alts(q.accept), ...alts(q.accept_en), ...q.cats.map(catName)]
   .some((x) => typeof x === 'string' && norm(x).includes(s));
@@ -28,7 +28,7 @@ async function load() {
   data = r;
   return true;
 }
-// Fälten som de står i formuläret, i samma form som servern tar emot.
+// The fields as they are in the form, in the same shape the server accepts.
 function collect() {
   const v = (k) => F[k].value;
   const kind = v('kind');
@@ -39,7 +39,7 @@ function collect() {
   if (edit) o.id = edit;
   return o;
 }
-// Frågor i banken och bland de egna som har samma svar, utan hänsyn till stora och små bokstäver.
+// Questions in the bank and among the own ones that have the same answer, ignoring case.
 function dupes() {
   const mine = new Set([F.a.value, F.a_en.value].map(norm).filter(Boolean));
   if (!mine.size) return [];
@@ -55,7 +55,7 @@ function live() {
   F.headRow.hidden = kind !== 'final';
   F.headEnRow.hidden = kind !== 'final';
 }
-// Bygger formuläret för en fråga (v), eller en tom fråga. id = frågan som ändras.
+// Builds the form for a question (v), or an empty question. id = the question being edited.
 function buildForm(v, id) {
   edit = id || null;
   sure = false;
@@ -102,7 +102,7 @@ function buildForm(v, id) {
       curated && h('small', null, t('inCurated'))));
   live();
 }
-// asNew: spara en kopia som en ny fråga, och låt originalet vara.
+// asNew: save a copy as a new question, and leave the original alone.
 async function save(asNew) {
   const body = collect();
   if (asNew === true) delete body.id;
@@ -114,7 +114,7 @@ async function save(asNew) {
   msg = () => (same.length ? `${t('saved')} ${t('sameWarn', same.join(', '))}` : t('saved'));
   renderOwn(); renderBank(); renderMsg();
 }
-// Två tryck: först frågar knappen om du är säker.
+// Two presses: first the button asks if you are sure.
 async function del(e) {
   if (!sure) { sure = true; e.target.textContent = t('delSure'); e.target.classList.toggle('warn', true); return; }
   const r = await post('/api/egna/delete', { id: edit });
@@ -145,7 +145,7 @@ function renderBank() {
 }
 function renderMsg() { if (msgEl) msgEl.replaceChildren(...(msg ? [msg()] : [])); }
 
-// Läser om allt efter en ändrad kategori. Det som står i frågeformuläret följer med.
+// Reloads everything after a changed category. What is in the question form is kept.
 async function reloadCats(after) {
   const draft = F && data ? collect() : null;
   if (!(await load())) return;
@@ -161,7 +161,7 @@ async function saveCat() {
   catEdit = null; catDraft = { sv: '', en: '' }; catSure = null;
   await reloadCats(() => t('catSaved'));
 }
-// Två tryck, som för frågor. Servern vägrar ändå om någon fråga använder kategorin.
+// Two presses, as for questions. The server refuses anyway if any question uses the category.
 async function delCat(id) {
   if (catSure !== id) { catSure = id; catMsg = null; renderCats(); return; }
   catSure = null;
@@ -197,7 +197,7 @@ function renderCats() {
     list.length > 0 && h('p', { class: 'hint' }, t('catDelHint')),
     catMsg && h('p', { class: 'notice', role: 'status' }, catMsg())].filter(Boolean));
 }
-// Ramen byggs en gång och när språket byts. Det som står i formuläret följer med.
+// The frame is built once and when the language changes. What is in the form is kept.
 function skeleton() {
   const draft = F && data ? collect() : null;
   const search = (val, set, after) => {

@@ -1,8 +1,8 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Nya frågor till banken (2026-12-28): världen, Europa, barndom, kändisar,
-// sport och spel, djur och natur, film och TV. Fälten beskrivs i HANDOFF.md.
+// SPOILER WARNING: questions and answers. New questions for the bank (2026-12-28): the world, Europe, childhood, famous people,
+// sports and games, animals and nature, film and TV. The fields are described in HANDOFF.md.
 module.exports = [
-  // ---------- Världen ----------
+  // ---------- The world ----------
   { id: 'vf-01', kind: 'clue', cats: ['varlden', 'geografi'], tags: ['alla'], level: 1,
     q: 'Vilket land är världens största till ytan?', a: 'Ryssland', accept: 'Russia',
     fact: 'Ryssland är så brett att det spänner över elva tidszoner.',
@@ -88,7 +88,7 @@ module.exports = [
     fact_en: 'Bolivia has no coastline, but its navy still trains on Lake Titicaca.',
     src: 'https://en.wikipedia.org/wiki/Lake_Titicaca' },
 
-  // ---------- Europa ----------
+  // ---------- Europe ----------
   { id: 'vf-15', kind: 'clue', cats: ['europa', 'stader'], tags: ['alla'], level: 1,
     q: 'I vilken stad står Eiffeltornet?', a: 'Paris',
     fact: 'Tornet byggdes till en världsutställning och var bara tänkt att stå kvar i 20 år.',
@@ -162,7 +162,7 @@ module.exports = [
     fact_en: 'The Danube flows through or along ten countries on its way from Germany to the Black Sea.',
     src: 'https://en.wikipedia.org/wiki/Danube' },
 
-  // ---------- Barndomens hjältar ----------
+  // ---------- Childhood heroes ----------
   { id: 'vf-27', kind: 'clue', cats: ['barndom'], tags: ['alla'], level: 1,
     q: 'Vilken docka från USA har pojkvännen Ken?', a: 'Barbie',
     fact: 'Hennes fullständiga namn är Barbara Millicent Roberts. Både Barbie och Ken fick namn efter skaparens barn.',
@@ -236,7 +236,7 @@ module.exports = [
     fact_en: 'Milou is a fox terrier. In English he is called Snowy.',
     src: 'https://en.wikipedia.org/wiki/Snowy_(character)' },
 
-  // ---------- Kändisar ----------
+  // ---------- Famous people ----------
   { id: 'vf-39', kind: 'clue', cats: ['kandisar', 'historia'], tags: ['alla'], level: 1,
     q: 'Jag var USA:s första svarta president och fick Nobels fredspris. Vem är jag?', a: 'Barack Obama', accept: 'Obama',
     fact: 'Han fick fredspriset efter mindre än ett år som president.',
@@ -310,7 +310,7 @@ module.exports = [
     fact_en: 'Neither she nor her plane has ever been found, despite huge searches.',
     src: 'https://en.wikipedia.org/wiki/Amelia_Earhart' },
 
-  // ---------- Sport och spel ----------
+  // ---------- Sports & games ----------
   { id: 'vf-51', kind: 'clue', cats: ['sport-spel'], tags: ['alla'], level: 1,
     q: 'Vilket brädspel med 64 rutor har pjäser som kung, dam, löpare och springare?', a: 'Schack', accept: 'Chess',
     fact: 'Damen var länge en av de svagaste pjäserna och fick sin stora kraft först i slutet av medeltiden.',
@@ -384,7 +384,7 @@ module.exports = [
     fact_en: 'The name roughly means "the way of the foot and the hand".',
     src: 'https://en.wikipedia.org/wiki/Taekwondo' },
 
-  // ---------- Djur och natur ----------
+  // ---------- Animals & nature ----------
   { id: 'vf-63', kind: 'clue', cats: ['natur-djur'], tags: ['alla'], level: 1,
     q: 'Vilket stort kattdjur med man kallas "djurens konung"?', a: 'Lejon', accept: 'Lejonet',
     fact: 'Lejonet är det enda kattdjuret som lever i flock.',
@@ -470,7 +470,7 @@ module.exports = [
     fact_en: 'The tusk is a tooth. In the Middle Ages it was sold as unicorn horn.',
     src: 'https://en.wikipedia.org/wiki/Narwhal' },
 
-  // ---------- Film och TV ----------
+  // ---------- Film & TV ----------
   { id: 'vf-77', kind: 'clue', cats: ['film-tv', 'barndom'], tags: ['alla'], level: 1,
     q: 'Vad heter den lilla utomjordingen som vill "ringa hem" i Steven Spielbergs film?', a: 'E.T.', accept: ['ET', 'E.T. the Extra-Terrestrial'],
     fact: 'I den berömda scenen cyklar pojken Elliott över månen med E.T. i cykelkorgen.',
@@ -562,7 +562,7 @@ module.exports = [
     fact_en: 'The film is in black and white, and the blood in the shower was chocolate syrup.',
     src: 'https://en.wikipedia.org/wiki/Psycho_shower_scene' },
 
-  // ---------- Slutfrågor ----------
+  // ---------- Final questions ----------
   { id: 'vf-92', kind: 'final', cats: ['varlden', 'geografi'], tags: ['alla'], cat: 'Jordklotet', cat_en: 'The globe',
     q: 'Vilken världsdel är den enda som korsas av både ekvatorn och nollmeridianen genom Greenwich?', a: 'Afrika', accept: 'Africa',
     fact: 'Linjerna möts i Guineabukten, strax utanför Afrikas västkust. Punkten kallas skämtsamt "Null Island".',
@@ -576,7 +576,7 @@ module.exports = [
     fact_en: 'Test cricket matches have a tea break and a lunch break, and the players traditionally wear white.',
     src: 'https://en.wikipedia.org/wiki/Test_cricket' },
 
-  // ---------- Skiljefrågor ----------
+  // ---------- Tiebreakers ----------
   { id: 'vf-94', kind: 'tiebreak', cats: ['natur-djur'], tags: ['alla'],
     q: 'Vilken färg har isbjörnens hud under den vita pälsen?', a: 'Svart', accept: 'Svart hud',
     fact: 'Pälsens hårstrån är egentligen genomskinliga och ihåliga. De ser vita ut för att de sprider ljuset.',

@@ -1,5 +1,5 @@
 'use strict';
-// Datamappen, en egen questions.js, nätverkskortet och webbläsaren, för macOS och Windows. Kör med: node --test test/
+// The data folder, a custom questions.js, the network adapter and the browser, for macOS and Windows. Run with: node --test test/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { dataPaths, expandHome, parseArgs, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip,
@@ -43,7 +43,7 @@ test('data folder: the environment variables win, in both modes', () => {
     assert.equal(p.egna, '/tmp/e.json');
     assert.equal(p.saved, '/tmp/sb.json');
   }
-  // Bara en av dem: de andra följer datamappen.
+  // Only one of them: the others follow the data folder.
   const p = dataPaths({ sea: true, home: '/Users/anna', projectDir: '/x', env: { STATE_FILE: '/tmp/s.json' }, platform: 'darwin' });
   assert.equal(p.state, '/tmp/s.json');
   assert.equal(p.history, '/Users/anna/Frågekampen/history.json');
@@ -65,9 +65,9 @@ test('data folder: --data-dir wins over FRAGEKAMPEN_HOME, and ~ becomes the home
   assert.equal(p.dir, '/Users/anna/Spel/fk');
   assert.equal(p.egna, '/Users/anna/Spel/fk/bank/egna.json');
   assert.equal(dataPaths({ sea: true, home: '/Users/anna', projectDir: '/x', env: { FRAGEKAMPEN_HOME: '~' }, platform: 'darwin' }).dir, '/Users/anna');
-  // En tom variabel räknas inte.
+  // An empty variable doesn't count.
   assert.equal(dataPaths({ sea: false, home: '/Users/anna', projectDir: '/kod/fk', env: { FRAGEKAMPEN_HOME: '' }, platform: 'darwin' }).own, false);
-  // STATE_FILE och de andra gäller fortfarande före.
+  // STATE_FILE and the others still take precedence.
   assert.equal(dataPaths({ sea: false, home: '/h', projectDir: '/p', env: { FRAGEKAMPEN_HOME: '/d', STATE_FILE: '/tmp/s.json' }, platform: 'darwin' }).state, '/tmp/s.json');
 });
 
@@ -94,7 +94,7 @@ test('questions.js: a file in the data folder wins over the built-in one', () =>
   const builtIn = '/fragekampen-inbyggd/questions.js', override = '/Users/anna/Frågekampen/questions.js';
   assert.deepEqual(questionsSource({ override, builtIn, exists: (f) => f === override }), { file: override, custom: true });
   assert.deepEqual(questionsSource({ override, builtIn, exists: () => false }), { file: builtIn, custom: false });
-  // Med node server.js finns ingen sådan fil att leta efter.
+  // With node server.js there is no such file to look for.
   let asked = false;
   assert.deepEqual(questionsSource({ override: null, builtIn, exists: () => { asked = true; return true; } }), { file: builtIn, custom: false });
   assert.equal(asked, false);
@@ -143,7 +143,7 @@ test('protected folders: Downloads, Desktop and Documents on Mac', () => {
   assert.equal(protectedLocation('/Users/anna/Downloads/Fragekampen/Fragekampen', home, 'darwin'), 'Downloads');
   assert.equal(protectedLocation('/Users/anna/Desktop/Fragekampen/Fragekampen', home, 'darwin'), 'Desktop');
   assert.equal(protectedLocation('/Users/anna/Documents/spel/Fragekampen/Fragekampen', home, 'darwin'), 'Documents');
-  // APFS skiljer oftast inte på stora och små bokstäver, och hemmappen kan sluta med /.
+  // APFS usually doesn't distinguish upper and lower case, and the home folder may end with /.
   assert.equal(protectedLocation('/Users/anna/downloads/Fragekampen/Fragekampen', '/Users/anna/', 'darwin'), 'Downloads');
 });
 
@@ -153,7 +153,7 @@ test('protected folders: Applications, the home folder and similar names give nu
   assert.equal(protectedLocation('/Users/anna/Applications/Fragekampen/Fragekampen', home, 'darwin'), null);
   assert.equal(protectedLocation('/Users/anna/Fragekampen/Fragekampen', home, 'darwin'), null);
   assert.equal(protectedLocation('/Users/anna/Downloads-gamla/Fragekampen/Fragekampen', home, 'darwin'), null);
-  // En annan användares Downloads är inte vår.
+  // Another user's Downloads isn't ours.
   assert.equal(protectedLocation('/Users/annasara/Downloads/Fragekampen/Fragekampen', home, 'darwin'), null);
   assert.equal(protectedLocation('', home, 'darwin'), null);
 });
@@ -195,9 +195,9 @@ test('protected folders: the advice is in Swedish first, then English', () => {
 test('protected folders: a disk image or disk under /Volumes gives volume', () => {
   assert.equal(protectedLocation('/Volumes/Frågekampen/Fragekampen.app/Contents/MacOS/Fragekampen', '/Users/anna', 'darwin'), 'volume');
   assert.equal(protectedLocation('/volumes/USB/Fragekampen.app/Contents/MacOS/Fragekampen', '/Users/anna', 'darwin'), 'volume');
-  // Translocation går före (en karantänmärkt app i en skivavbild körs från en slumpad kopia).
+  // Translocation comes first (a quarantined app in a disk image runs from a random copy).
   assert.equal(protectedLocation('/private/var/folders/x/T/AppTranslocation/ABC/d/Fragekampen.app/Contents/MacOS/Fragekampen', '/Users/anna', 'darwin'), 'translocated');
-  // I Appar: ingen ruta.
+  // In Applications: no dialog.
   assert.equal(protectedLocation('/Applications/Fragekampen.app/Contents/MacOS/Fragekampen', '/Users/anna', 'darwin'), null);
   assert.equal(protectedLocation('/Users/anna/Applications/Fragekampen.app/Contents/MacOS/Fragekampen', '/Users/anna', 'darwin'), null);
   assert.equal(protectedLocation('/Volumes/x/Fragekampen.exe', 'C:\\Users\\Anna', 'win32'), null);
@@ -209,14 +209,14 @@ test('Mac app: app mode is recognised from the bundle, and FRAGEKAMPEN_APP overr
   const inApp = '/Applications/Fragekampen.app/Contents/MacOS/Fragekampen';
   assert.equal(appMode({ sea: true, execPath: inApp, env: {} }), true);
   assert.equal(appMode({ sea: true, execPath: '/Volumes/Frågekampen/Fragekampen.app/Contents/MacOS/Fragekampen', env: {} }), true);
-  // Den lösa filen och node server.js är inte appen.
+  // The standalone file and node server.js aren't the app.
   assert.equal(appMode({ sea: true, execPath: '/Users/anna/Fragekampen/Fragekampen', env: {} }), false);
   assert.equal(appMode({ sea: false, execPath: '/opt/homebrew/bin/node', env: {} }), false);
   assert.equal(appMode({ sea: false, execPath: inApp, env: {} }), false);
-  // Något annat i en mapp som heter .app räknas inte.
+  // Something else in a folder named .app doesn't count.
   assert.equal(appMode({ sea: true, execPath: '/Users/anna/x.app/Contents/MacOS/sub/Fragekampen', env: {} }), false);
   assert.equal(appMode({ sea: true, execPath: 'C:\\Fragekampen\\Fragekampen.exe', env: {} }), false);
-  // Testerna: 1 slår på, 0 slår av. Annat räknas inte.
+  // The tests: 1 turns on, 0 turns off. Anything else doesn't count.
   assert.equal(appMode({ sea: false, execPath: '/usr/bin/node', env: { FRAGEKAMPEN_APP: '1' } }), true);
   assert.equal(appMode({ sea: true, execPath: inApp, env: { FRAGEKAMPEN_APP: '0' } }), false);
   assert.equal(appMode({ sea: true, execPath: inApp, env: { FRAGEKAMPEN_APP: 'nej' } }), true);
@@ -240,11 +240,11 @@ test('Mac app: the move-the-app dialog, Swedish first, three buttons and Move as
   assert.match(moveAppDialog('translocated').text, /där den laddades ner/);
   assert.match(moveAppDialog('Downloads').text, /^Frågekampen ligger i mappen Hämtade filer\./);
   assert.match(moveAppDialog('Desktop').text, /Frågekampen is in your Desktop folder\./);
-  // Papperskorgen nämns bara när originalet slängs (inte ur en skivavbild).
+  // The Trash is only mentioned when the original is thrown away (not from a disk image).
   assert.match(moveAppDialog('Downloads').text, /Den gamla kopian läggs i papperskorgen\..*\n[\s\S]*The old copy goes in the Trash\./);
   assert.doesNotMatch(moveAppDialog('volume').text, /papperskorgen|Trash/);
   assert.doesNotMatch(moveAppDialog('translocated').text, /papperskorgen|Trash/);
-  // Appar i hemmappen när /Applications inte går att skriva i.
+  // Applications in the home folder when /Applications isn't writable.
   const plan = movePlan({ kind: 'volume', source: '/Volumes/Frågekampen/Fragekampen.app', apps: { dir: '/Users/anna/Applications', where: 'home' } });
   assert.match(moveAppDialog('volume', plan).text, /till mappen Appar i din hemmapp och startar/);
   assert.match(moveAppDialog('volume', plan).text, /to the Applications folder in your home folder and starts/);
@@ -263,10 +263,10 @@ test('move the app: the bundle and the Applications folder', () => {
   assert.deepEqual(sysApps, { dir: '/Applications', where: 'system' });
   assert.deepEqual(appsDirFor({ systemWritable: false, home }), { dir: '/Users/anna/Applications', where: 'home' });
   assert.deepEqual(appsDirFor({ override: '/tmp/x/Appar/', systemWritable: true, home }), { dir: '/tmp/x/Appar', where: 'custom' });
-  // Bara en absolut sökväg räknas.
+  // Only an absolute path counts.
   for (const bad of ['', 'relativ', '~/Appar', '/a\0b', 5]) assert.equal(appsDirFor({ override: bad, systemWritable: true, home }).where, 'system', String(bad));
   assert.equal(BUNDLE_ID, 'io.github.danielhallbro.fragekampen');
-  // Samma id som Info.plist i build.js.
+  // The same id as Info.plist in build.js.
   const build = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'tools', 'build.js'), 'utf8');
   assert.ok(build.includes(`const BUNDLE_ID = '${BUNDLE_ID}';`));
 });
@@ -274,7 +274,7 @@ test('move the app: the bundle and the Applications folder', () => {
 test('move the app: from the disk image to /Applications, nothing is thrown away, the image can be ejected', () => {
   const p = movePlan({ kind: 'volume', source: '/Volumes/Frågekampen/Fragekampen.app', apps: sysApps, idAt: () => undefined });
   assert.deepEqual(p, { kind: 'volume', source: '/Volumes/Frågekampen/Fragekampen.app', name: 'Fragekampen.app', target: '/Applications/Fragekampen.app', apps: sysApps, action: 'copy', trash: false, volume: '/Volumes/Frågekampen' });
-  // En app djupare inne på en disk: bara volymen själv.
+  // An app deeper inside a disk: only the volume itself.
   assert.equal(movePlan({ kind: 'volume', source: '/Volumes/USB/spel/Fragekampen.app', apps: sysApps }).volume, '/Volumes/USB');
 });
 
@@ -310,10 +310,10 @@ test('move the app: an older Frågekampen is replaced, another app with the same
   assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at(BUNDLE_ID) }).action, 'replace');
   assert.deepEqual(seen, ['/Applications/Fragekampen.app']);
   assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at('com.example.fragekampen') }).action, 'refuse');
-  // Okänt id (binär plist, en fil, en symlänk): rörs inte heller.
+  // Unknown id (binary plist, a file, a symlink): left alone too.
   assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at(null) }).action, 'refuse');
   assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at('') }).action, 'refuse');
-  // Ett id som bara liknar vårt.
+  // An id that only resembles ours.
   assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at(`${BUNDLE_ID}.x`) }).action, 'refuse');
   const r = moveRefusedDialog(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: sysApps, idAt: at(null) }));
   assert.equal(r.text, 'Det finns redan en annan app som heter Fragekampen.app i Appar (heter Program på äldre Mac). Frågekampen rör den inte och startar härifrån i stället.\n\n'
@@ -324,11 +324,11 @@ test('move the app: if it is already in Applications, no dialog is shown', () =>
   const exe = '/Applications/Fragekampen.app/Contents/MacOS/Fragekampen';
   assert.equal(protectedLocation(exe, home, 'darwin'), null);
   assert.equal(movePlan({ kind: null, source: appBundle(exe), apps: sysApps }), null);
-  // Samma plats som målet (t.ex. testmappen), också med andra bokstäver och NFD.
+  // The same location as the target (e.g. the test folder), also with different case and NFD.
   const apps = { dir: '/Users/anna/Downloads/Appar', where: 'custom' };
   assert.equal(movePlan({ kind: 'Downloads', source: '/Users/anna/Downloads/Appar/Fragekampen.app', apps }), null);
   assert.equal(movePlan({ kind: 'Downloads', source: '/users/anna/downloads/appar/fragekampen.app', apps }), null);
-  // Inget appaket (node server.js): ingen ruta.
+  // No app bundle (node server.js): no dialog.
   assert.equal(movePlan({ kind: 'volume', source: appBundle('/Volumes/x/node'), apps: sysApps }), null);
   assert.equal(movePlan({ kind: 'volume', source: '/Volumes/F/Fragekampen.app', apps: null }), null);
 });
@@ -344,7 +344,7 @@ test('move the app: paths with å, ä, ö and spaces (NFC and NFD)', () => {
   assert.equal(p.target, `${nfdHome}/Applications/Frågekampen kopia.app`);
   assert.equal(p.trash, true);
   assert.equal(movePlan({ kind: 'volume', source: '/Volumes/Frågekampen 1/Fragekampen.app', apps: sysApps }).volume, '/Volumes/Frågekampen 1');
-  // Samma plats i NFC och NFD: ingen ruta.
+  // The same location in NFC and NFD: no dialog.
   assert.equal(movePlan({ kind: 'Desktop', source: `${nfdHome}/Desktop/Fragekampen.app`, apps: { dir: `${'/Users/Åsa Öberg'.normalize('NFC')}/Desktop`, where: 'custom' } }), null);
 });
 
@@ -397,7 +397,7 @@ test('Mac app: osascript gets the text as an argument, never as code', () => {
   assert.match(code, /display dialog \(item 1 of argv\)/);
   assert.match(code, /buttons \{item 2 of argv, item 3 of argv\} default button \(item 2 of argv\)/);
   assert.ok(a.slice(0, sep).every((x, i) => (i % 2 === 0 ? x === '-e' : true)));
-  // En knapp, OK förvald, stoppikon.
+  // One button, OK as default, stop icon.
   assert.match(dialogArgs({ text: 'x', icon: 'stop' }).join(' '), /buttons \{item 2 of argv\} default button \(item 2 of argv\) with icon stop/);
   assert.equal(dialogAnswer('button returned:Fortsätt ändå / Continue anyway\n'), MOVE_GO_ON);
   assert.equal(dialogAnswer(''), null);
@@ -412,7 +412,7 @@ test('Mac app: recognises Frågekampen on the port', () => {
   assert.equal(isOurServer(200, '<title>Frågekampen</title>'), false);
   assert.equal(isOurServer(404, tv), false);
   assert.equal(isOurServer(200, null), false);
-  // Den riktiga TV-sidan.
+  // The real TV page.
   const real = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', 'tv.html'), 'utf8');
   assert.equal(isOurServer(200, real), true);
 });
@@ -436,20 +436,20 @@ test("Mac app: the auto-shutdown times, and the tests' env", () => {
 
 test('Mac app: shuts down 15 minutes after the last TV page closed, never with a TV connected', () => {
   const base = { tvMs: 1000, activityMs: 100000, graceMs: 100 };
-  // TV ansluten, länge sedan någon TV stängdes: inget (tvGoneAt är null då).
+  // TV connected, long since any TV closed: nothing (tvGoneAt is null then).
   assert.deepEqual(idleAction({ ...base, now: 50000, tvCount: 1, tvGoneAt: null, lastActivity: 49000 }), { awake: true, quit: null });
-  // TV:n stängd nyss: caffeinate får vara kvar en kort stund, sedan släpper den.
+  // The TV just closed: caffeinate may stay a short while, then it lets go.
   assert.deepEqual(idleAction({ ...base, now: 10050, tvCount: 0, tvGoneAt: 10000, lastActivity: 10000 }), { awake: true, quit: null });
   assert.deepEqual(idleAction({ ...base, now: 10100, tvCount: 0, tvGoneAt: 10000, lastActivity: 10000 }), { awake: false, quit: null });
   assert.deepEqual(idleAction({ ...base, now: 10999, tvCount: 0, tvGoneAt: 10000, lastActivity: 10000 }), { awake: false, quit: null });
-  // Precis gränsen: av.
+  // Exactly at the limit: off.
   assert.deepEqual(idleAction({ ...base, now: 11000, tvCount: 0, tvGoneAt: 10000, lastActivity: 10900 }), { awake: false, quit: 'no-tv' });
-  // Ansluten igen inom tiden: tvGoneAt blir null, och inget händer.
+  // Connected again within the time: tvGoneAt becomes null, and nothing happens.
   assert.equal(idleAction({ ...base, now: 99999, tvCount: 2, tvGoneAt: null, lastActivity: 99000 }).quit, null);
-  // Före första TV-sidan: ingen caffeinate, men avstängningen räknas från start.
+  // Before the first TV page: no caffeinate, but the shutdown counts from the start.
   assert.deepEqual(idleAction({ ...base, now: 10050, tvCount: 0, tvGoneAt: 10000, lastActivity: 10000, tvEver: false }), { awake: false, quit: null });
   assert.deepEqual(idleAction({ ...base, now: 11000, tvCount: 0, tvGoneAt: 10000, lastActivity: 10000, tvEver: false }), { awake: false, quit: 'no-tv' });
-  // Utan tvGoneAt (okänt) stängs inget av för att TV saknas.
+  // Without tvGoneAt (unknown) nothing is shut down for a missing TV.
   assert.equal(idleAction({ ...base, now: 99999, tvCount: 0, tvGoneAt: null, lastActivity: 99000 }).quit, null);
 });
 
@@ -457,7 +457,7 @@ test('Mac app: shuts down after three hours without play, also with the TV open'
   const H = IDLE_ACTIVITY_MS;
   assert.deepEqual(idleAction({ now: H - 1, tvCount: 1, tvGoneAt: null, lastActivity: 0 }), { awake: true, quit: null });
   assert.deepEqual(idleAction({ now: H, tvCount: 1, tvGoneAt: null, lastActivity: 0 }), { awake: true, quit: 'no-activity' });
-  // Standardtiderna: en TV som stängdes för 14 minuter sedan stänger inte av.
+  // The default times: a TV that closed 14 minutes ago doesn't shut down.
   assert.equal(idleAction({ now: 14 * 60000, tvCount: 0, tvGoneAt: 0, lastActivity: 0 }).quit, null);
   assert.equal(idleAction({ now: 15 * 60000, tvCount: 0, tvGoneAt: 0, lastActivity: 0 }).quit, 'no-tv');
 });

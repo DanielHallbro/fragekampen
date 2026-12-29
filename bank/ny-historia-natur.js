@@ -1,8 +1,8 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Nya frågor 2026-12-28: historia, svensk historia, väder och natur, uppfinningar, kroppen och vetenskap.
-// Fälten beskrivs i HANDOFF.md. src är den URL som kontrollerades.
+// SPOILER WARNING: questions and answers. New questions 2026-12-28: history, Swedish history, weather and nature, inventions, body and science.
+// The fields are described in HANDOFF.md. src is the URL that was checked.
 module.exports = [
-  // ---- Historia ----
+  // ---- History ----
   { id: 'nh-01', kind: 'clue', cats: ['historia'], tags: ['alla'], level: 1,
     q: 'Vilka stora stenbyggnader med fyra triangelformade sidor byggdes som gravar åt Egyptens faraoner?', a: 'Pyramider', accept: ['Pyramiderna', 'Pyramid'],
     fact: 'Den stora pyramiden i Giza var världens högsta byggnadsverk i mer än 3 700 år, tills en katedral i England byggdes högre.',
@@ -94,7 +94,7 @@ module.exports = [
     fact_en: 'The Pilgrims were really heading for Virginia, but storms and dangerous shoals left them at Cape Cod.',
     src: 'https://www.nps.gov/caco/learn/historyculture/pilgrims.htm' },
 
-  // ---- Svensk historia ----
+  // ---- Swedish history ----
   { id: 'nh-16', kind: 'clue', cats: ['svensk-historia', 'sverige'], tags: ['alla'], level: 1,
     q: 'Vilket svenskt örlogsskepp sjönk på sin första resa i Stockholm och visas nu på ett eget museum?', a: 'Vasa', accept: ['Vasaskeppet', 'Regalskeppet Vasa', 'Wasa'],
     fact: 'Skeppet hann segla drygt en kilometer innan det kantrade. Sedan bärgningen har över 45 miljoner besökare sett det.',
@@ -150,7 +150,7 @@ module.exports = [
     fact_en: 'The murder became an opera: Verdi\'s "A Masked Ball" was first about Gustav III, but the censors forced a different setting.',
     src: 'https://en.wikipedia.org/wiki/Un_ballo_in_maschera' },
 
-  // ---- Väder och natur ----
+  // ---- Weather & nature ----
   { id: 'nh-25', kind: 'clue', cats: ['vader-natur'], tags: ['alla'], level: 1,
     q: 'Vad kallas den färgglada bågen på himlen när solen lyser samtidigt som det regnar?', a: 'Regnbåge', accept: ['Regnbågen'],
     fact: 'Man ser bara regnbågen med solen i ryggen, och ingen ser exakt samma regnbåge som personen bredvid.',
@@ -224,7 +224,7 @@ module.exports = [
     fact_en: 'The hole was caused partly by gases from spray cans and fridges. After a worldwide ban it is slowly healing.',
     src: 'https://www.scientificamerican.com/article/ozone-layer-recovery-continues-under-montreal-protocol/' },
 
-  // ---- Uppfinningar ----
+  // ---- Inventions ----
   { id: 'nh-37', kind: 'clue', cats: ['uppfinningar'], tags: ['alla'], level: 1,
     q: 'Vad uppfann bröderna Wright, som först i världen flög med motor?', a: 'Flygplanet', accept: ['Flygplan', 'Motorflygplan'],
     fact: 'Den första flygturen varade i tolv sekunder och sträckan var kortare än ett modernt passagerarflygplan.',
@@ -292,7 +292,7 @@ module.exports = [
     fact_en: 'The inventors were Baltzar von Platen and Carl Munters. Their silent fridge is still used in camper vans and caravans.',
     src: ['https://www.kth.se/en/2.88189/applied-thermodynamics/news/news/happy-100th-birthday-to-the-refrigerator-1.1433865', 'https://en.wikipedia.org/wiki/Absorption_refrigerator'] },
 
-  // ---- Kroppen och vetenskap ----
+  // ---- Body & science ----
   { id: 'nh-48', kind: 'clue', cats: ['vetenskap-kropp'], tags: ['alla'], level: 1,
     q: 'Vilket organ pumpar runt blodet i kroppen?', a: 'Hjärtat', accept: ['Hjärta'],
     fact: 'Hjärtat slår omkring 100 000 gånger varje dygn, hela livet, utan att vila.',
@@ -336,7 +336,7 @@ module.exports = [
     fact_en: 'Enamel has no living cells, so once it has worn away the body can never rebuild it.',
     src: 'https://my.clevelandclinic.org/health/body/24798-tooth-enamel' },
 
-  // ---- Slutfrågor ----
+  // ---- Final questions ----
   { id: 'nh-55', kind: 'final', cats: ['historia'], tags: ['alla'], cat: 'Antiken', cat_en: 'Antiquity',
     q: 'Egyptens sista drottning hade kärleksaffärer med både Julius Caesar och Marcus Antonius, och dog enligt sägnen av ett ormbett. Vem?', a: 'Kleopatra', accept: ['Cleopatra', 'Kleopatra VII'],
     fact: 'Hon var av grekisk släkt och talade grekiska, men var den första i sin kungaätt som lärde sig egyptiska.',
@@ -350,7 +350,7 @@ module.exports = [
     fact_en: 'The carbon dioxide gives a huge greenhouse effect, over 450 degrees. Venus also spins backwards, so the sun rises in the west.',
     src: 'https://www.nationalgeographic.com/science/article/venus-1' },
 
-  // ---- Skiljefrågor ----
+  // ---- Tiebreakers ----
   { id: 'nh-57', kind: 'tiebreak', cats: ['vetenskap-kropp'], tags: ['alla'],
     q: 'Vilken planet är mest känd för sina stora ringar?', a: 'Saturnus', accept: ['Saturn'],
     fact: 'Saturnus är så lätt för sin storlek att den i teorin skulle flyta i ett jättestort badkar.',

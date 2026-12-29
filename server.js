@@ -1,6 +1,6 @@
 'use strict';
-// Frågekampen: frågesport på TV med mobiler som buzzers.
-// Webbserver och åtkomst. Reglerna ligger i game.js. Inga npm-beroenden. Starta med: node server.js
+// Frågekampen: a quiz on the TV with phones as buzzers.
+// Web server and access. The rules are in game.js. No npm dependencies. Start with: node server.js
 const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -15,19 +15,19 @@ const { addSaved, renameSaved, deleteSaved, summary, loadSaved, saveSaved, expor
 const { parseSeed, dataPaths, parseArgs, USAGE, questionsSource, pickLan, openCommand, protectedLocation, protectedLocationTip, appMode, idleLimits, idleAction } = require('./platform.js');
 const { launch, showDialog, probeSettled, openTv } = require('./macapp.js');
 
-// Den packade appen (tools/build.js) är en enda fil med Node och spelet i. Då finns sidorna och frågorna inbyggda,
-// och spelet sparas i ~/Frågekampen. Med node server.js är allt som förut, i projektmappen.
+// The packaged app (tools/build.js) is a single file with Node and the game inside. Then the pages and questions are built in,
+// and the game is saved in ~/Frågekampen. With node server.js everything is as before, in the project folder.
 const SEA = (() => { try { return require('node:sea').isSea(); } catch { return false; } })();
 const EMBEDDED = SEA ? require('fragekampen:embedded') : null;
-// Mac-appen (Fragekampen.app): inget textfönster. Utdata går till loggen och fel visas i en ruta. Se macapp.js.
-// APP_CHILD = servern som startaren har startat (den första processen startar bara den och avslutas).
+// The Mac app (Fragekampen.app): no text window. Output goes to the log and errors are shown in a dialog. See macapp.js.
+// APP_CHILD = the server the launcher has started (the first process only starts it and exits).
 const APP = appMode({ sea: SEA, execPath: process.execPath, env: process.env });
 const APP_CHILD = APP && !!process.env.FRAGEKAMPEN_APP_CHILD;
-// Engelska till felen om filerna, som bara finns på svenska. Mac-appen visar dem i en ruta.
+// English for the file errors, which exist only in Swedish. The Mac app shows them in a dialog.
 const FILE_EN = 'A file could not be read. Fix or move the file named above, then start Frågekampen again.';
 let LOG_FILE = null;
-// Stoppar servern med ett fel. Den packade appen startas med ett dubbelklick, och fönstret ska inte stängas
-// innan man hunnit läsa felet (på Windows stängs det direkt när programmet slutar). Mac-appen visar felet i en ruta.
+// Stops the server with an error. The packaged app is started with a double-click, and the window must not close
+// before the error has been read (on Windows it closes as soon as the program ends). The Mac app shows the error in a dialog.
 function fatal(msg) {
   console.error(msg);
   if (APP) {
@@ -36,30 +36,30 @@ function fatal(msg) {
   }
   if (SEA && process.stdin.isTTY) {
     console.error('\nTryck Enter för att stänga. / Press Enter to close.');
-    try { fs.readSync(0, Buffer.alloc(64)); } catch { /* inget att vänta på */ }
+    try { fs.readSync(0, Buffer.alloc(64)); } catch { /* nothing to wait for */ }
   }
   process.exit(1);
 }
-// Flaggorna: --check (kontrollera frågorna och avsluta) och --data-dir <mapp>. Se platform.js.
+// The flags: --check (check the questions and exit) and --data-dir <folder>. See platform.js.
 const ARGS = parseArgs(process.argv.slice(2));
 if (ARGS.error) fatal(`${ARGS.error}\n${USAGE}`);
 if (ARGS.help) { console.log(USAGE); process.exit(0); }
-// Datamappen: projektmappen med node server.js, ~/Frågekampen i den packade appen, eller FRAGEKAMPEN_HOME / --data-dir.
+// The data folder: the project folder with node server.js, ~/Frågekampen in the packaged app, or FRAGEKAMPEN_HOME / --data-dir.
 const PATHS = dataPaths({ sea: SEA, home: os.homedir(), projectDir: __dirname, env: process.env, dataDir: ARGS.dataDir });
 const HOW = SEA ? 'Se instruktionerna, eller README.md på GitHub.' : 'Se README.md och HANDOFF.md för hur den ska se ut.';
 const PORT = Number(process.env.PORT) || 3000;
 LOG_FILE = APP ? PATHS.log : null;
-// Mac-appen, första processen: startaren (macapp.js) visar rutan om appen ligger kvar i skivavbilden, öppnar TV-vyn
-// om spelet redan är igång, och startar annars servern som en egen process. Resten av filen körs då inte här.
+// Mac app, first process: the launcher (macapp.js) shows the dialog if the app is still in the disk image, opens the TV view
+// if the game is already running, and otherwise starts the server as a separate process. The rest of the file then doesn't run here.
 if (APP && !APP_CHILD && !ARGS.check) {
   const childArgs = SEA ? process.argv.slice(2) : [...process.execArgv, ...process.argv.slice(1)];
   launch({ paths: PATHS, port: PORT, childArgs, home: os.homedir() });
-  return; // en CommonJS-fil får sluta här, också i den packade appen (tools/sea-runtime.js)
+  return; // a CommonJS file may end here, also in the packaged app (tools/sea-runtime.js)
 }
 
-// De egna frågorna och kategorierna från redigeraren. JSON som servern skriver, och som aldrig körs.
+// The own questions and categories from the editor. JSON that the server writes, and that is never run.
 const EGNA_FILE = PATHS.egna;
-// Omgångarna: en questions.js i ~/Frågekampen går före de inbyggda i den packade appen. Den körs som kod.
+// The rounds: a questions.js in ~/Frågekampen takes precedence over the built-in ones in the packaged app. It is run as code.
 const Q_SOURCE = questionsSource({ override: PATHS.override, builtIn: path.join(__dirname, 'questions.js'), exists: (f) => fs.existsSync(f) });
 const Q_NAME = Q_SOURCE.custom ? Q_SOURCE.file : 'questions.js';
 if (Q_SOURCE.custom) {
@@ -67,26 +67,26 @@ if (Q_SOURCE.custom) {
     + 'Filen körs som kod, så använd bara en fil som du har skrivit själv eller litar på. Ta bort eller byt namn på den för att få tillbaka de inbyggda omgångarna.\n'
     + `Using your own rounds from ${Q_SOURCE.file} instead of the built-in ones.`);
 }
-// Frågebanken (bank/*.js och egna frågor) och omgångarna (questions.js). Id i omgångarna slås upp i banken.
-// Nya filer i bank/ läses när servern startar.
+// The question bank (bank/*.js and own questions) and the rounds (questions.js). Ids in the rounds are looked up in the bank.
+// New files in bank/ are read when the server starts.
 const loaded = loadAll(__dirname, { egnaFile: EGNA_FILE, questionsFile: Q_SOURCE.custom ? Q_SOURCE.file : undefined, readdir: EMBEDDED ? EMBEDDED.readdir : undefined });
 if (loaded.error) fatal(`${loaded.error}\nRätta filen och starta igen. ${HOW}${APP ? `\n\n${FILE_EN}` : ''}`);
 const { bank: BANK, boards: QUESTIONS, base: BASE, baseCats: BASE_CATS } = loaded;
 let OWN = loaded.own, OWN_CATS = loaded.ownCats;
 const problem = checkBoards(QUESTIONS);
 if (problem) fatal(`Fel i ${Q_NAME}: ${problem}\nRätta filen och starta igen. ${SEA ? HOW : 'Se README.md för hur den ska se ut.'}${APP ? `\n\n${FILE_EN}` : ''}`);
-// Sparade omgångar: JSON som servern skriver, och som aldrig körs. En trasig fil stoppar servern, som egna.json,
-// så att den inte skrivs över av misstag.
+// Saved rounds: JSON that the server writes, and that is never run. A broken file stops the server, like egna.json,
+// so that it isn't overwritten by mistake.
 const SAVED_FILE = PATHS.saved;
 const savedLoaded = loadSaved(SAVED_FILE);
 if (savedLoaded.error) fatal(`${savedLoaded.error}\nRätta eller flytta filen och starta igen.${APP ? `\n\n${FILE_EN}` : ''}`);
 let SAVED = savedLoaded.list;
-// --check: banken, de egna frågorna och omgångarna gick att läsa. Inget skrivs, och ingen server startas.
+// --check: the bank, the own questions and the rounds could be read. Nothing is written, and no server is started.
 if (ARGS.check) {
   console.log(`OK: ${BASE.length} frågor i banken, ${OWN.length} egna, ${QUESTIONS.length} omgångar (${Q_NAME}), ${SAVED.length} sparade.`);
   process.exit(0);
 }
-// En egen datamapp (packade appen, FRAGEKAMPEN_HOME eller --data-dir) skapas, privat för användaren.
+// A separate data folder (packaged app, FRAGEKAMPEN_HOME or --data-dir) is created, private to the user.
 if (PATHS.own) {
   try {
     fs.mkdirSync(PATHS.dir, { recursive: true, mode: 0o700 });
@@ -94,12 +94,12 @@ if (PATHS.own) {
   } catch (e) { fatal(`Kunde inte skapa mappen ${PATHS.dir}: ${e.message}${APP ? `\n\nCould not create the folder ${PATHS.dir}.` : ''}`); }
 }
 
-// Nedräkning i sekunder innan knapparna öppnas, 1 till 10.
+// Countdown in seconds before the buttons open, 1 to 10.
 const COUNTDOWN = Math.min(10, Math.max(1, Number(process.env.COUNTDOWN) || 3));
 const STATE_FILE = PATHS.state;
-// Vilka frågor som använts i vilken omgång, och statistiken per fråga.
+// Which questions were used in which round, and the statistics per question.
 const HISTORY_FILE = PATHS.history;
-// Bara en privat adress används, så servern lyssnar inte på t.ex. VPN.
+// Only a private address is used, so the server doesn't listen on e.g. a VPN.
 const LAN = process.env.HOST_IP || pickLan(os.networkInterfaces());
 if (!LAN) {
   fatal(SEA || APP ? 'Hittar inget wifi. Anslut datorn till samma wifi som mobilerna och starta igen.\nNo wifi found. Connect the computer to the same wifi as the phones and start again.'
@@ -110,21 +110,21 @@ const LAN_HOST = `${LAN}:${PORT}`;
 const ALLOWED_HOSTS = new Set([LOCAL_HOST, LAN_HOST]);
 
 const rnd = (n = 16) => crypto.randomBytes(n).toString('base64url');
-// Spelets slump: slumpade och valda tavlor, lagade rutor, dubbelrutorna och vem som börjar. Bara för tester gör
-// FRAGEKAMPEN_SEED=<heltal> den förutsägbar, så att ett fel går att köra om. Koder, sessioner och id är alltid
-// kryptografiskt slumpade (rnd och crypto ovan och nedan), med eller utan frö.
+// The game's randomness: random and picked boards, repaired cells, the double cells and who starts. Only for tests does
+// FRAGEKAMPEN_SEED=<integer> make it predictable, so a failure can be rerun. Codes, sessions and ids are always
+// cryptographically random (rnd and crypto above and below), with or without a seed.
 const SEED = parseSeed(process.env.FRAGEKAMPEN_SEED);
 if (SEED && SEED.error) fatal(`${SEED.error}\n${SEED.error_en}`);
 const gameRand = SEED ? seeded(SEED.seed) : () => crypto.randomInt(2 ** 32) / 2 ** 32;
 const gameRandInt = SEED ? (n) => Math.floor(gameRand() * n) : (n) => crypto.randomInt(n);
 if (SEED) console.log(`Test mode: random seed ${SEED.seed} (the game's random picks are predictable; for tests only).`);
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-// Banken räknas med, så att en sparad slumpad omgång bara fortsätter med samma frågor. De egna frågorna och kategorierna
-// räknas inte: de ändras medan spelet kör, och en sparad omgång som saknar en egen fråga lagas i game.js.
+// The bank is included, so a saved random round only continues with the same questions. The own questions and categories
+// are not: they change while the game runs, and a saved round missing an own question is repaired in game.js.
 const boardHash = sha('v4' + JSON.stringify({ boards: QUESTIONS, bank: BASE, cats: BASE_CATS }));
 
-// Sparat läge: spelet, sessioner (hashade) och koderna i QR-länkarna.
-// Har frågorna ändrats behålls spelarna och värden, men spelet börjar om i lobbyn.
+// Saved state: the game, sessions (hashed) and the codes in the QR links.
+// If the questions have changed, the players and the host are kept, but the game restarts in the lobby.
 let same = true;
 function load() {
   try {
@@ -136,7 +136,7 @@ function load() {
       same = false;
       return { ...d, boardHash };
     }
-  } catch { /* inget sparat spel */ }
+  } catch { /* no saved game */ }
   return { boardHash, game: null, sids: {}, playToken: rnd(), hostToken: rnd() };
 }
 const D = load();
@@ -167,7 +167,7 @@ function push(c) {
   c.pid = w.pid;
   const v = game.view(w);
   if (v.role === 'tv') {
-    // Spelet stängs av (knappen, eller Mac-appen av sig själv): TV:n visar varför.
+    // The game is shut down (the button, or the Mac app on its own): the TV shows why.
     if (SHUTDOWN) v.shutdown = SHUTDOWN;
     v.playLink = `http://${LAN_HOST}/j/${D.playToken}`;
     if (!v.hasHost) v.hostLink = `http://${LAN_HOST}/v/${D.hostToken}`;
@@ -187,7 +187,7 @@ const STATIC = {
   '/nosleep.js': ['nosleep.js', 'text/javascript'], '/awake.js': ['awake.js', 'text/javascript'],
   '/qrcode.js': ['qrcode.js', 'text/javascript'], '/font.woff2': ['font.woff2', 'font/woff2'],
 };
-// Sidor som bara öppnas på datorn som kör spelet.
+// Pages that only open on the computer running the game.
 const TV_ONLY = new Set(['/tv', '/tv/kategorier', '/tv/egna']);
 const FILES = Object.fromEntries(Object.entries(STATIC).map(([url, [f, type]]) =>
   [url, { type, body: SEA ? EMBEDDED.asset(`public/${f}`) : fs.readFileSync(path.join(__dirname, 'public', f)) }]));
@@ -201,10 +201,10 @@ function send(res, code, body = '', type = 'text/plain', extra = {}) {
   res.end(body);
 }
 const json = (res, code, obj, extra) => send(res, code, JSON.stringify(obj), 'application/json', extra);
-// Fel till mobilerna, på båda språken. Mobilen visar det språk den har valt.
+// Errors for the phones, in both languages. The phone shows the language it has chosen.
 const fail = (res, sv, en, code = 400) => json(res, code, { error: sv, error_en: en });
 
-// Enkel gräns per adress och sekund. Rymlig nog för ivriga buzzare.
+// Simple limit per address and second. Generous enough for eager buzzers.
 const hits = new Map();
 function limited(ip, max, bucket) {
   const key = `${bucket}|${ip}`;
@@ -231,7 +231,7 @@ function readJson(req, max = 1024) {
 }
 function context(req) {
   const m = /(?:^|;\s*)sid=([\w-]{43})(?:;|$)/.exec(req.headers.cookie || '');
-  // TV-vyn kan bara styras från datorn som kör spelet.
+  // The TV view can only be controlled from the computer running the game.
   const local = /^(::ffff:)?127\.0\.0\.1$/.test(req.socket.remoteAddress || '') && req.headers.host === LOCAL_HOST;
   return { sid: m ? sha(m[1]) : null, tv: local };
 }
@@ -246,7 +246,7 @@ function claimHost(ctx, m, res) {
   if (game.view(who({ sid: ctx.sid })).role === 'player') return fail(res, 'Den här mobilen är redan med som spelare.', 'This phone has already joined as a player.');
   const s = newSession();
   G.host = s.sid;
-  D.hostToken = rnd(); // koden fungerar bara en gång
+  D.hostToken = rnd(); // the code works only once
   commit();
   return json(res, 200, { ok: true }, s.cookie);
 }
@@ -261,7 +261,7 @@ function joinPlayer(ctx, m, res) {
   return json(res, 200, { ok: true }, cookie);
 }
 
-// Egna frågor och kategorier: sparas i filen, och banken i minnet byts så att väljaren och slumpade omgångar ser ändringen direkt.
+// Own questions and categories: saved to the file, and the bank in memory is swapped so the picker and random rounds see the change at once.
 function storeOwn(next, nextCats = OWN_CATS) {
   saveOwn(EGNA_FILE, next, nextCats);
   OWN = next;
@@ -271,7 +271,7 @@ function storeOwn(next, nextCats = OWN_CATS) {
   BANK.files = [...BASE.map(() => 'bank/*.js'), ...OWN.map(() => 'bank/egna.json')];
   if (game.bankChanged()) commit();
 }
-// Id som omgångarna i questions.js pekar på. En egen fråga som används där får inte tas bort, för då startar inte servern.
+// Ids that the rounds in questions.js point to. An own question used there must not be deleted, or the server won't start.
 const CURATED_IDS = new Set(QUESTIONS.flatMap(boardIds));
 async function ownApi(url, req, res) {
   if (limited(req.socket.remoteAddress, 10, 'egna')) return fail(res, 'Vänta en sekund och försök igen.', 'Wait a second and try again.', 429);
@@ -295,7 +295,7 @@ async function ownApi(url, req, res) {
   return json(res, 200, r.question ? { ok: true, question: r.question, same: r.same } : { ok: true });
 }
 
-// Sparade omgångar, bara från datorn som kör spelet. Spara den slumpade eller valda omgången, byt namn, ta bort, och välj en i lobbyn.
+// Saved rounds, only from the computer running the game. Save the random or picked round, rename, delete, and pick one in the lobby.
 async function savedApi(url, req, res) {
   if (limited(req.socket.remoteAddress, 10, 'sparade')) return fail(res, 'Vänta en sekund och försök igen.', 'Wait a second and try again.', 429);
   const m = await readJson(req, 4096);
@@ -321,21 +321,21 @@ async function savedApi(url, req, res) {
     return fail(res, 'Kunde inte spara filen.', 'Could not save the file.', 500);
   }
   SAVED = r.list;
-  // Den valda omgången i lobbyn får det sparade namnet, eller tappar kopplingen när den sparade tas bort.
+  // The picked round in the lobby gets the saved name, or loses the link when the saved one is deleted.
   const changed = url === '/api/sparade' ? game.markSaved(r.entry.id, r.entry.name)
     : url === '/api/sparade/rename' ? game.markSaved(r.entry.id, r.entry.name, r.entry.id) : game.markSaved(null, null, m.id);
   if (changed) commit();
   return json(res, 200, r.entry ? { ok: true, saved: summary([r.entry])[0] } : { ok: true });
 }
 
-// Importera en exporterad omgång (saved.js): de egna frågorna läggs till, och omgången sparas. Bara från datorn som kör spelet.
+// Import an exported round (saved.js): the own questions are added, and the round is saved. Only from the computer running the game.
 async function importApi(req, res) {
   if (limited(req.socket.remoteAddress, 10, 'sparade')) return fail(res, 'Vänta en sekund och försök igen.', 'Wait a second and try again.', 429);
   const tooBig = () => fail(res, 'Filen är för stor för att vara en omgång.', 'The file is too big to be a round.', 413);
   if (Number(req.headers['content-length']) > MAX_IMPORT_BYTES) return tooBig();
   let m;
   try { m = await readJson(req, MAX_IMPORT_BYTES); } catch (e) {
-    if (e.message === 'stor') return undefined; // anslutningen är redan stängd
+    if (e.message === 'stor') return undefined; // the connection is already closed
     return fail(res, 'Filen är inte en omgång från Frågekampen.', 'The file is not a Frågekampen round.');
   }
   const r = importRound(m, {
@@ -344,7 +344,7 @@ async function importApi(req, res) {
     newId: () => `sparad-${crypto.randomBytes(5).toString('hex')}`,
   });
   if (r.error) return json(res, 400, r);
-  // Först de egna frågorna, sedan omgången som pekar på dem.
+  // First the own questions, then the round that points to them.
   try { if (r.own !== OWN || r.ownCats !== OWN_CATS) storeOwn(r.own, r.ownCats); } catch (e) {
     console.error('Kunde inte spara de egna frågorna:', e.message);
     return fail(res, 'Kunde inte spara filen.', 'Could not save the file.', 500);
@@ -382,8 +382,8 @@ async function handle(req, res) {
     const m = await readJson(req);
     return m.host === true ? claimHost(ctx, m, res) : joinPlayer(ctx, m, res);
   }
-  // Klockan: mobilerna och TV:n mäter sin skillnad mot serverns klocka med flera korta fram-och-tillbaka.
-  // POST, så att samma kontroll av Host, Origin och takt gäller som för allt annat. Tiden läses så sent som möjligt.
+  // The clock: the phones and the TV measure their offset from the server's clock with several short round trips.
+  // POST, so the same checks of Host, Origin and rate apply as for everything else. The time is read as late as possible.
   if (url === '/api/time') {
     if (limited(ip, 20, 'time')) return json(res, 429, { ok: false });
     await readJson(req);
@@ -394,11 +394,11 @@ async function handle(req, res) {
     const m = await readJson(req);
     const w = who(ctx), ok = game.act(w, m);
     if (ok) commit();
-    // Kategoriväljaren behöver veta varför omgången inte gick att skapa.
+    // The category picker needs to know why the round could not be created.
     const N = game.state().notice;
     return json(res, 200, ok && m.type === 'build' && w.tv && N ? { ok, notice: N } : { ok });
   }
-  // Redigeraren, bara från datorn som kör spelet.
+  // The editor, only from the computer running the game.
   if (url === '/api/egna' || url === '/api/egna/delete' || url === '/api/egna/kategori' || url === '/api/egna/kategori/delete') {
     if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
     return ownApi(url, req, res);
@@ -411,7 +411,7 @@ async function handle(req, res) {
     if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
     return importApi(req, res);
   }
-  // Stäng av spelet från TV:n. Bara från datorn som kör spelet.
+  // Shut down the game from the TV. Only from the computer running the game.
   if (url === '/api/quit') {
     if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
     if (limited(ip, 5, 'quit')) return fail(res, 'Vänta en sekund och försök igen.', 'Wait a second and try again.', 429);
@@ -420,9 +420,9 @@ async function handle(req, res) {
   }
   return send(res, 404, '');
 }
-// GET /api/kategorier: kategorierna och hur många frågor som finns att ta per nivå och filter (inga frågetexter).
-// GET /api/egna: de egna frågorna och kategorierna och banken, med svar, till redigeraren.
-// GET /api/sparade och /api/sparade/export?id=: listan med sparade omgångar, och en av dem som fil. Alla bara från datorn som kör spelet.
+// GET /api/kategorier: the categories and how many questions are available per level and filter (no question texts).
+// GET /api/egna: the own questions and categories and the bank, with answers, for the editor.
+// GET /api/sparade and /api/sparade/export?id=: the list of saved rounds, and one of them as a file. All only from the computer running the game.
 function getApi(url, req, res, ctx) {
   if (!ctx.tv) return send(res, 403, 'Bara på datorn som kör spelet');
   const site = req.headers['sec-fetch-site'];
@@ -432,7 +432,7 @@ function getApi(url, req, res, ctx) {
     return json(res, 200, { seq: G.seq, phase: G.phase, cats: catCounts({ bank: BANK, history: HISTORY.data() }), own: OWN.length });
   }
   if (url === '/api/sparade') return json(res, 200, { saved: summary(SAVED), max: MAX_SAVED, maxName: MAX_SAVED_NAME, maxImport: MAX_IMPORT_BYTES, phase: G.phase });
-  // En sparad omgång som fil att ladda ned, med de egna frågor den använder. Inga andra egna frågor, ingen historik.
+  // A saved round as a file to download, with the own questions it uses. No other own questions, no history.
   if (url === '/api/sparade/export') {
     const id = new URLSearchParams(req.url.split('?')[1] || '').get('id');
     const entry = typeof id === 'string' && SAVED.find((x) => x.id === id);
@@ -463,9 +463,9 @@ function events(req, res, ctx) {
 }
 setInterval(() => { for (const c of clients) c.res.write('event: ping\ndata: 1\n\n'); }, 8000).unref();
 
-// Stäng av: spelet sparas (det sparas redan efter varje ändring, och alla filer skrivs direkt), TV-sidorna får veta varför,
-// och efter en kort stund stängs anslutningarna och processen slutar. caffeinate stoppas (och slutar annars av sig själv, -w).
-// reason: 'quit' (knappen på TV:n), 'no-tv' eller 'no-activity' (Mac-appen, se idleAction i platform.js).
+// Shut down: the game is saved (it is already saved after every change, and all files are written at once), the TV pages are told why,
+// and after a short while the connections are closed and the process ends. caffeinate is stopped (and otherwise ends on its own, -w).
+// reason: 'quit' (the button on the TV), 'no-tv' or 'no-activity' (the Mac app, see idleAction in platform.js).
 const SERVERS = [];
 let SHUTDOWN = null;
 const LIMITS = idleLimits(process.env);
@@ -493,19 +493,19 @@ function quit(res) {
   return json(res, 200, { ok: true });
 }
 
-// Mac-appen: av sig själv när den glömts, och caffeinate bara medan en TV-sida är öppen. Se idleAction i platform.js.
-// Spelhändelser: allt som spelare, värd och TV gör, och väljaren, redigeraren och de sparade omgångarna.
-// /api/time och /events räknas inte (mobilerna synkar klockan hela tiden).
+// Mac app: on its own when it has been forgotten, and caffeinate only while a TV page is open. See idleAction in platform.js.
+// Game events: everything players, host and TV do, and the picker, the editor and the saved rounds.
+// /api/time and /events don't count (the phones sync the clock all the time).
 const ACTIVE = new Set(['/api/join', '/api/action', '/api/kategorier', '/api/egna', '/api/egna/delete', '/api/egna/kategori', '/api/egna/kategori/delete',
   '/api/sparade', '/api/sparade/rename', '/api/sparade/delete', '/api/sparade/start', '/api/sparade/export', '/api/sparade/import']);
-// Väljaren och redigeraren är egna sidor utan TV-ström, så de räknas också som en öppen TV-sida när de används.
+// The picker and the editor are separate pages without a TV stream, so they also count as an open TV page when used.
 const DESK = new Set([...ACTIVE].filter((u) => u !== '/api/join' && u !== '/api/action'));
 let tvGoneAt = Date.now(), lastActivity = Date.now(), awakeProc = null, tvEver = false;
 function seenActivity(url, tv) {
   lastActivity = Date.now();
   if (tv && DESK.has(url) && tvGoneAt !== null) tvGoneAt = Date.now();
 }
-// Skärmen ska inte somna mitt i spelet: caffeinate så länge servern kör (-w), eller i Mac-appen bara medan en TV-sida är öppen.
+// The screen must not fall asleep mid-game: caffeinate as long as the server runs (-w), or in the Mac app only while a TV page is open.
 function setAwake(on) {
   if (process.platform !== 'darwin' || !(SEA || APP)) return;
   if (on && !awakeProc) {
@@ -533,7 +533,7 @@ function listen(addr) {
     if (e.code !== 'EADDRINUSE') fatal(e.message);
     if (portFailed) return;
     portFailed = true;
-    // Mac-appen: är det Frågekampen som redan kör öppnas bara TV-vyn. Annars en ruta om att porten är upptagen.
+    // Mac app: if it's Frågekampen already running, only the TV view is opened. Otherwise a dialog saying the port is busy.
     if (APP) {
       const busy = () => fatal(`Port ${PORT} används redan av ett annat program, så Frågekampen kan inte starta. Stäng det programmet, eller starta om datorn, och öppna Frågekampen igen.\n\n`
         + `Port ${PORT} is already used by another program, so Frågekampen can't start. Quit that program, or restart the computer, and open Frågekampen again.`);
@@ -578,16 +578,16 @@ Promise.all([listen('127.0.0.1'), listen(LAN)]).then(() => {
       '  Keep this window open while you play.',
       '  Close this window, or press Quit the game on the TV, to quit.', '',
     ].join('\n'));
-    // Ligger appen kvar i Hämtade filer, Skrivbord eller Dokument frågar macOS om Terminal får komma åt mappen.
-    // Bara ett råd: starten stoppas inte och inget flyttas. Se protectedLocation i platform.js.
+    // If the app is still in Downloads, Desktop or Documents, macOS asks whether Terminal may access the folder.
+    // Only advice: the start isn't stopped and nothing is moved. See protectedLocation in platform.js.
     const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
     const tip = protectedLocationTip(protectedLocation(real(process.execPath), real(os.homedir()), process.platform));
     if (tip) console.log(`${tip}\n`);
   }
-  // Webbläsaren öppnas på Mac, och på Windows i den packade appen.
+  // The browser is opened on the Mac, and on Windows in the packaged app.
   const open = !process.env.NO_OPEN && (SEA || APP || process.platform === 'darwin') && openCommand(process.platform, url);
   if (open) spawn(open[0], open[1], { stdio: 'ignore', ...open[2] }).on('error', () => console.log(`Öppna ${url} i webbläsaren.`)).unref();
-  // Mac-appen kollar varje sekund (eller oftare med korta testtider). Annars är skärmen vaken så länge servern kör.
+  // The Mac app checks every second (or more often with short test times). Otherwise the screen stays awake as long as the server runs.
   if (APP) setInterval(idleTick, Math.max(50, Math.min(1000, Math.floor(LIMITS.tvMs / 4)))).unref();
   else setAwake(true);
 });

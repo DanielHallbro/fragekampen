@@ -1,8 +1,8 @@
 'use strict';
-// SPOILERVARNING: bara värden ska läsa frågefilerna.
-// Omgångarna i spelet. Omgång 1–5 pekar på frågor i banken (bank/*.js) med deras id,
-// i ordningen 100 till 500 poäng. En omgång kan också skrivas med hela frågorna direkt, som Extra: Nya i Sverige.
-// Se README.md för formatet.
+// SPOILER WARNING: only the host should read the question files.
+// The rounds in the game. Omgång 1–5 point to questions in the bank (bank/*.js) by their ids,
+// in the order 100 to 500 points. A round can also be written with the whole questions directly, like Extra: Nya i Sverige.
+// See README.md for the format.
 module.exports = [
   { name: 'Omgång 1', name_en: 'Round 1',
     categories: [
@@ -59,7 +59,7 @@ module.exports = [
     ],
     final: 'o5-31',
     tiebreak: ['o5-32', 'o5-33', 'o5-34'] },
-  // Nyårsomgångarna (nyårsafton 2026). Nyårskolumnerna i bank/nyar-tema.js, Året 2026 i bank/aret-2026.js.
+  // The New Year's Eve rounds (New Year's Eve 2026). The New Year columns are in bank/nyar-tema.js, Året 2026 in bank/aret-2026.js.
   { name: 'Nyårsafton 1', name_en: "New Year's Eve 1",
     categories: [
       { name: 'Nyår i Sverige', name_en: "New Year's in Sweden", clues: ['ny-01', 'ny-02', 'alt-02', 'alt-03', 'ny-05'] },
@@ -82,6 +82,6 @@ module.exports = [
     ],
     final: 'alt-14',
     tiebreak: ['ny-33', 'ny-34'] },
-  // Extraomgången ligger i en egen fil och är inte med i banken.
+  // The extra round is in a separate file and isn't part of the bank.
   require('./questions-expat.js'),
 ];

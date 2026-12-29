@@ -1,6 +1,6 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Från Omgång 1 (flyttad hit 2026-12-28).
-// Fälten beskrivs i HANDOFF.md. src är en URL, eller en lista när flera källor kontrollerades.
+// SPOILER WARNING: questions and answers. From Omgång 1 (moved here 2026-12-28).
+// The fields are described in HANDOFF.md. src is a URL, or a list when several sources were checked.
 module.exports = [
   { id: 'o1-01', kind: 'clue', cats: ['geografi', 'europa', 'stader'], tags: ['alla'], level: 1, q: 'Vad heter Finlands huvudstad på svenska?', a: 'Helsingfors', accept: 'Helsinki', fact: 'Helsingfors blev huvudstad 1812. Innan dess var det Åbo.', q_en: 'What is Finland\'s capital called in Swedish?', a_en: 'Helsingfors', accept_en: 'Helsinki', fact_en: 'Helsinki became the capital in 1812. Before that it was Åbo, or Turku in Finnish.', src: 'https://historia.hel.fi/en/kaannekohdat/1800-luku/1812-capital-city' },
   { id: 'o1-02', kind: 'clue', cats: ['geografi', 'varlden'], tags: ['alla'], level: 2, q: 'Vilken flod rinner genom Kairo?', a: 'Nilen', fact: 'Strax norr om Kairo breder Nilen ut sig i ett stort delta mot Medelhavet.', q_en: 'Which river flows through Cairo?', a_en: 'The Nile', accept_en: 'Nile, Nilen', fact_en: 'Just north of Cairo, the Nile fans out into a large delta towards the Mediterranean.', src: 'https://en.wikipedia.org/wiki/Nile' },

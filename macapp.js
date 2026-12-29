@@ -1,13 +1,13 @@
 'use strict';
-// Mac-appen (Fragekampen.app): spelet utan textfönster. Det som behöver filer, nätet och skärmen.
-// Rena hjälpfunktioner (appläget, rutornas text, svaret från porten) ligger i platform.js. Se HANDOFF.md, "Packaging".
+// The Mac app (Fragekampen.app): the game without a text window. The parts that need files, the network and the screen.
+// Pure helper functions (app mode, the dialog texts, the answer from the port) are in platform.js. See HANDOFF.md, "Packaging".
 //
-// Så startar appen: macOS startar filen i Contents/MacOS/. Den första processen (startaren) erbjuder att flytta appen
-// till Appar om den ligger kvar i skivavbilden eller där den laddades ner (då kopierar den sig dit, startar kopian och
-// slutar, se moveApp), kollar om spelet redan är igång (då öppnas bara TV-vyn), och startar annars servern
-// som en egen process med loggen som utdata. Sedan avslutas startaren direkt. Då ser macOS appen som stängd,
-// så att ett nytt dubbelklick startar en ny startare som hittar spelet och öppnar TV-vyn igen.
-// (Ett appaket som macOS tror är igång får bara en "öppna igen"-händelse, och den kan Node inte ta emot.)
+// How the app starts: macOS starts the file in Contents/MacOS/. The first process (the launcher) offers to move the app
+// to Applications if it is still in the disk image or where it was downloaded (then it copies itself there, starts the copy and
+// exits, see moveApp), checks whether the game is already running (then only the TV view is opened), and otherwise starts the server
+// as a separate process with the log as output. Then the launcher exits at once. macOS then sees the app as closed,
+// so a new double-click starts a new launcher that finds the game and opens the TV view again.
+// (An app bundle that macOS thinks is running only gets a "reopen" event, and Node can't receive that.)
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -15,17 +15,17 @@ const { spawn, spawnSync } = require('node:child_process');
 const { dialogArgs, dialogAnswer, isOurServer, shouldRotate, LOG_MAX, protectedLocation, moveAppDialog, MOVE_GO_ON, MOVE_DO, openCommand,
   appBundle, appsDirFor, plistBundleId, imageMounted, trashName, movePlan, moveRefusedDialog, moveFailedDialog, testDialogAnswer, BUNDLE_ID } = require('./platform.js');
 
-// Öppnar loggen för tillägg (0600). Är den större än max flyttas den först till <fil>.1, som ersätter en äldre.
+// Opens the log for appending (0600). If it is larger than max it is first moved to <file>.1, which replaces an older one.
 function openLog(file, max = LOG_MAX) {
   let size = NaN;
-  try { size = fs.statSync(file).size; } catch { /* ingen logg än */ }
+  try { size = fs.statSync(file).size; } catch { /* no log yet */ }
   if (shouldRotate(size, max)) { fs.renameSync(file, `${file}.1`); fs.chmodSync(`${file}.1`, 0o600); }
   const fd = fs.openSync(file, 'a', 0o600);
   fs.fchmodSync(fd, 0o600);
   return fd;
 }
 
-// Vem som svarar på porten på datorn själv: 'ours' (Frågekampen), 'other' (något annat program) eller 'none' (ingen).
+// Who answers on the port on the computer itself: 'ours' (Frågekampen), 'other' (some other program) or 'none' (nobody).
 function probe(port, timeout = 1500) {
   return new Promise((resolve) => {
     const req = http.get({ host: '127.0.0.1', port, path: '/tv', headers: { Host: `localhost:${port}`, Accept: 'text/html' }, timeout }, (res) => {
@@ -39,7 +39,7 @@ function probe(port, timeout = 1500) {
     req.on('error', (e) => resolve(e && e.code === 'ECONNREFUSED' ? 'none' : 'other'));
   });
 }
-// Som probe, men väntar en stund om ingen svarar än: en annan Frågekampen kan vara på väg att starta.
+// Like probe, but waits a while if nobody answers yet: another Frågekampen may be starting.
 async function probeSettled(port, tries = 6, wait = 400) {
   let r = 'none';
   for (let i = 0; i < tries; i++) {
@@ -50,8 +50,8 @@ async function probeSettled(port, tries = 6, wait = 400) {
   return r;
 }
 
-// En ruta på skärmen med osascript. Returnerar knappen som trycktes, eller null. NO_DIALOG=1 (testerna) visar ingen ruta.
-// FRAGEKAMPEN_TEST_DIALOG_ANSWER (testerna) svarar i stället för användaren, också utan någon ruta (se testDialogAnswer).
+// A dialog on the screen with osascript. Returns the button that was pressed, or null. NO_DIALOG=1 (the tests) shows no dialog.
+// FRAGEKAMPEN_TEST_DIALOG_ANSWER (the tests) answers instead of the user, also without any dialog (see testDialogAnswer).
 function showDialog(d, env = process.env) {
   if (env.FRAGEKAMPEN_TEST_DIALOG_ANSWER) return testDialogAnswer(env.FRAGEKAMPEN_TEST_DIALOG_ANSWER, d);
   if (env.NO_DIALOG) return null;
@@ -59,20 +59,20 @@ function showDialog(d, env = process.env) {
   return r.error ? null : dialogAnswer(r.stdout);
 }
 
-// Öppnar TV-vyn i webbläsaren, om inte NO_OPEN är satt.
+// Opens the TV view in the browser, unless NO_OPEN is set.
 function openTv(url, env = process.env) {
   const open = !env.NO_OPEN && openCommand(process.platform, url);
   if (open) spawn(open[0], open[1], { stdio: 'ignore', detached: true, ...open[2] }).on('error', () => {}).unref();
 }
 
-// Kör ett program och väntar (högst två minuter). ok = det slutade med 0, out = det som skrevs ut (eller felet).
+// Runs a program and waits (at most two minutes). ok = it ended with 0, out = what it printed (or the error).
 function runCmd(cmd, args) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 120000, maxBuffer: 16 * 1024 * 1024 });
   if (r.error) return { ok: false, out: r.error.message };
   return { ok: r.status === 0, out: `${r.stdout || ''}${r.stderr || ''}`.trim() };
 }
-// CFBundleIdentifier för appaketet på p: undefined om inget finns där, null om det inte är ett läsbart appaket i XML
-// (en fil, en symlänk, en binär plist). En symlänk följs aldrig.
+// CFBundleIdentifier for the app bundle at p: undefined if nothing is there, null if it isn't a readable app bundle in XML
+// (a file, a symlink, a binary plist). A symlink is never followed.
 function bundleIdAt(p) {
   let st;
   try { st = fs.lstatSync(p); } catch (e) { return e.code === 'ENOENT' ? undefined : null; }
@@ -82,11 +82,11 @@ function bundleIdAt(p) {
 const writable = (dir) => { try { fs.accessSync(dir, fs.constants.W_OK); return true; } catch { return false; } };
 const absEnv = (v) => (typeof v === 'string' && v.startsWith('/') && !v.includes('\0') ? v : null);
 
-// Flyttar appen enligt plan (movePlan i platform.js). Returnerar { ok: true } när kopian i Appar har startats (då ska
-// startaren sluta utan att starta servern), { refused: true } (en annan app med samma namn) eller { ok: false, step }
-// (steget som gick fel, se MOVE_FAIL). Varje steg skrivs i loggen. run(cmd, args) kör ett program; testerna byter ut det.
-// Testerna: FRAGEKAMPEN_TEST_OPEN_LOG = en fil där open och utmatningen bara skrivs upp, FRAGEKAMPEN_TRASH_DIR = papperskorgen.
-// Det enda som tas bort är kopian och den gamla Frågekampen (samma id) i arbetsmappen, och originalet läggs i papperskorgen.
+// Moves the app according to plan (movePlan in platform.js). Returns { ok: true } when the copy in Applications has started (then
+// the launcher should exit without starting the server), { refused: true } (another app with the same name) or { ok: false, step }
+// (the step that failed, see MOVE_FAIL). Each step is written to the log. run(cmd, args) runs a program; the tests replace it.
+// The tests: FRAGEKAMPEN_TEST_OPEN_LOG = a file where open and the eject are only noted down, FRAGEKAMPEN_TRASH_DIR = the Trash.
+// The only things deleted are the copy and the old Frågekampen (same id) in the work folder, and the original is put in the Trash.
 function moveApp(plan, { env = process.env, log = () => {}, run = runCmd, home } = {}) {
   if (plan.action === 'refuse') { log(`Flyttar inte: ${plan.target} finns redan och är en annan app. Den rörs inte.`); return { refused: true }; }
   let work = null;
@@ -97,7 +97,7 @@ function moveApp(plan, { env = process.env, log = () => {}, run = runCmd, home }
   };
   try {
     fs.mkdirSync(plan.apps.dir, { recursive: true, mode: 0o755 });
-    // En dold arbetsmapp bredvid målet (samma disk, så att bytet blir en rename). ny/ = kopian, gammal/ = den gamla appen.
+    // A hidden work folder next to the target (same disk, so the swap is a rename). ny/ = the copy, gammal/ = the old app.
     work = path.join(plan.apps.dir, `.fragekampen-flytt-${process.pid}-${Date.now()}`);
     fs.mkdirSync(work, { mode: 0o700 });
     fs.mkdirSync(path.join(work, 'ny'), { mode: 0o700 });
@@ -106,14 +106,14 @@ function moveApp(plan, { env = process.env, log = () => {}, run = runCmd, home }
   const fresh = path.join(work, 'ny', plan.name);
   const old = path.join(work, 'gammal', plan.name);
 
-  // ditto kopierar appaketet med signatur, rättigheter och utökade attribut, precis som Finder.
+  // ditto copies the app bundle with signature, permissions and extended attributes, just like Finder.
   log(`Kopierar ${plan.source} till ${fresh}.`);
   let r = run('/usr/bin/ditto', [plan.source, fresh]);
   if (!r.ok) return fail('copy', r.out);
-  // Karantänmärkningen (com.apple.quarantine) tas bort från kopian, aldrig från originalet. Användaren har redan godkänt
-  // just den här appen i Gatekeeper för att komma hit (den kör ju), och kopian är samma signerade filer (det kontrolleras
-  // med codesign nedan). Med märkningen kvar skulle macOS köra kopian från en slumpad plats igen (App Translocation),
-  // och då skulle rutan om att flytta appen komma tillbaka varje gång.
+  // The quarantine flag (com.apple.quarantine) is removed from the copy, never from the original. The user has already approved
+  // this very app in Gatekeeper to get here (it is running, after all), and the copy is the same signed files (that is checked
+  // with codesign below). With the flag left on, macOS would run the copy from a random location again (App Translocation),
+  // and then the dialog about moving the app would come back every time.
   log('Tar bort karantänmärkningen från kopian.');
   r = run('/usr/bin/xattr', ['-dr', 'com.apple.quarantine', fresh]);
   const left = r.ok ? run('/usr/bin/xattr', ['-r', fresh]) : r;
@@ -122,13 +122,13 @@ function moveApp(plan, { env = process.env, log = () => {}, run = runCmd, home }
   r = run('/usr/bin/codesign', ['--verify', '--deep', '--strict', fresh]);
   if (!r.ok) return fail('signature', r.out);
 
-  // Byt in kopian. Finns en äldre Frågekampen flyttas den först undan, och läggs tillbaka om bytet misslyckas.
+  // Swap in the copy. If an older Frågekampen exists it is first moved aside, and put back if the swap fails.
   if (plan.action === 'replace') {
     if (bundleIdAt(plan.target) !== BUNDLE_ID) return fail('replace', `${plan.target} har ändrats under tiden`);
     try { fs.renameSync(plan.target, old); } catch (e) { return fail('replace', e.message); }
     try { fs.renameSync(fresh, plan.target); } catch (e) {
       try { fs.renameSync(old, plan.target); } catch (e2) {
-        // Den gamla appen ligger kvar i arbetsmappen, som då inte tas bort.
+        // The old app stays in the work folder, which is then not deleted.
         log(`Det gick inte att flytta appen (replace): ${e.message}. Den gamla appen kunde inte läggas tillbaka (${e2.message}) och ligger i ${old}.`);
         return { ok: false, step: 'replace' };
       }
@@ -143,7 +143,7 @@ function moveApp(plan, { env = process.env, log = () => {}, run = runCmd, home }
   work = null;
   log(`Kopian ligger i ${plan.target}.`);
 
-  // Starta kopian med Launch Services (open -n: en ny instans, också om macOS tror att appen redan är igång).
+  // Start the copy with Launch Services (open -n: a new instance, even if macOS thinks the app is already running).
   const openLog = absEnv(env.FRAGEKAMPEN_TEST_OPEN_LOG);
   const record = (line) => fs.appendFileSync(openLog, `${line}\n`, { mode: 0o600 });
   if (openLog) record(`/usr/bin/open -n ${plan.target}`);
@@ -153,7 +153,7 @@ function moveApp(plan, { env = process.env, log = () => {}, run = runCmd, home }
   }
   log(`Startade kopian i ${plan.target}.`);
 
-  // Originalet i Hämtade filer, Skrivbord eller Dokument läggs i papperskorgen. Bara om det fortfarande är Frågekampen.
+  // The original in Downloads, Desktop or Documents is put in the Trash. Only if it is still Frågekampen.
   if (plan.trash) {
     const trash = absEnv(env.FRAGEKAMPEN_TRASH_DIR) || (home ? path.join(home, '.Trash') : null);
     try {
@@ -164,8 +164,8 @@ function moveApp(plan, { env = process.env, log = () => {}, run = runCmd, home }
       log(`Lade originalet i papperskorgen (${dest}).`);
     } catch (e) { log(`Kunde inte lägga originalet i papperskorgen: ${e.message}. Det ligger kvar i ${plan.source}.`); }
   }
-  // Skivavbilden matas ut när startaren har slutat (den håller appen på skivan öppen så länge). Bara om det är just
-  // skivavbilden som appen kördes från, enligt hdiutil, aldrig en annan disk. Misslyckas det ligger den bara kvar.
+  // The disk image is ejected when the launcher has exited (it keeps the app on the disk open until then). Only if it is exactly
+  // the disk image the app ran from, according to hdiutil, never another disk. If that fails, it just stays.
   if (plan.volume) {
     const info = run('/usr/bin/hdiutil', ['info', '-plist']);
     if (info.ok && imageMounted(info.out, plan.volume)) {
@@ -174,7 +174,7 @@ function moveApp(plan, { env = process.env, log = () => {}, run = runCmd, home }
         try {
           spawn('/bin/sh', ['-c', 'for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; /usr/bin/hdiutil detach -quiet "$1" && exit 0; done; exit 0', 'fragekampen-mata-ut', plan.volume],
             { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
-        } catch { /* skivavbilden får ligga kvar */ }
+        } catch { /* the disk image may stay */ }
       }
       log(`Matar ut ${plan.volume} när startaren har slutat.`);
     } else log(`Matar inte ut ${plan.volume}: det är ingen monterad skivavbild.`);
@@ -185,7 +185,7 @@ function moveApp(plan, { env = process.env, log = () => {}, run = runCmd, home }
 const real = (p) => { try { return fs.realpathSync(p); } catch { return p; } };
 const stamp = () => new Date().toISOString();
 
-// Startaren. paths = dataPaths(...), childArgs = argumenten till servern (samma fil, samma flaggor).
+// The launcher. paths = dataPaths(...), childArgs = the arguments to the server (same file, same flags).
 async function launch({ paths, port, env = process.env, execPath = process.execPath, childArgs = [], home, platform = process.platform }) {
   try {
     fs.mkdirSync(paths.dir, { recursive: true, mode: 0o700 });
@@ -198,11 +198,11 @@ async function launch({ paths, port, env = process.env, execPath = process.execP
     showDialog({ text: `Kunde inte skriva loggen ${paths.log}.\n\nCould not write the log ${paths.log}.\n\n${e.message}`, icon: 'stop' }, env);
     process.exit(1);
   }
-  const log = (line) => { try { fs.writeSync(fd, `${line}\n`); } catch { /* loggen är inte viktigare än spelet */ } };
+  const log = (line) => { try { fs.writeSync(fd, `${line}\n`); } catch { /* the log is not more important than the game */ } };
   log(`\n--- ${stamp()} Frågekampen startas (startare ${process.pid}) ---`);
 
-  // Ligger appen kvar i skivavbilden, där den laddades ner eller i Hämtade filer, Skrivbord eller Dokument:
-  // erbjud att flytta den till Appar. Ligger den redan där (eller är inget appaket) visas ingen ruta.
+  // If the app is still in the disk image, where it was downloaded, or in Downloads, Desktop or Documents:
+  // offer to move it to Applications. If it is already there (or isn't an app bundle) no dialog is shown.
   const exe = real(execPath);
   const kind = protectedLocation(exe, real(home), platform);
   const plan = kind && movePlan({
@@ -225,7 +225,7 @@ async function launch({ paths, port, env = process.env, execPath = process.execP
     } else { log('Avslutad från rutan om att flytta appen.'); process.exit(0); }
   }
 
-  // Är spelet redan igång öppnas bara TV-vyn. Ett annat program på porten tar servern hand om (en ruta med felet).
+  // If the game is already running, only the TV view is opened. Another program on the port is handled by the server (a dialog with the error).
   const url = `http://localhost:${port}/tv`;
   if (await probe(port) === 'ours') {
     log(`Frågekampen är redan igång. Öppnar ${url}.`);

@@ -1,6 +1,6 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Från Omgång 5 (flyttad hit 2026-12-28).
-// Fälten beskrivs i HANDOFF.md. src är en URL, eller en lista när flera källor kontrollerades.
+// SPOILER WARNING: questions and answers. From Omgång 5 (moved here 2026-12-28).
+// The fields are described in HANDOFF.md. src is a URL, or a list when several sources were checked.
 module.exports = [
   { id: 'o5-01', kind: 'clue', cats: ['stader'], tags: ['alla'], level: 1, q: 'I vilken stad står Frihetsgudinnan?', a: 'New York', accept: 'New York City, NYC, NY', fact: 'Statyn var en gåva från Frankrike och var från början blank och rödbrun. Kopparn ärgade och blev grön på ett par decennier.', q_en: 'In which city does the Statue of Liberty stand?', a_en: 'New York', accept_en: 'New York City, NYC, NY', fact_en: 'The statue was a gift from France and was shiny reddish-brown at first. The copper oxidised and turned green within a couple of decades.', src: 'https://en.wikipedia.org/wiki/Statue_of_Liberty' },
   { id: 'o5-02', kind: 'clue', cats: ['stader', 'europa'], tags: ['alla'], level: 2, q: 'Vilken italiensk stad har kanaler i stället för gator och svarta gondoler?', a: 'Venedig', accept: 'Venezia, Venice', fact: 'Gondolerna var förr i alla färger, men en lag mot lyx krävde att de skulle målas svarta. De är dessutom sneda, så att en ensam åra räcker.', q_en: 'Which Italian city has canals instead of streets, and black gondolas?', a_en: 'Venice', accept_en: 'Venezia, Venedig', fact_en: 'Gondolas once came in all colours, but a law against luxury required them to be painted black. They are also lopsided, so a single oar is enough.', src: 'https://en.wikipedia.org/wiki/Gondola' },

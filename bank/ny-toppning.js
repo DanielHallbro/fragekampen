@@ -1,8 +1,8 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Toppning 2026-12-28: tunna 500-nivåer i godis och uppfinningar.
-// Fälten beskrivs i HANDOFF.md. src är den URL som kontrollerades.
+// SPOILER WARNING: questions and answers. Topping up 2026-12-28: thin 500 levels in sweets and inventions.
+// The fields are described in HANDOFF.md. src is the URL that was checked.
 module.exports = [
-  // Godis och snacks
+  // Sweets & snacks
   { id: 'tp-01', kind: 'clue', cats: ['godis'], tags: ['alla'], level: 5,
     q: "Vilket svenskt godismärke, grundat i Malmö, gör fiskarna som i Nordamerika säljs som Swedish Fish?", a: "Malaco", accept: "Malmö Lakrits Compani, MalacoLeaf",
     fact: "Namnet kommer från Malmö Lakrits Compani. Gott & blandat började som en restpåse med det som blev över i produktionen.",
@@ -27,7 +27,7 @@ module.exports = [
     q_en: "Which product from Alba, Italy, was first sold as a solid block that you cut slices from for your bread?", a_en: "Nutella", accept_en: "Giandujot, Supercrema",
     fact_en: "Cocoa was rationed after the war, so the baker Pietro Ferrero stretched it with hazelnuts. Today Ferrero uses a quarter of the world's hazelnuts.",
     src: 'https://en.wikipedia.org/wiki/Nutella' },
-  // Uppfinningar
+  // Inventions
   { id: 'tp-05', kind: 'clue', cats: ['uppfinningar'], tags: ['alla'], level: 5,
     q: "Vilken maskindel förbättrade ingenjören Sven Wingquist, när axlarna i en fabrik i Göteborg hela tiden gick sönder?", a: "Kullager", accept: "Kullagret, Lager, Sfäriskt kullager, Kullagren",
     fact: "Uppfinningen ledde till SKF, Svenska Kullagerfabriken. Ett vilande bolag som Wingquist startat hette Volvo, latin för jag rullar, och blev sedan biltillverkaren.",

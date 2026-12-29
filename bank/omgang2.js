@@ -1,6 +1,6 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Från Omgång 2 (flyttad hit 2026-12-28).
-// Fälten beskrivs i HANDOFF.md. src är en URL, eller en lista när flera källor kontrollerades.
+// SPOILER WARNING: questions and answers. From Omgång 2 (moved here 2026-12-28).
+// The fields are described in HANDOFF.md. src is a URL, or a list when several sources were checked.
 module.exports = [
   { id: 'o2-01', kind: 'clue', cats: ['svensk-film-tv'], tags: ['alla'], level: 1, q: 'I vilket SVT-program gissar man resmål medan man ser film från ett tåg?', a: 'På spåret', fact: 'Premiären var 1987. Idén kom från ett gammalt BBC-klipp om en tågresa London–Brighton.', q_en: 'In which SVT show do contestants guess destinations while watching film shot from a train?', a_en: 'På spåret', fact_en: 'It premiered in 1987. The idea came from an old BBC clip of a train journey from London to Brighton.', src: 'https://sv.wikipedia.org/wiki/P%C3%A5_sp%C3%A5ret' },
   { id: 'o2-02', kind: 'clue', cats: ['svensk-film-tv', 'musik'], tags: ['alla'], level: 2, q: 'Vilket sommarprogram sänds från Sollidenscenen i Stockholm?', a: 'Allsång på Skansen', accept: 'Allsången', fact: 'Allsången startade redan 1935, men sändes i TV först 1979.', q_en: 'Which summer TV show is broadcast from the Solliden stage in Stockholm?', a_en: 'Allsång på Skansen', accept_en: 'Allsången', fact_en: 'The sing-along started back in 1935, but was not shown on TV until 1979.', src: 'https://sv.wikipedia.org/wiki/Alls%C3%A5ng_p%C3%A5_Skansen' },

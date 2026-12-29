@@ -1,6 +1,6 @@
 'use strict';
-// Testfrågor i samma format som questions.js. Två omgångar med två kategorier var.
-// Omgång 1 har engelska på Geografi och slutfrågan. Musik och hela omgång 2 saknar engelska, så att reservtexten testas.
+// Test questions in the same format as questions.js. Two rounds with two categories each.
+// Round 1 has English on Geografi and the final question. Musik and all of round 2 lack English, so the fallback text is tested.
 const cat = (name, tag, en) => ({ name, ...(en ? { name_en: en.name } : {}), clues: [1, 2, 3, 4, 5].map((n) => ({
   q: `${tag} fråga ${n}`, a: `${tag} svar ${n}`, ...(n === 1 ? { accept: [`${tag} alt`], fact: `${tag} fakta` } : {}),
   ...(en ? { q_en: `${tag} question ${n}`, a_en: `${tag} answer ${n}`, ...(n === 1 ? { accept_en: `${tag} alt en`, fact_en: `${tag} fact` } : {}) } : {}) })) });

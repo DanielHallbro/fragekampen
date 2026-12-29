@@ -1,9 +1,9 @@
 'use strict';
-// Engångsflytt av Omgång 1–5 till frågebanken (bank/omgang1.js … bank/omgang5.js).
-// Kördes 2026-12-28 mot de gamla filerna questions.js och questions-omgang3.js … questions-omgang5.js,
-// där varje fråga stod på en egen rad med en kommentar "// källa: URL" (ibland "URL och URL").
-// Skriver om questions.js så att Omgång 1–5 pekar på id i banken. Extra: Nya i Sverige ligger kvar som den är.
-// Sparas för att visa hur flytten gjordes. Kör: node tools/migrate-to-bank.js  (avbryter om banken redan finns)
+// One-time move of Omgång 1–5 to the question bank (bank/omgang1.js … bank/omgang5.js).
+// Ran 2026-12-28 against the old files questions.js and questions-omgang3.js … questions-omgang5.js,
+// where each question was on its own line with a comment "// källa: URL" (sometimes "URL och URL").
+// Rewrites questions.js so Omgång 1–5 point to ids in the bank. Extra: Nya i Sverige stays as it is.
+// Kept to show how the move was done. Run: node tools/migrate-to-bank.js  (aborts if the bank already exists)
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -11,9 +11,9 @@ const ROOT = path.join(__dirname, '..');
 const CATS = require(path.join(ROOT, 'bank/categories.js'));
 const OLD = ['questions.js', 'questions-omgang3.js', 'questions-omgang4.js', 'questions-omgang5.js'];
 
-// Kategorier och publik per fråga, bedömda för hand. Rad = "publik kategori1 kategori2 ...".
-// Den första kategorin följer tavlans rubrik där rubriken passar frågan.
-// Rubrikerna "Mat och resor" och "Historia och natur" är blandade, där får varje fråga den del som passar.
+// Categories and audience per question, judged by hand. Line = "audience category1 category2 ...".
+// The first category follows the board's heading where the heading fits the question.
+// The headings "Mat och resor" and "Historia och natur" are mixed; there each question gets the part that fits.
 const META = [
   { // Omgång 1
     cats: [
@@ -77,7 +77,7 @@ const META = [
   },
 ];
 
-// Läser källorna: varje rad med "// källa:" är ett objekt, ibland med "final:" framför.
+// Reads the sources: each line with "// källa:" is an object, sometimes with "final:" in front.
 function sources(file) {
   const map = new Map();
   for (const line of fs.readFileSync(path.join(ROOT, file), 'utf8').split('\n')) {
@@ -93,7 +93,7 @@ function sources(file) {
   return map;
 }
 
-// Skriver en JS-text med enkla citattecken, som i resten av filerna.
+// Writes a JS string with single quotes, as in the rest of the files.
 const lit = (v) => (Array.isArray(v) ? `[${v.map(lit).join(', ')}]` : typeof v === 'number' ? String(v)
   : `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, '\\\'')}'`);
 const ORDER = ['id', 'kind', 'cats', 'tags', 'level', 'cat', 'cat_en', 'q', 'a', 'accept', 'fact', 'q_en', 'a_en', 'accept_en', 'fact_en', 'src'];

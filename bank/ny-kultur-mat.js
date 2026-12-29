@@ -1,8 +1,8 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Nya frågor 2026-12-28: mat, godis, jul, ord, konst och litteratur, musik.
-// Fälten beskrivs i HANDOFF.md. src är en URL, eller en lista när flera källor kontrollerades.
+// SPOILER WARNING: questions and answers. New questions 2026-12-28: food, sweets, Christmas, words, art and literature, music.
+// The fields are described in HANDOFF.md. src is a URL, or a list when several sources were checked.
 module.exports = [
-  // Mat och dryck
+  // Food & drink
   { id: 'km-01', kind: 'clue', cats: ['mat-dryck'], tags: ['alla'], level: 1,
     q: "Vilken rätt serveras med gräddsås, lingonsylt och potatis och är IKEA-restaurangernas mest kända?", a: "Köttbullar", accept: "Köttbulle, Köttbullar med potatismos, Swedish meatballs",
     fact: "År 2018 skrev Sveriges officiella konto på Twitter att köttbullarna bygger på ett turkiskt recept som Karl XII tog med hem. Matforskare tvivlar på historien.",
@@ -70,7 +70,7 @@ module.exports = [
     fact_en: "The dish was a way to make an old, tough rooster tender: slow cooking in wine breaks down the tough meat.",
     src: 'https://en.wikipedia.org/wiki/Coq_au_vin' },
 
-  // Godis och snacks
+  // Sweets & snacks
   { id: 'km-12', kind: 'clue', cats: ['godis'], tags: ['alla'], level: 1,
     q: "Vilket rosa, luftigt godis av spunnet socker köper man på tivoli?", a: "Sockervadd", accept: "Sockervadden, Spunnet socker",
     fact: "Maskinen som gjorde sockervadd populär uppfanns av en tandläkare, William Morrison, tillsammans med en godismakare.",
@@ -150,7 +150,7 @@ module.exports = [
     fact_en: "Rodolphe Lindt invented conching in Bern: the chocolate mass is stirred for hours until it melts in the mouth.",
     src: 'https://en.wikipedia.org/wiki/Rodolphe_Lindt' },
 
-  // Jul och traditioner
+  // Christmas & traditions
   { id: 'km-25', kind: 'clue', cats: ['jul-traditioner'], tags: ['alla'], level: 1,
     q: "Vad heter tomtens ren med den lysande röda mulen?", a: "Rudolf", accept: "Rudolph, Rudolf med röda mulen",
     fact: "Rudolf hittades på av en reklamskribent på ett amerikanskt varuhus, som delade ut sagan gratis till kunderna.",
@@ -242,7 +242,7 @@ module.exports = [
     fact_en: "The Arctic Circle line is painted in Santa Claus Village, but the real Arctic Circle lies a few hundred metres further north.",
     src: 'https://en.wikipedia.org/wiki/Santa_Claus_Village' },
 
-  // Ord och uttryck
+  // Words & sayings
   { id: 'km-40', kind: 'clue', cats: ['sprak-ord'], tags: ['alla'], level: 1,
     q: "Vad menar man om någon som 'har tummen mitt i handen'?", a: "Att personen är klumpig", accept: "Klumpig, Ohändig, Opraktisk, Fumlig, Dålig med händerna, Inte händig",
     fact: "Engelsmän säger i stället att man är all thumbs, bara tummar, och tyskar att man har två vänsterhänder.",
@@ -322,7 +322,7 @@ module.exports = [
     fact_en: "The word denim in turn comes from the French city of Nîmes: serge de Nîmes, cloth from Nîmes.",
     src: 'https://en.wikipedia.org/wiki/Jeans' },
 
-  // Konst och litteratur
+  // Art & literature
   { id: 'km-53', kind: 'clue', cats: ['konst-litteratur', 'barndom'], tags: ['alla'], level: 1,
     q: "Vilken föräldralös trollkarlspojke med ett blixtformat ärr går på skolan Hogwarts?", a: "Harry Potter", accept: "Harry, Potter",
     fact: "Den första boken refuserades av flera förlag. Ett litet förlag i London antog den sedan förlagschefens åttaåriga dotter läst den.",
@@ -402,7 +402,7 @@ module.exports = [
     fact_en: "The 1924 film was Greta Garbo's breakthrough in Sweden.",
     src: 'https://en.wikipedia.org/wiki/G%C3%B6sta_Berling%27s_Saga' },
 
-  // Musik
+  // Music
   { id: 'km-66', kind: 'clue', cats: ['musik'], tags: ['alla'], level: 1,
     q: "Vilket instrument med sex strängar spelade Jimi Hendrix, ofta upp och ner?", a: "Gitarr", accept: "Elgitarr, Guitar, Stratocaster",
     fact: "Hendrix var vänsterhänt och vände helt enkelt på en gitarr byggd för högerhänta.",
@@ -440,7 +440,7 @@ module.exports = [
     fact_en: "The song was written by Stikkan Anderson, who later became ABBA's manager.",
     src: 'https://en.wikipedia.org/wiki/%C3%84r_du_k%C3%A4r_i_mej_%C3%A4nnu_Klas-G%C3%B6ran%3F' },
 
-  // Slutfrågor
+  // Final questions
   { id: 'km-72', kind: 'final', cats: ['barndom', 'konst-litteratur', 'film-tv'], tags: ['alla'], cat: 'Hårfärgen', cat_en: 'The hair colour',
     q: "Vilken hårfärg har Anne på Grönkulla, Jessie i Toy Story och Merida i Modig gemensamt?", a: "Rött", accept: "Röd, Rött hår, Rödhårig, Rödblond, Rödlätt",
     fact: "Anne kallar sitt röda hår sin livslånga sorg och försöker färga det svart, men det blir grönt.",
@@ -454,7 +454,7 @@ module.exports = [
     fact_en: "Gari is thinly sliced young ginger in vinegar and sugar, meant to cleanse the palate between pieces of sushi.",
     src: ['https://en.wikipedia.org/wiki/Gari_(ginger)', 'https://lokalhistoriewiki.no/wiki/Pepperkake'] },
 
-  // Skiljefrågor
+  // Tiebreakers
   { id: 'km-74', kind: 'tiebreak', cats: ['konst-litteratur', 'barndom'], tags: ['alla'],
     q: "Vilken H.C. Andersen-saga handlar om en retad fågelunge som växer upp till en vacker svan?", a: "Den fula ankungen", accept: "Fula ankungen, The Ugly Duckling",
     fact: "Andersen sa själv att sagan var en spegling av hans eget liv.",

@@ -2,15 +2,15 @@
 const app = document.querySelector('.phone .app');
 const offline = document.querySelector('.phone .offline');
 const [, kind, token] = /^\/([jv])\/([\w-]{22})$/.exec(location.pathname) || [];
-// myEarly och myPress: vilken öppning mobilen tryckte för tidigt i, och vilken den buzzade i.
-// myPressAt: när buzzen trycktes, i serverns tid.
+// myEarly and myPress: which opening the phone pressed too early in, and which one it buzzed in.
+// myPressAt: when the buzz was pressed, in server time.
 let st = null, myEarly = '', myPress = '', myPressAt = 0, live = null, redo = false;
 const act = (type, extra) => post('/api/action', { type, seq: st.seq, ...extra });
 const big = (label, cls, fn, off) => h('button', { class: `big ${cls || ''}`, onclick: fn, disabled: off }, label);
 const byId = (id) => st.players.find((p) => p.id === id);
 const trial = () => st.practice && h('p', { class: 'trial' }, t('trial'));
 const nameOf = (id) => (byId(id) || { name: t('someone') }).name;
-// Byter språk och bygger om sidan. Det man har skrivit i en ruta finns kvar.
+// Switches language and rebuilds the page. What you have typed in a box is kept.
 function relang() {
   const typed = [...app.querySelectorAll('input')].map((x) => x.value);
   offline.textContent = t('reconnecting');
@@ -21,7 +21,7 @@ function relang() {
 }
 const lang = () => langBtn(relang);
 offline.textContent = t('reconnecting');
-// Värden ser alltid båda språken: sitt eget stort, det andra mindre under.
+// The host always sees both languages: their own large, the other smaller below.
 function secret(o, withFact) {
   const [a, aOther] = both(o.a, o.a_en);
   const sv = o.accept || [], en = o.accept_en || sv;
@@ -49,7 +49,7 @@ function joinForm() {
     err, h('button', { class: 'big' }, t(isHost ? 'becomeHost' : 'join')));
   return form;
 }
-// Ljud på mobilen får bara starta av ett tryck, så det väcks av knappen.
+// Sound on the phone may only start from a tap, so it is woken by the button.
 let ac = null;
 function wakeSound() {
   try {
@@ -60,19 +60,19 @@ function wakeSound() {
 for (const type of ['pointerdown', 'touchend', 'click']) document.addEventListener(type, wakeSound, { capture: true, passive: true });
 const ASKS = ['clue', 'countdown', 'open'];
 const openKey = (k) => `${k.at}.${k.opening}`;
-// Ett tryck medan värden läser frågan gäller nästa öppning.
+// A press while the host reads the question applies to the next opening.
 const earlyKey = (k) => (st.phase === 'clue' ? `${k.at}.${k.opening + 1}` : openKey(k));
-// I skiljefrågan får bara de som delar förstaplatsen buzza.
+// In the tiebreaker only those sharing first place may buzz.
 const inTie = () => !st.tie || st.tie.ids.includes(st.me);
 const tiedList = () => st.tie.ids.map(nameOf);
-// Efter lika snabba tider får bara de lika snabba trycka i omtaget.
+// After equally fast times only the equally fast may press in the retake.
 const inRerace = () => !st.clue || !st.clue.rerace || st.clue.rerace.includes(st.me);
-// Spärrad för ett för tidigt tryck, enligt mobilen själv eller servern: tills knappen har lyst i earlyMs.
+// Locked for an early press, according to the phone itself or the server: until the button has been lit for earlyMs.
 function earlyLock(k, at = serverNow()) {
   if (!k.early && myEarly !== earlyKey(k)) return false;
   return st.phase === 'clue' || k.openAt === null || at < k.openAt + k.earlyMs;
 }
-// Trycket mäts i serverns tid och jämförs med när knappen tändes. Reaktionstiden skickas med.
+// The press is measured in server time and compared with when the button lit up. The reaction time is sent along.
 function buzz(e) {
   const k = st.clue, me = byId(st.me);
   if (!k || !ASKS.includes(st.phase) || k.locked.includes(me.id) || !inTie() || !inRerace() || myPress === openKey(k)) return;
@@ -92,7 +92,7 @@ function buzz(e) {
   act('buzz', { pressedAt: Math.round(at), openAt: k.openAt }).then((r) => { if (!r.ok && myPress === key) { myPress = ''; render(); } });
   render();
 }
-// Svarstiden efter buzzen. Vid 0 ritas sidan om så att det står att tiden är ute.
+// The answer time after the buzz. At 0 the page is redrawn so it says time is up.
 function answerTime() {
   const done = timeLeft(st) <= 0;
   return { done, el: countdown(st, null, { zero: true, onZero: () => { if (!done) render(); } }) };
@@ -116,7 +116,7 @@ function playerView() {
     else if (lit(st)) { label = t('press'); cls = 'live'; note = t('fastest'); }
     else if (p === 'countdown') { label = countdown(st); note = t('getReady'); }
     else note = t('listenPress');
-    // Omtag: de lika snabba får veta det, de andra ser att de inte är med.
+    // Retake: the equally fast are told, the others see that they aren't in it.
     if (k.rerace && !k.locked.includes(me.id)) {
       if (!inRerace()) { label = t('reraceOut'); cls = ''; note = t('reraceOthers', k.rerace.map(nameOf)); }
       else if (!lit(st) && !earlyLock(k)) note = t('reraceYou');
@@ -129,7 +129,7 @@ function playerView() {
     note = mine ? (left.done ? t('timeUpHost') : t('youFirst')) : t('wasFirst', hit.name);
   }
   if (p === 'reveal') { if (hit === me && k.result === 'correct') label = t('correct'); note = t('answerOnTv'); }
-  // Skiljefrågan för de andra: titta bara.
+  // The tiebreaker for the others: just watch.
   if (k && k.tb && !inTie() && [...ASKS, 'buzzed', 'reveal'].includes(p)) { label = t('watchTv'); cls = ''; note = t('onlyThese', tiedList()); }
   if (p === 'final-judge') { label = t('hostChecks'); note = F.myAnswer ? t('yourAnswerIs', F.myAnswer) : t('noTime'); }
   if (p === 'final-reveal') {
@@ -141,10 +141,10 @@ function playerView() {
     label = r ? t('placeN', r.place) : t('over'); note = t('thanks');
     if (st.tie && st.tie.winner === me.id) note = `${me.name} ${t('wonTie')}! ${t('thanks')}`;
   }
-  // När buzzen är avgjord ser spelaren sin egen reaktionstid, eller att hen tryckte för tidigt.
+  // When the buzz is settled the player sees their own reaction time, or that they pressed too early.
   const decided = k && (p === 'buzzed' || p === 'reveal');
   const myTime = decided && (k.myRt !== undefined ? t('youRt', t('react', k.myRt)) : k.early ? t('tooEarlyTag') : null);
-  // pointerdown är snabbare än click. Click behövs bara för tangentbord.
+  // pointerdown is faster than click. Click is only needed for keyboards.
   return h('div', { class: `play c${me.color}${p === 'intro' ? ' intro' : ''}` }, lang(),
     h('header', null, h('span', null, me.name), h('b', null, score(me.score))), trial(), dbl(k),
     h('button', { class: `buzz ${cls}`, 'aria-disabled': cls !== 'live', onpointerdown: (e) => { e.preventDefault(); buzz(e); },
@@ -153,8 +153,8 @@ function playerView() {
     h('p', { class: 'note', role: 'status' }, note));
 }
 
-// Slutfrågan. Formulären byggs en gång per läge, så att det man skriver
-// och tangentbordet finns kvar när andra spelare satsar eller svarar.
+// The final question. The forms are built once per state, so what you type
+// and the keyboard stay when other players bet or answer.
 function betForm() {
   const max = st.fin.max, half = Math.floor(max / 2), me = byId(st.me);
   const input = h('input', { id: 'bet', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 6, autocomplete: 'off', enterkeyhint: 'done',
@@ -177,7 +177,7 @@ function betForm() {
     h('header', null, h('span', null, me.name), pts),
     h('h1', null, t('final')), h('p', { class: 'cat' }, t('category') + cat, catOther && h('small', { class: 'other' }, catOther)),
     h('p', { class: 'rules' }, t('betRules', max)),
-    // Ikappregeln: bara den som ligger för långt efter ser raden.
+    // The catch-up rule: only whoever is too far behind sees the line.
     (st.fin.behind || []).includes(st.me) && h('p', { class: 'dbl' }, t('doubleMe')), form);
   const update = () => {
     pts.textContent = score(byId(st.me).score);
@@ -309,7 +309,7 @@ function hostView() {
     kids.push(h('div', { class: 'foot' }, foot));
   } else kids.push(h('p', { class: 'note' }, t('overTv')),
     h('div', { class: 'foot' }, big(t('sameAgain'), 'go', () => act('newgame'))));
-  // Två steg (öppna, sedan bekräfta) så att ingen råkar nolla spelet.
+  // Two steps (open, then confirm) so nobody resets the game by accident.
   kids.push(h('details', { class: 'wipe' }, h('summary', null, t('wipe')),
     h('p', { class: 'note' }, t('wipeText')),
     h('button', { class: 'wide bad', onclick: () => act('wipe') }, t('wipeYes'))));
@@ -336,16 +336,16 @@ function render() {
   const open = [...app.querySelectorAll('details')].map((d) => d.open);
   app.replaceChildren(st.role === 'host' ? hostView() : playerView());
   app.querySelectorAll('details').forEach((d, i) => { if (open[i]) d.open = true; });
-  // Knappen tänds och spärren släpper på servertiden, utan att vänta på servern.
+  // The button lights up and the lock releases at the server time, without waiting for the server.
   const k = st.clue;
   if (k) wakeAt(render, k.openAt, k.openAt + k.earlyMs);
 }
 clock.onChange = () => { if (st && !live) render(); };
 const reconnect = connect('/events', (s) => {
-  // Summern låter på mobilen hos den som hann först.
+  // The buzzer sounds on the phone of whoever was first.
   const won = s.role === 'player' && s.phase === 'buzzed' && s.clue && s.clue.buzz === s.me && !(st && st.seq === s.seq);
   st = s; st.at = Date.now();
-  // Servern räknade trycket som för tidigt (mobilens klocka gick före). Det räknas inte, så knappen får tryckas igen efter spärren.
+  // The server counted the press as early (the phone's clock was ahead). It doesn't count, so the button may be pressed again after the lock.
   const k = st.clue;
   if (k && k.early && k.openAt !== null && myPress === openKey(k) && myPressAt < k.openAt + k.earlyMs) myPress = '';
   render();

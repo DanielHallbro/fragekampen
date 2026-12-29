@@ -152,6 +152,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
 - **Git:** `git commit` needs the sandbox disabled, because writes in `.git/` are blocked. Commit messages are one line with no body (maintainer preference).
 - **How the work was run:** the main chat orchestrates and audits, and subagents do the subtasks. For questions the steps are: a writer agent, then an independent reviewer or fact-checker agent, then the orchestrator spot-checks and commits. Code agents get disjoint files; questions go in separate files while code is being edited.
 - **Friction:** the maintainer keeps a separate friction log outside the repo.
+- **Comments:** code comments are English (translated 2026-12-29). UI strings, question content and the `// källa:` source comments in questions*.js (parsed by tools/migrate-to-bank.js) stay Swedish.
 
 ## GitHub status (2026-12-28)
 - The repo is **https://github.com/DanielHallbro/fragekampen**, **PUBLIC** since 2026-12-28 (evening). CI is green as public.

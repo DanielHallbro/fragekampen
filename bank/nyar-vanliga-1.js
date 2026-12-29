@@ -1,8 +1,8 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Nyårsomgång 2026, vanliga kolumner (del 1): geografi, mat och dryck, djur och natur, historia.
-// Fälten beskrivs i HANDOFF.md. src är den URL som kontrollerades.
+// SPOILER WARNING: questions and answers. New Year's Eve round 2026, regular columns (part 1): geography, food and drink, animals and nature, history.
+// The fields are described in HANDOFF.md. src is the URL that was checked.
 module.exports = [
-  // Geografi
+  // Geography
   { id: 'nv-01', kind: 'clue', cats: ['geografi', 'europa', 'stader'], tags: ['alla'], level: 1,
     q: "Vilken huvudstad ligger vid Öresund, mitt emot Malmö?", a: "Köpenhamn", accept: "København, Kobenhavn, Copenhagen",
     fact: "Namnet kommer från fornnordiskans Kaupmannahǫfn, köpmännens hamn. Det visar att staden började som en handelsplats vid havet.",
@@ -34,7 +34,7 @@ module.exports = [
     fact_en: "It doesn't reach an ocean but ends in the Caspian Sea, which is a lake. Russians call it Mother Volga.",
     src: 'https://en.wikipedia.org/wiki/Volga' },
 
-  // Mat och dryck
+  // Food & drink
   { id: 'nv-06', kind: 'clue', cats: ['mat-dryck'], tags: ['alla'], level: 1,
     q: "Vilka röda bär blir sylt som vi äter till köttbullar och pannkakor?", a: "Lingon", accept: "Lingonsylt, Lingonbär",
     fact: "Lingon innehåller mycket bensoesyra, ett naturligt konserveringsmedel. Därför håller lingonsylt länge även med lite socker.",
@@ -66,7 +66,7 @@ module.exports = [
     fact_en: "Turmeric belongs to the ginger family. As a food colouring it is E100 and turns some mustards yellow.",
     src: 'https://en.wikipedia.org/wiki/Turmeric' },
 
-  // Djur och natur
+  // Animals & nature
   { id: 'nv-11', kind: 'clue', cats: ['natur-djur'], tags: ['alla'], level: 1,
     q: "Vilket australiskt djur hoppar fram och bär sin unge i en pung på magen?", a: "Känguru", accept: "Kängurun, Kängurur",
     fact: "En nyfödd kängurunge är inte större än en böna. Den kryper själv upp i pungen och stannar där i månader.",
@@ -98,7 +98,7 @@ module.exports = [
     fact_en: "Claims of over 300 km/h in a dive exist, but the highest reliably measured is 184 km/h. It happily nests on skyscrapers.",
     src: 'https://en.wikipedia.org/wiki/Peregrine_falcon' },
 
-  // Historia
+  // History
   { id: 'nv-16', kind: 'clue', cats: ['historia'], tags: ['alla'], level: 5,
     q: "Vilken brittisk befälhavare besegrade Napoleon i slaget vid Waterloo?", a: "Wellington", accept: "Hertigen av Wellington, Arthur Wellesley, Wellesley, Duke of Wellington",
     fact: "Han kallades Järnhertigen och blev senare Storbritanniens premiärminister. Napoleon skickades till ön Sankt Helena, där han dog.",

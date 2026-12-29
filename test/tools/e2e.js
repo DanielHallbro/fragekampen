@@ -968,7 +968,7 @@ async function quitRefusals(tv, hostC, P) {
   status(await tv.post('/api/quit', {}, { ctype: 'text/plain' }), 415, 'POST /api/quit wrong content-type refused');
   status(await tv.post('/api/quit', [1]), 400, 'POST /api/quit with a non-object body refused');
   let big = null;
-  try { big = await tv.postRaw('/api/quit', JSON.stringify({ pad: 'x'.repeat(4000) })); } catch { /* anslutningen stängdes */ }
+  try { big = await tv.postRaw('/api/quit', JSON.stringify({ pad: 'x'.repeat(4000) })); } catch { /* the connection was closed */ }
   check(!big || big.status !== 200, 'POST /api/quit over the size limit refused');
   status(await tv.get('/api/quit'), 404, 'GET /api/quit is not served');
   eq(srv.exitCode, null, 'the server still runs after the refused quits');
@@ -1239,7 +1239,7 @@ async function moveToApplications() {
   check(await noServer(), 'move: nothing listens on the port');
   check(/Kopierar .* till /.test(log) && /Tar bort karantänmärkningen/.test(log) && /Kontrollerar kopians signatur/.test(log) && /Lade originalet i papperskorgen/.test(log), 'move: every step is in the log');
   check(leftovers(s.apps).length === 0, 'move: no work folder left in Applications');
-  // Kopian i Appar: ingen ruta, spelet startar.
+  // The copy in Applications: no dialog, the game starts.
   if (serverParts) {
     const before = log.length;
     r = await run(s.copy, s.env, 'quit');

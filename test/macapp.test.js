@@ -1,5 +1,5 @@
 'use strict';
-// Mac-appen (macapp.js): loggen, och att appen flyttar sig själv till Appar (moveApp). Kör med: node --test test/*.test.js
+// The Mac app (macapp.js): the log, and that the app moves itself to Applications (moveApp). Run with: node --test test/*.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -41,8 +41,8 @@ test('the log: an old file with other permissions becomes 0600', () => {
   assert.equal(fs.readFileSync(file, 'utf8'), 'hej\n');
 });
 
-// Flytta appen till Appar (moveApp). Programmen (ditto, xattr, codesign, open, hdiutil) byts mot en låtsasversion,
-// så att testerna går på alla datorer. Den riktiga flytten med en byggd app testas i test/tools/e2e.js (bara på Mac).
+// Move the app to Applications (moveApp). The programs (ditto, xattr, codesign, open, hdiutil) are replaced with a fake version,
+// so the tests run on every computer. The real move with a built app is tested in test/tools/e2e.js (only on Mac).
 const { moveApp, bundleIdAt } = require('../macapp.js');
 const { movePlan, appsDirFor, BUNDLE_ID } = require('../platform.js');
 
@@ -53,7 +53,7 @@ function fakeApp(dir, id = BUNDLE_ID, extra = 'spelet') {
   fs.writeFileSync(path.join(dir, 'Contents', 'MacOS', 'Fragekampen'), extra);
   return dir;
 }
-// Låtsasprogrammen. opts.fail = programmet som misslyckas, opts.quarantineLeft = xattr hittar märkningen kvar.
+// The fake programs. opts.fail = the program that fails, opts.quarantineLeft = xattr finds the flag still there.
 function fakeRun(opts = {}) {
   const calls = [];
   const run = (cmd, args) => {
@@ -92,13 +92,13 @@ test('move the app: from Downloads the app is copied, the copy is started and th
   assert.deepEqual(leftovers(s.apps.dir), []);
   const names = f.calls.map((c) => path.basename(c[0]));
   assert.deepEqual(names, ['ditto', 'xattr', 'xattr', 'codesign', 'open']);
-  // Märkningen tas bara bort från kopian, och signaturen kontrolleras på kopian innan den byts in.
+  // The flag is only removed from the copy, and the signature is checked on the copy before it is swapped in.
   assert.deepEqual(f.calls[1].slice(1, 3), ['-dr', 'com.apple.quarantine']);
   assert.ok(!f.calls[1][3].startsWith(s.source));
   assert.deepEqual(f.calls[3].slice(1, 4), ['--verify', '--deep', '--strict']);
   assert.deepEqual(f.calls[4], ['/usr/bin/open', '-n', plan.target]);
   assert.ok(s.lines.some((l) => /Lade originalet i papperskorgen/.test(l)));
-  // Papperskorgen har redan en Fragekampen.app: nästa får ett eget namn.
+  // The Trash already has a Fragekampen.app: the next one gets a name of its own.
   const s2 = setup('Desktop');
   fakeApp(path.join(s2.trash, 'Fragekampen.app'), 'annan');
   const p2 = movePlan({ kind: 'Desktop', source: s2.source, apps: s2.apps, idAt: bundleIdAt });
@@ -129,7 +129,7 @@ test('move the app: another app with the same name is left alone, and nothing ru
   assert.deepEqual(f.calls, []);
   assert.equal(fs.readFileSync(path.join(plan.target, 'Contents', 'MacOS', 'Fragekampen'), 'utf8'), 'annan');
   assert.equal(bundleIdAt(s.source), BUNDLE_ID);
-  // En symlänk med samma namn räknas inte som vår.
+  // A symlink with the same name doesn't count as ours.
   const s2 = setup('Downloads');
   fs.mkdirSync(s2.apps.dir, { recursive: true });
   fs.symlinkSync(path.dirname(s2.source), path.join(s2.apps.dir, 'Fragekampen.app'));
@@ -170,7 +170,7 @@ test('move the app: if the app in Applications changes meanwhile, it is left alo
   assert.deepEqual(moveApp(plan, { env: s.env, log: s.log, run: fakeRun().run, home: s.home }), { ok: false, step: 'replace' });
   assert.equal(bundleIdAt(plan.target), 'com.example.annan');
   assert.deepEqual(leftovers(s.apps.dir), []);
-  // Något dök upp där kopian skulle ligga.
+  // Something appeared where the copy was to go.
   const s2 = setup('Downloads');
   const p2 = movePlan({ kind: 'Downloads', source: s2.source, apps: s2.apps, idAt: bundleIdAt });
   fakeApp(p2.target, 'com.example.ny');
@@ -184,7 +184,7 @@ test('move the app: the disk image is only ejected if the app ran from it, and t
   const source = fakeApp(path.join(vol, 'Fragekampen.app'));
   const apps = appsDirFor({ override: path.join(root, 'Appar') });
   const openLog = path.join(root, 'open.log');
-  // movePlan räknar volymen ur /Volumes/<namn>; här pekas den på testmappen.
+  // movePlan derives the volume from /Volumes/<name>; here it is pointed at the test folder.
   const plan = { ...movePlan({ kind: 'volume', source, apps, idAt: bundleIdAt }), volume: vol };
   assert.equal(plan.trash, false);
   const f = fakeRun({ mounted: vol.normalize('NFD') });
@@ -193,7 +193,7 @@ test('move the app: the disk image is only ejected if the app ran from it, and t
   assert.equal((fs.statSync(openLog).mode & 0o777), 0o600);
   assert.ok(!f.calls.some((c) => c[0] === '/usr/bin/open'));
   assert.equal(bundleIdAt(source), BUNDLE_ID);
-  // En annan disk (ingen skivavbild enligt hdiutil) matas inte ut.
+  // Another disk (not a disk image according to hdiutil) isn't ejected.
   fs.rmSync(path.join(apps.dir, 'Fragekampen.app'), { recursive: true });
   fs.writeFileSync(openLog, '');
   assert.deepEqual(moveApp(plan, { env: { FRAGEKAMPEN_TEST_OPEN_LOG: openLog }, run: fakeRun({ mounted: '/Volumes/Annan' }).run, home: root }), { ok: true });

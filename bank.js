@@ -1,41 +1,41 @@
 'use strict';
-// Frågebanken: läser bank/*.js, kontrollerar frågorna, slår upp id i omgångarna och slumpar tavlor.
-// Allt utom loadBank är rena funktioner utan filer eller nätverk, så att testerna kan styra dem.
+// The question bank: reads bank/*.js, checks the questions, looks up ids in the rounds and builds random boards.
+// Everything except loadBank is a pure function with no files or network, so the tests can control it.
 const KINDS = ['clue', 'final', 'tiebreak'];
 const AUDIENCE = ['ung', 'äldre', 'alla'];
-const OWN = 'egen';         // taggen på frågor som användaren har skrivit själv
-// Egna kategorier har id som egen-kat-<hex> och finns bara i bank/egna.json. Bara egna frågor får använda dem.
+const OWN = 'egen';         // the tag on questions the user wrote themselves
+// Own categories have ids like egen-kat-<hex> and exist only in bank/egna.json. Only own questions may use them.
 const OWN_CAT_ID = /^egen-kat-[0-9a-f]+$/;
 const OWN_FILE = 'bank/egna.json';
-// Textfälten i en fråga. Bara de följer med till spelet.
+// The text fields of a question. Only these are passed on to the game.
 const TEXT = ['q', 'a', 'accept', 'fact', 'q_en', 'a_en', 'accept_en', 'fact_en', 'cat', 'cat_en'];
 const FIELDS = ['id', 'kind', 'cats', 'tags', 'level', 'src', ...TEXT];
-// En slumpad omgång tar inga frågor som använts de senaste så här många omgångarna.
+// A random round takes no questions used in this many of the latest rounds.
 const RECENT_ROUNDS = 2;
-// Effektiv nivå: efter minst STAT_MIN_ASKED gånger flyttas en fråga upp en nivå om högst HARD_RATE av gångerna
-// gav rätt svar, och ner en nivå om minst EASY_RATE gav rätt.
+// Effective level: after at least STAT_MIN_ASKED times a question moves up one level if at most HARD_RATE of the times
+// got a correct answer, and down one level if at least EASY_RATE got it right.
 const STAT_MIN_ASKED = 3;
 const HARD_RATE = 0.25;
 const EASY_RATE = 0.85;
 const BOARD_CATS = 6;
 const TIEBREAKS = 3;
-// Så många försök med olika ordning på kategorierna innan generatorn nöjer sig med färre än sex.
+// This many tries with different category orders before the generator settles for fewer than six.
 const ATTEMPTS = 40;
 const RANDOM_NAME = { name: 'Slumpad omgång', name_en: 'Random round' };
 
 const str = (x) => typeof x === 'string' && x.trim() !== '';
 const alts = (x) => (x === undefined ? [] : [].concat(x));
 
-// De valfria textfälten. Returnerar ett felmeddelande eller null. Används också av checkBoards i game.js.
+// The optional text fields. Returns an error message or null. Also used by checkBoards in game.js.
 function checkText(o, at) {
   for (const k of ['accept', 'accept_en']) if (o[k] !== undefined && !alts(o[k]).every(str)) return `${at}: ${k} ska vara text eller en lista med text.`;
   for (const k of ['fact', 'q_en', 'a_en', 'fact_en', 'cat_en']) if (o[k] !== undefined && !str(o[k])) return `${at}: ${k} ska vara text.`;
   return null;
 }
 
-// Läser bank/categories.js och alla andra .js-filer i mappen. Varje fil ska exportera en lista med frågor.
-// files[i] är filen som questions[i] kom från, för felmeddelanden.
-// readdir listar mappen. Den packade appen (tools/build.js) ger en som listar de inbyggda filerna.
+// Reads bank/categories.js and all other .js files in the folder. Each file must export a list of questions.
+// files[i] is the file questions[i] came from, for error messages.
+// readdir lists the folder. The packaged app (tools/build.js) passes one that lists the built-in files.
 function loadBank(folder, { readdir } = {}) {
   const fs = require('node:fs'), path = require('node:path'), dir = path.resolve(folder);
   const cats = require(path.join(dir, 'categories.js'));
@@ -48,8 +48,8 @@ function loadBank(folder, { readdir } = {}) {
   return { cats, questions, files };
 }
 
-// Kontrollerar banken. Returnerar ett felmeddelande på svenska, eller null om allt är rätt.
-// En egen kategori (OWN_CAT_ID) får bara användas av frågor från bank/egna.json, alltså där files[i] är OWN_FILE.
+// Checks the bank. Returns an error message in Swedish, or null if everything is fine.
+// An own category (OWN_CAT_ID) may only be used by questions from bank/egna.json, i.e. where files[i] is OWN_FILE.
 function checkBank(bank) {
   const { cats, questions, files = [] } = bank || {};
   if (!cats || typeof cats !== 'object' || Array.isArray(cats)) return 'bank/categories.js ska exportera ett objekt med kategorier.';
@@ -89,15 +89,15 @@ function checkBank(bank) {
   return null;
 }
 
-// Bara textfälten, plus id så att spelet kan föra statistik.
+// Only the text fields, plus the id so the game can keep statistics.
 function toClue(q) {
   const o = { id: q.id };
   for (const k of TEXT) if (q[k] !== undefined) o[k] = q[k];
   return o;
 }
 
-// Byter id mot frågorna i banken. Frågor som står direkt i omgången lämnas som de är.
-// Returnerar { boards } eller { error } på svenska.
+// Replaces ids with the questions in the bank. Questions written directly in the round are left as they are.
+// Returns { boards } or { error } in Swedish.
 function resolveBoards(raw, bank) {
   if (!Array.isArray(raw)) return { boards: raw };
   const byId = new Map(bank.questions.map((q) => [q.id, q]));
@@ -109,7 +109,7 @@ function resolveBoards(raw, bank) {
     if (!q) { error = error || `${at}: id "${x}" finns inte i frågebanken.`; return null; }
     if (q.kind !== kind) { error = error || `${at}: "${x}" är inte ${name[kind]}.`; return null; }
     const o = toClue(q);
-    // En slutfråga utan egen rubrik får sin första kategori som rubrik.
+    // A final question without its own heading gets its first category as the heading.
     if (kind === 'final' && o.cat === undefined) { o.cat = bank.cats[q.cats[0]].sv; o.cat_en = bank.cats[q.cats[0]].en; }
     return o;
   };
@@ -128,7 +128,7 @@ function resolveBoards(raw, bank) {
   return error ? { error } : { boards };
 }
 
-// Grundnivån justerad efter hur ofta frågan har besvarats rätt.
+// The base level adjusted for how often the question has been answered correctly.
 function effLevel(q, stat) {
   if (!stat || !(stat.asked >= STAT_MIN_ASKED)) return q.level;
   const rate = stat.correct / stat.asked;
@@ -137,7 +137,7 @@ function effLevel(q, stat) {
   return q.level;
 }
 
-// Frågor som använts de senaste RECENT_ROUNDS omgångarna.
+// Questions used in the latest RECENT_ROUNDS rounds.
 function recent(history) {
   const H = history || {}, round = H.round || 0, used = H.used || {};
   return (id) => Object.hasOwn(used, id) && used[id] > round - RECENT_ROUNDS;
@@ -150,16 +150,16 @@ const shuffle = (list, rand) => {
 };
 const pickOne = (list, rand) => list[Math.floor(rand() * list.length)];
 
-// Filtret i kategoriväljaren. aud: '' = alla frågor, 'alla' = bara frågor som passar alla,
-// 'ung' eller 'äldre' = den publiken plus frågor som passar alla. own = bara egna frågor (taggen egen).
+// The filter in the category picker. aud: '' = all questions, 'alla' = only questions that suit everyone,
+// 'ung' or 'äldre' = that audience plus questions that suit everyone. own = only own questions (the tag egen).
 const AUD_FILTERS = ['', 'alla', 'ung', 'äldre'];
 function pickFilter({ aud = '', own = false } = {}) {
   return (q) => (!own || q.tags.includes(OWN)) && (!aud || q.tags.includes(aud) || (aud !== 'alla' && q.tags.includes('alla')));
 }
 const toPass = (tagFilter) => (Array.isArray(tagFilter) ? (q) => q.tags.some((t) => tagFilter.includes(t)) : typeof tagFilter === 'function' ? tagFilter : () => true);
 
-// Vanliga frågor som får användas nu, per kategori och effektiv nivå: kategori -> { 1: [frågor], ..., 5: [frågor] }.
-// Frågor från de senaste RECENT_ROUNDS omgångarna räknas inte.
+// Regular questions that may be used now, per category and effective level: category -> { 1: [questions], ..., 5: [questions] }.
+// Questions from the latest RECENT_ROUNDS rounds don't count.
 function available({ bank, tagFilter, history }) {
   const used = recent(history), stats = (history && history.stats) || {}, pass = toPass(tagFilter);
   const index = {};
@@ -171,9 +171,9 @@ function available({ bank, tagFilter, history }) {
   return index;
 }
 
-// Hur många frågor som finns att ta per kategori och nivå, för varje filter i väljaren.
-// Returnerar [{ id, sv, en, own?, n: { 'aud|own': [nivå 1, ..., nivå 5] } }], där own i n är 0 eller 1. own: true är en egen kategori.
-// Inga frågetexter.
+// How many questions are available per category and level, for each filter in the picker.
+// Returns [{ id, sv, en, own?, n: { 'aud|own': [level 1, ..., level 5] } }], where own in n is 0 or 1. own: true is an own category.
+// No question texts.
 function catCounts({ bank, history }) {
   const out = Object.entries(bank.cats).map(([id, c]) => ({ id, sv: c.sv, en: c.en, ...(c.own ? { own: true } : {}), n: {} }));
   for (const aud of AUD_FILTERS) {
@@ -185,14 +185,14 @@ function catCounts({ bank, history }) {
   return out;
 }
 
-// Slumpar en tavla ur banken.
-// cats: kategorier som ska vara med först, i ordning (resten slumpas). tagFilter: lista med taggar, där frågan
-// måste ha minst en, eller en funktion (fråga) => true/false. rand: slumpkälla som ger 0 <= x < 1.
-// history: { round, used, stats } från history.js. name: omgångens namn, { name, name_en }.
-// Returnerar { board, missing } i samma form som omgångarna i questions.js (med id), eller { error, error_en }.
-// missing är de önskade kategorierna som inte gick att fylla.
-// Kategorier som liknar varandra för mycket för att stå på samma slumpade tavla. Kategorier som användaren har valt själv
-// får alltid vara med, men slumpen lägger inte till en kategori ur en grupp som redan finns på tavlan.
+// Builds a random board from the bank.
+// cats: categories to include first, in order (the rest are random). tagFilter: a list of tags, where the question
+// must have at least one, or a function (question) => true/false. rand: random source giving 0 <= x < 1.
+// history: { round, used, stats } from history.js. name: the round's name, { name, name_en }.
+// Returns { board, missing } in the same shape as the rounds in questions.js (with ids), or { error, error_en }.
+// missing is the requested categories that could not be filled.
+// Categories too similar to each other to be on the same random board. Categories the user picked themselves
+// are always allowed, but chance never adds a category from a group that is already on the board.
 const OVERLAP = [['film-tv', 'svensk-film-tv'], ['historia', 'svensk-historia'], ['mat-dryck', 'godis'], ['geografi', 'europa', 'varlden', 'stader']];
 const overlapGroup = (c) => OVERLAP.findIndex((g) => g.includes(c));
 
@@ -201,7 +201,7 @@ function makeBoard({ bank, cats = [], tagFilter, rand = Math.random, history, si
   const index = available({ bank, tagFilter, history });
   const wanted = cats.filter((c, i) => Object.hasOwn(bank.cats, c) && cats.indexOf(c) === i).slice(0, size);
   const others = Object.keys(bank.cats).filter((c) => !wanted.includes(c) && index[c]);
-  // Mjuk balans: välj helst den publik som det finns minst av hittills. 'alla' passar alltid.
+  // Soft balance: prefer the audience there is least of so far. 'alla' always fits.
   const OTHER = { ung: 'äldre', äldre: 'ung' };
   const audience = (q) => q.tags.find((t) => AUDIENCE.includes(t));
   function attempt() {
@@ -232,10 +232,10 @@ function makeBoard({ bank, cats = [], tagFilter, rand = Math.random, history, si
   for (let i = 0; i < ATTEMPTS && best.length < size; i++) {
     const a = attempt();
     if (a.length > best.length) best = a;
-    // Utan slump i ordningen blir alla försök lika.
+    // Without randomness in the order, all tries would be the same.
     if (!others.length) break;
   }
-  // Slutfråga och skiljefrågor: helst sådana som klarar filtret och inte använts nyss.
+  // Final question and tiebreakers: preferably ones that pass the filter and haven't been used recently.
   const pool = (kind) => {
     const ofKind = bank.questions.filter((q) => q.kind === kind);
     const ok = ofKind.filter(pass);
@@ -253,16 +253,16 @@ function makeBoard({ bank, cats = [], tagFilter, rand = Math.random, history, si
   return { board, missing: wanted.filter((c) => !best.some((x) => x.cat === c)) };
 }
 
-// Alla id som en omgång använder: rutor, slutfråga och skiljefrågor. Frågor utan id räknas inte.
+// All ids a round uses: cells, final question and tiebreakers. Questions without an id don't count.
 function boardIds(b) {
   const ids = [...b.categories.flatMap((c) => c.clues), b.final, ...(b.tiebreak || [])].map((x) => (typeof x === 'string' ? x : x && x.id));
   return ids.filter((x) => typeof x === 'string');
 }
 
-// En sparad slumpad omgång (med id) där frågor har försvunnit ur banken, t.ex. en egen fråga som tagits bort.
-// En saknad ruta byts mot en annan fråga på samma nivå, helst i samma kategori och helst en som inte använts nyss.
-// En kategori som inte går att laga tas bort. En saknad slutfråga byts, saknade skiljefrågor tas bort.
-// Returnerar omgången (samma objekt om inget saknades), eller null om den inte går att laga.
+// A saved random round (with ids) where questions have disappeared from the bank, e.g. an own question that was deleted.
+// A missing cell is replaced with another question at the same level, preferably in the same category and preferably one not used recently.
+// A category that can't be repaired is removed. A missing final question is replaced, missing tiebreakers are removed.
+// Returns the round (the same object if nothing was missing), or null if it can't be repaired.
 function repairBoard(raw, { bank, rand = Math.random, history } = {}) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.categories)) return null;
   const byId = new Map(bank.questions.map((q) => [q.id, q]));
@@ -299,8 +299,8 @@ function repairBoard(raw, { bank, rand = Math.random, history } = {}) {
   return { ...raw, categories, final, tiebreak: (raw.tiebreak || []).filter((x) => ok(x, 'tiebreak')) };
 }
 
-// Kategorierna som inte gick att fylla, med vilka nivåer som saknar frågor. Till felmeddelandet i väljaren.
-// Returnerar [{ cat, levels: [nivåer utan frågor] }]. En tom lista betyder att frågorna fanns men inte räckte till alla.
+// The categories that could not be filled, with the levels that lack questions. For the error message in the picker.
+// Returns [{ cat, levels: [levels without questions] }]. An empty list means the questions existed but weren't enough for all.
 function gaps({ bank, cats, tagFilter, history }) {
   const index = available({ bank, tagFilter, history });
   return cats.map((c) => ({ cat: c, levels: [1, 2, 3, 4, 5].filter((l) => !index[c] || !index[c][l].length) }));
@@ -309,11 +309,11 @@ function gaps({ bank, cats, tagFilter, history }) {
 module.exports = { OVERLAP, loadBank, checkBank, checkText, resolveBoards, effLevel, makeBoard, boardIds, recent, available, catCounts, pickFilter, repairBoard, gaps,
   KINDS, AUDIENCE, AUD_FILTERS, OWN, OWN_CAT_ID, OWN_FILE, TEXT, FIELDS, RECENT_ROUNDS, STAT_MIN_ASKED, HARD_RATE, EASY_RATE, BOARD_CATS, TIEBREAKS, RANDOM_NAME };
 
-// Läser banken och questions.js från projektmappen och slår upp id. Returnerar { bank, boards, base, own, baseCats, ownCats } eller { error }.
-// egnaFile: de egna frågorna och kategorierna (bank/egna.json). De läses bara om filen anges och finns. base är frågorna från
-// bank/*.js och own de egna. baseCats är bank/categories.js och ownCats de egna kategorierna ([{ id, sv, en? }]).
-// bank.cats har båda, och en egen kategori har own: true. checkBoards i game.js kontrollerar sedan omgångarna.
-// questionsFile: en annan questions.js än projektmappens (användarens egen i den packade appen). readdir: se loadBank.
+// Reads the bank and questions.js from the project folder and looks up ids. Returns { bank, boards, base, own, baseCats, ownCats } or { error }.
+// egnaFile: the own questions and categories (bank/egna.json). They are only read if the file is given and exists. base is the questions from
+// bank/*.js and own the own ones. baseCats is bank/categories.js and ownCats the own categories ([{ id, sv, en? }]).
+// bank.cats has both, and an own category has own: true. checkBoards in game.js then checks the rounds.
+// questionsFile: a questions.js other than the project folder's (the user's own in the packaged app). readdir: see loadBank.
 function loadAll(dir, { egnaFile, questionsFile, readdir } = {}) {
   const path = require('node:path'), root = path.resolve(dir);
   let bank, raw, own = [], ownCats = [];

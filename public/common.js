@@ -1,5 +1,5 @@
 'use strict';
-// All text sätts med textContent, så namn kan aldrig bli HTML.
+// All text is set with textContent, so names can never become HTML.
 function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -12,27 +12,27 @@ function h(tag, props, ...kids) {
   el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
   return el;
 }
-// Språk. Varje enhet väljer själv och minns valet. Svenska om inget är valt.
+// Language. Each device chooses for itself and remembers the choice. Swedish if nothing is chosen.
 let LANG = 'sv';
-try { if (localStorage.getItem('sprak') === 'en') LANG = 'en'; } catch { /* utan minne blir det svenska */ }
+try { if (localStorage.getItem('sprak') === 'en') LANG = 'en'; } catch { /* without storage it is Swedish */ }
 function setLang(lang) {
   LANG = lang;
-  try { localStorage.setItem('sprak', lang); } catch { /* valet gäller ändå tills sidan laddas om */ }
+  try { localStorage.setItem('sprak', lang); } catch { /* the choice still applies until the page is reloaded */ }
   document.documentElement.lang = lang;
 }
 document.documentElement.lang = LANG;
-// Ordningstal: 1:a, 2:a, 3:e och 1st, 2nd, 3rd, 4th, 11th.
+// Ordinals: 1:a, 2:a, 3:e and 1st, 2nd, 3rd, 4th, 11th.
 const ordSv = (n) => `${n}:${n % 10 === 1 || n % 10 === 2 ? (n % 100 === 11 || n % 100 === 12 ? 'e' : 'a') : 'e'}`;
 const ordEn = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
 // "Anna, Bert och Cilla"
 const listSv = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} och ${xs[xs.length - 1]}` : xs[0]);
 const listEn = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0]);
-// Reaktionstiden i hundradelar. Samma avrundning som hundredths i game.js, som avgör när två är lika snabba.
-// Ändras den ena måste den andra ändras likadant (dom-smoke kontrollerar att de stämmer).
+// The reaction time in hundredths. The same rounding as hundredths in game.js, which decides when two are equally fast.
+// If one changes, the other must change the same way (dom-smoke checks that they match).
 const hundredths = (ms) => Math.round(ms / 10);
 const rtText = (ms) => (hundredths(ms) / 100).toFixed(2);
 
-// All text i gränssnittet, på svenska och engelska. Texter med tal eller namn är funktioner.
+// All text in the interface, in Swedish and English. Texts with numbers or names are functions.
 const T = {
   lang: { sv: 'English', en: 'Svenska' },
   langLabel: { sv: 'Change language to English', en: 'Byt språk till svenska' },
@@ -41,10 +41,10 @@ const T = {
   lostTv: { sv: 'Tappade kontakten med spelet', en: 'Lost contact with the game' },
   someone: { sv: 'Någon', en: 'Someone' },
   played: { sv: 'spelad', en: 'played' },
-  // Slumpad omgång ur frågebanken. Namnet på själva omgången kommer från servern.
+  // Random round from the question bank. The name of the round itself comes from the server.
   randomRound: { sv: 'Slumpad omgång', en: 'Random round' },
   randomAgain: { sv: 'Slumpa en ny omgång', en: 'Make a new random round' },
-  // Lobbyn på TV:n: raden med omgången, rutan Byt omgång, raden Skapa en egen och Fler inställningar
+  // The lobby on the TV: the round row, the "Byt omgång" box, the "Skapa en egen" row and "Fler inställningar"
   roundNow: { sv: 'Omgång:', en: 'Round:' },
   changeRound: { sv: 'Byt omgång', en: 'Change round' },
   makeOwn: { sv: 'Skapa en egen:', en: 'Make your own:' },
@@ -119,7 +119,7 @@ const T = {
   earlyFirst: { sv: 'för tidigt först', en: 'too early first' },
   arrivedLate: { sv: 'kom fram för sent', en: 'arrived too late' },
   prevOpening: { sv: 'Förra', en: 'Previous' },
-  // Omtag när de snabbaste var lika snabba på hundradelen.
+  // Retake when the fastest were equally fast to the hundredth.
   deadHeat: { sv: 'Lika snabba!', en: 'Dead heat!' },
   reraceTv: { sv: (xs) => `${listSv(xs)} var exakt lika snabba. Bara de trycker en gång till.`, en: (xs) => `${listEn(xs)} were exactly as fast. Only they press again.` },
   reraceHost: { sv: (xs) => `Lika snabba: ${listSv(xs)}. Bara de trycker igen.`, en: (xs) => `Dead heat: ${listEn(xs)}. Only they press again.` },
@@ -149,7 +149,7 @@ const T = {
   finRule1: { sv: 'Ni ser bara kategorin. Frågan kommer när alla har satsat.', en: 'You only see the category. The question comes once everyone has bet.' },
   finRule2: { sv: 'Satsa i hemlighet på mobilen: upp till alla dina poäng, eller upp till 500 om du har mindre.', en: 'Bet in secret on your phone: up to all your points, or up to 500 if you have less.' },
   finRule3: { sv: 'Rätt svar ger det du satsat. Fel svar tar det.', en: 'A right answer wins what you bet. A wrong answer loses it.' },
-  // Ikappregeln: den som inte kan nå ledaren ens med allt rätt får dubbelt betalt för rätt svar.
+  // The catch-up rule: whoever can't reach the leader even with everything right gets paid double for a correct answer.
   finRule4: { sv: 'Kan du inte komma ikapp ens med allt rätt, får du dubbelt betalt för rätt svar.', en: "If you can't catch up even with a full bet, a right answer pays double." },
   doublePay: { sv: (xs) => `Dubbelt betalt för rätt svar: ${listSv(xs)}`, en: (xs) => `Double payout for a right answer: ${listEn(xs)}` },
   doubleMe: { sv: 'Du ligger långt efter: rätt svar ger dubbelt!', en: "You're far behind: a right answer pays double!" },
@@ -178,7 +178,7 @@ const T = {
   newGame: { sv: 'Nytt spel', en: 'New game' },
   newGameSure: { sv: 'Säker? Tillbaka till start', en: 'Sure? Back to the start' },
   fullscreen: { sv: 'Helskärm', en: 'Full screen' },
-  // Mobilen
+  // The phone
   secret: { sv: 'Svar, visa ingen', en: "Answer, don't show anyone" },
   alsoAccept: { sv: (xs) => `Godta även: ${xs}`, en: (xs) => `Also accept: ${xs}` },
   alsoAcceptOther: { sv: (xs) => `Godta även, på engelska: ${xs}`, en: (xs) => `Also accept, in Swedish: ${xs}` },
@@ -237,7 +237,7 @@ const T = {
   sec: { sv: ' sek', en: ' sec' },
   notAnswered: { sv: (b) => `Du har inte svarat än. Din insats: ${b} poäng.`, en: (b) => `You haven't answered yet. Your bet: ${b} points.` },
   sent: { sv: (a) => `Skickat: ${a}. Du kan ändra dig tills tiden är slut.`, en: (a) => `Sent: ${a}. You can change it until time runs out.` },
-  // Värden
+  // The host
   withOff: { sv: (x) => `${x}, frånkopplad`, en: (x) => `${x}, disconnected` },
   askScan: { sv: 'Be alla skanna QR-koden på TV:n.', en: 'Ask everyone to scan the QR code on the TV.' },
   whichRound: { sv: 'Vilken omgång spelar ni?', en: 'Which round are you playing?' },
@@ -297,7 +297,7 @@ const T = {
   subTie: { sv: (r) => `${r}, skiljefråga`, en: (r) => `${r}, tiebreaker` },
   subLeft: { sv: (r, n) => `${r}, ${n} frågor kvar`, en: (r, n) => `${r}, ${n} questions left` },
   youHost: { sv: 'Du är värd', en: "You're the host" },
-  // Kategoriväljaren och redigeraren, på datorn
+  // The category picker and the editor, on the computer
   pickTitle: { sv: 'Välj kategorier', en: 'Choose categories' },
   ownTitle: { sv: 'Egna frågor', en: 'My questions' },
   toLobby: { sv: 'Tillbaka till lobbyn', en: 'Back to the lobby' },
@@ -364,7 +364,7 @@ const T = {
   deleted: { sv: 'Borttagen.', en: 'Deleted.' },
   sameWarn: { sv: (xs) => `Svaret finns redan i banken: ${xs}`, en: (xs) => `The answer already exists in the bank: ${xs}` },
   inCurated: { sv: 'Används i questions.js och kan inte tas bort här.', en: 'Used in questions.js, so it cannot be deleted here.' },
-  // Egna kategorier, i redigeraren och väljaren
+  // Own categories, in the editor and the picker
   ownMark: { sv: 'Egen', en: 'Own' },
   catsTitle: { sv: (n, m) => `Egna kategorier (${n} av högst ${m})`, en: (n, m) => `My categories (${n} of at most ${m})` },
   noOwnCats: { sv: 'Inga egna kategorier än. Lägg till en här, så kan dina frågor använda den.', en: 'No categories of your own yet. Add one here and your questions can use it.' },
@@ -382,7 +382,7 @@ const T = {
     en: 'A category can only be deleted when no question uses it. Move its questions to another category, or delete them, first.' },
   catSaved: { sv: 'Kategorin är sparad.', en: 'The category is saved.' },
   catDeleted: { sv: 'Kategorin är borttagen.', en: 'The category is deleted.' },
-  // Sparade omgångar, i lobbyn på TV:n
+  // Saved rounds, in the lobby on the TV
   savedRounds: { sv: 'Sparade omgångar', en: 'Saved rounds' },
   saveRound: { sv: 'Spara omgången', en: 'Save round' },
   saveRoundText: { sv: 'Spara den valda omgången, så kan ni spela samma frågor igen en annan gång.', en: 'Save the chosen round so you can play the same questions again another time.' },
@@ -394,7 +394,7 @@ const T = {
   chooseSaved: { sv: 'Välj', en: 'Choose' },
   renamedRound: { sv: 'Namnet är bytt.', en: 'The name is changed.' },
   deletedRound: { sv: 'Omgången är borttagen.', en: 'The round is deleted.' },
-  // Dela en sparad omgång som fil
+  // Share a saved round as a file
   exportRound: { sv: 'Exportera', en: 'Export' },
   importRound: { sv: 'Importera', en: 'Import' },
   shareHint: { sv: 'Exportera sparar omgången som en fil som du kan skicka till någon annan. Importera läser in en sådan fil.',
@@ -410,26 +410,26 @@ const T = {
     en: (n) => (n === 1 ? 'One category could not be filled and was removed.' : `${n} categories could not be filled and were removed.`) },
   close: { sv: 'Stäng', en: 'Close' },
 };
-// Text på enhetens språk. Saknas en engelsk text används den svenska.
+// Text in the device's language. If an English text is missing, the Swedish one is used.
 function t(key, ...args) {
   const x = T[key][LANG] !== undefined ? T[key][LANG] : T[key].sv;
   return typeof x === 'function' ? x(...args) : x;
 }
-// Innehåll från servern finns som x och x_en. Engelska används om enheten har engelska.
+// Content from the server comes as x and x_en. English is used if the device is set to English.
 const loc = (sv, en) => (LANG === 'en' && en !== undefined && en !== null ? en : sv);
 const tx = (o, key) => loc(o[key], o[`${key}_en`]);
-// Huvudtexten och den andra versionen, om de skiljer sig. solo: bara svenska när enheten har svenska (TV:n).
+// The main text and the other version, if they differ. solo: only Swedish when the device is set to Swedish (the TV).
 function both(sv, en, solo) {
   if (en === undefined || en === null) en = sv;
   if (LANG === 'en') return [en, en === sv ? null : sv];
   return [sv, solo || en === sv ? null : en];
 }
-// Ett element med huvudtexten stort och den andra versionen mindre under.
+// An element with the main text large and the other version smaller below.
 function twin(tag, cls, sv, en, solo) {
   const [main, other] = both(sv, en, solo);
   return h(tag, { class: cls }, main, other && h('small', { class: 'other' }, other));
 }
-// Språkknappen. Den visar språket man byter till, på det språket.
+// The language button. It shows the language you switch to, in that language.
 function langBtn(after) {
   return h('button', { type: 'button', class: 'lang', lang: LANG === 'en' ? 'sv' : 'en', 'aria-label': t('langLabel'),
     onclick: () => { setLang(LANG === 'en' ? 'sv' : 'en'); after(); } }, t('lang'));
@@ -440,7 +440,7 @@ async function post(url, body) {
     return await r.json();
   } catch { return { error: T.noContact.sv, error_en: T.noContact.en }; }
 }
-// GET mot servern. Returnerar svaret, eller ett fel på båda språken.
+// GET to the server. Returns the answer, or an error in both languages.
 async function getJson(url) {
   try {
     const r = await fetch(url, { headers: { Accept: 'application/json' }, cache: 'no-store' });
@@ -448,23 +448,23 @@ async function getJson(url) {
     return await r.json();
   } catch { return { error: T.noContact.sv, error_en: T.noContact.en }; }
 }
-// Serverns klocka. Varje enhet mäter skillnaden mot servern som NTP gör: frågar efter tiden flera gånger
-// och litar på svaret med kortast tur och retur, eftersom det har minst fördröjning som kan snedvrida.
-// Alla tider från servern är absoluta, så knappar och nedräkningar slår om samtidigt på alla skärmar,
-// oavsett när meddelandet kom fram.
-const SYNC_EVERY = 15000;    // ny mätning så här ofta
-const SYNC_KEEP = 120000;    // gamla mätningar glöms, eftersom klockor glider isär lite
+// The server's clock. Each device measures its offset from the server like NTP does: asks for the time several times
+// and trusts the answer with the shortest round trip, since it has the least delay that could skew it.
+// All times from the server are absolute, so buttons and countdowns switch at the same moment on all screens,
+// no matter when the message arrived.
+const SYNC_EVERY = 15000;    // a new measurement this often
+const SYNC_KEEP = 120000;    // old measurements are forgotten, since clocks drift apart a little
 const localNow = () => (typeof performance === 'object' && performance.timeOrigin ? performance.timeOrigin + performance.now() : Date.now());
 const clock = { offset: 0, samples: [], onChange: null };
 const serverNow = () => localNow() + clock.offset;
-// Ett tryck i serverns tid. Händelsens egen tidsstämpel är exaktare än när koden hann köra.
-// En tidsstämpel i framtiden eller mer än 300 ms bakåt kommer från en annan klocka (äldre Safari), och används inte.
+// A press in server time. The event's own timestamp is more exact than when the code got to run.
+// A timestamp in the future or more than 300 ms back comes from another clock (older Safari), and isn't used.
 function eventTime(e) {
   const n = localNow(), at = e && typeof performance === 'object' && performance.timeOrigin && e.timeStamp > 0 ? performance.timeOrigin + e.timeStamp : n;
   return (at <= n + 5 && n - at < 300 ? at : n) + clock.offset;
 }
-// gen räknas upp när mätningarna börjar om. En mätning som pågick när skärmen släcktes slängs,
-// eftersom mobilens klocka kan ha stannat mitt i den.
+// gen is incremented when the measurements start over. A measurement in progress when the screen went dark is thrown away,
+// since the phone's clock may have stopped in the middle of it.
 let syncGen = 0, syncing = false;
 async function timeSample(gen) {
   const t0 = localNow();
@@ -475,7 +475,7 @@ async function timeSample(gen) {
     const { now } = await r.json();
     const t1 = localNow();
     if (Number.isFinite(now) && gen === syncGen) clock.samples.push({ rtt: t1 - t0, offset: now - (t0 + t1) / 2, at: t1 });
-  } catch { /* nästa mätning får försöka igen */ }
+  } catch { /* the next measurement gets to try again */ }
 }
 function resyncClock() { syncGen++; syncing = false; clock.samples = []; syncClock(6); }
 async function syncClock(n) {
@@ -501,7 +501,7 @@ function connect(url, onState, onLink) {
     es.onmessage = (e) => {
       last = Date.now(); onLink(true);
       const v = JSON.parse(e.data);
-      // Grov gissning tills första riktiga mätningen är klar.
+      // Rough guess until the first real measurement is done.
       if (!clock.samples.length && Number.isFinite(v.now)) clock.offset = v.now - localNow();
       onState(v);
     };
@@ -510,27 +510,27 @@ function connect(url, onState, onLink) {
   };
   open();
   syncClock(6);
-  // Mobiler tappar kontakten när skärmen släcks, och klockan kan ha stannat. Koppla upp och mät direkt igen.
+  // Phones lose the connection when the screen goes dark, and the clock may have stopped. Reconnect and measure again at once.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { open(); resyncClock(); } });
   setInterval(() => { if (!document.hidden && Date.now() - last > 12000) { onLink(false); open(); } }, 3000);
   setInterval(() => { if (!document.hidden) syncClock(2); }, SYNC_EVERY);
   return open;
 }
-// Ritar om när serverns klocka når den närmaste av tiderna. En väntan i taget per sida.
+// Redraws when the server's clock reaches the nearest of the times. One wait at a time per page.
 let wakeTimer = null;
 function wakeAt(fn, ...times) {
   clearTimeout(wakeTimer);
   const t = serverNow(), next = Math.min(...times.filter((x) => Number.isFinite(x) && x > t));
   if (Number.isFinite(next)) wakeTimer = setTimeout(fn, next - t + 5);
 }
-// Knapparna lyser när serverns klocka har nått openAt, även om servern inte hunnit skicka att de öppnats.
+// The buttons light up when the server's clock has reached openAt, even if the server hasn't yet sent that they opened.
 const lit = (st) => !!st.clue && (st.phase === 'open' || (st.phase === 'countdown' && st.clue.openAt !== null && serverNow() >= st.clue.openAt));
 const score = (n) => String(n).replace('-', '\u2212');
-// Med plustecken, för vinster och förluster: +300, −300.
+// With a plus sign, for wins and losses: +300, −300.
 const signed = (n) => (n > 0 ? '+' : '') + score(n);
-// Tid kvar till en servertid. Utan servertid används det som var kvar när läget kom.
+// Time left until a server time. Without a server time, what was left when the state arrived is used.
 const timeLeft = (st) => (!st.timer ? 0 : Number.isFinite(st.timer.to) ? Math.max(0, st.timer.to - serverNow()) : Math.max(0, st.timer.left - (Date.now() - st.at)));
-// Sekunder kvar. zero: räkna ner till 0 och kör onZero där, annars stanna på 1.
+// Seconds left. zero: count down to 0 and run onZero there, otherwise stop at 1.
 function countdown(st, onTick, opts = {}) {
   const el = h('span', { class: 'count' }), min = opts.zero ? 0 : 1;
   const tick = () => {
@@ -544,10 +544,10 @@ function countdown(st, onTick, opts = {}) {
   return el;
 }
 
-// Varje spelarfärg har en egen ton i summern.
+// Each player colour has its own tone in the buzzer.
 const BUZZ_HZ = [330, 392, 440, 523, 587, 659, 740, 784];
-// Riktig frågesportssummer: två lite ostämda fyrkantsvågor som "surrar",
-// följt av ett klingande pling i spelarens egen ton så att man hör vem det var.
+// A real quiz-show buzzer: two slightly detuned square waves that "buzz",
+// followed by a ringing ping in the player's own tone so you can hear who it was.
 function buzzSound(ac, f, vol = 1) {
   const t = ac.currentTime, out = ac.createGain(), lp = ac.createBiquadFilter();
   lp.type = 'lowpass'; lp.frequency.value = 2400;
@@ -562,7 +562,7 @@ function buzzSound(ac, f, vol = 1) {
   }
   for (const [i, m] of [[0, 2], [1, 3]]) {
     const o = ac.createOscillator(), g = ac.createGain(), s = t + 0.58 + i * 0.11;
-    o.type = 'sine'; o.frequency.value = f * m / 2; // grundton och kvint
+    o.type = 'sine'; o.frequency.value = f * m / 2; // root and fifth
     g.gain.setValueAtTime(0.0001, s);
     g.gain.exponentialRampToValueAtTime(0.28 * vol, s + 0.008);
     g.gain.exponentialRampToValueAtTime(0.0001, s + 0.7);

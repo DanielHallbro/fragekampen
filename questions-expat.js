@@ -1,5 +1,5 @@
 'use strict';
-// Extraomgång, för expats och svenskar tillsammans. Slås ihop med questions.js.
+// Extra round, for expats and Swedes together. Merged with questions.js.
 module.exports = {
   name: 'Extra: Nya i Sverige', name_en: 'Extra: New in Sweden',
   categories: [

@@ -1,7 +1,7 @@
 'use strict';
-// SPOILERVARNING: frågor och svar. Kategorin Året 2026 för nyårsomgången, skriven 2026-12-29.
-// Kolumnen: ar-01, ar-02, ar-08, ar-09, ar-04 (nivå 1–5). Högst två sportfrågor. Reserver: ar-06, ar-05.
-// Fälten beskrivs i HANDOFF.md. src är den URL som kontrollerades.
+// SPOILER WARNING: questions and answers. The category Året 2026 for the New Year's Eve round, written 2026-12-29.
+// The column: ar-01, ar-02, ar-08, ar-09, ar-04 (levels 1–5). At most two sports questions. Spares: ar-06, ar-05.
+// The fields are described in HANDOFF.md. src is the URL that was checked.
 module.exports = [
   { id: 'ar-01', kind: 'clue', cats: ['aret-2026', 'sport-spel'], tags: ['alla'], level: 1,
     q: "Vilket land vann fotbolls-VM 2026 efter 1–0 mot Argentina i finalen?", a: "Spanien", accept: "Spain",
@@ -27,7 +27,7 @@ module.exports = [
     q_en: "Which country won Eurovision 2026 with the song Bangaranga?", a_en: "Bulgaria", accept_en: "Bulgarien",
     fact_en: "It was the country's first win ever. The song was sung by DARA, whose real name is Darina Nikolaeva Yotova.",
     src: ['https://www.rte.ie/entertainment/2026/0516/1573733-bulgaria-wins-eurovision-song-contest-in-vienna/', 'https://en.wikipedia.org/wiki/Eurovision_Song_Contest_2026'] },
-  // Reserver
+  // Spares
   { id: 'ar-06', kind: 'clue', cats: ['aret-2026', 'musik'], tags: ['alla'], level: 1,
     q: "I vilken huvudstad hölls Eurovision 2026, sedan JJ vunnit året innan med Wasted Love?", a: "Wien", accept: "Vienna",
     fact: "Finalen gick i Wiener Stadthalle med plats för drygt 16 000 åskådare. Fem länder, bland dem Irland och Spanien, bojkottade tävlingen i protest mot Israels medverkan.",

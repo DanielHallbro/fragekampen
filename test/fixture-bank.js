@@ -1,6 +1,6 @@
 'use strict';
-// Testbank i samma format som bank/*.js. Sju kategorier med två frågor per nivå, och några frågor i två kategorier.
-// Publiken växlar ung, äldre, alla. Geografi har engelska, resten saknar engelska så att reservtexten testas.
+// Test bank in the same format as bank/*.js. Seven categories with two questions per level, and a few questions in two categories.
+// The audience alternates ung, äldre, alla. Geografi has English, the rest lack English so the fallback text is tested.
 const cats = {
   geo: { sv: 'Geografi', en: 'Geography' }, mus: { sv: 'Musik', en: 'Music' }, his: { sv: 'Historia', en: 'History' },
   film: { sv: 'Film', en: 'Film' }, mat: { sv: 'Mat', en: 'Food' }, sport: { sv: 'Sport', en: 'Sport' }, djur: { sv: 'Djur', en: 'Animals' },

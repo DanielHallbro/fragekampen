@@ -2,15 +2,15 @@
 const app = document.querySelector('.tv .app');
 const bar = document.querySelector('.tv .bar');
 let st = null, prev = null, showQr = false, confirming = null, counted = '';
-// stopped: spelet är avstängt, med knappen (true eller 'quit') eller av Mac-appen själv ('no-activity'). quitErr: felet om knappen inte gick.
+// stopped: the game is shut down, with the button (true or 'quit') or by the Mac app itself ('no-activity'). quitErr: the error if the button failed.
 let stopped = false, quitErr = '';
 const byId = (id) => st.players.find((p) => p.id === id);
 const act = (type, extra) => post('/api/action', { type, seq: st.seq, ...extra });
 const offline = document.querySelector('.tv .offline');
-// TV:n på svenska visar bara svenskan. På engelska visas svenskan mindre under, om den skiljer sig.
+// The TV in Swedish shows only Swedish. In English, Swedish is shown smaller below, if it differs.
 const tw = (tag, cls, sv, en) => twin(tag, cls, sv, en, true);
 const lang = () => langBtn(() => { offline.textContent = t('lostTv'); render(); renderModal(); });
-// Stäng av spelet: servern sparar och slutar. Sedan visar TV:n att fönstret kan stängas, i stället för att kontakten tappats.
+// Shut down the game: the server saves and exits. Then the TV shows that the window can be closed, instead of that the connection was lost.
 async function quitGame() {
   quitErr = '';
   const r = await post('/api/quit', {});
@@ -23,33 +23,33 @@ function stoppedView() {
 }
 offline.textContent = t('lostTv');
 
-// Ljud
+// Sound
 let ac = null, setMusic = null, musicOn = true;
-try { musicOn = localStorage.getItem('musik') !== 'av'; } catch { /* utan minne går det också bra */ }
+try { musicOn = localStorage.getItem('musik') !== 'av'; } catch { /* without storage it works too */ }
 const soundReady = () => !!ac && ac.state === 'running';
-// Webbläsaren släpper bara fram ljud efter ett tryck på sidan.
+// The browser only lets sound through after a tap on the page.
 function wakeSound() {
   if (!ac) {
     ac = new AudioContext();
     setMusic = createMusic(ac);
     ac.addEventListener('statechange', () => {
       updateMusic();
-      // Byt bara ljudknappen, och efter en stund, så att ett pågående klick inte tappas.
+      // Swap only the sound button, and after a while, so an ongoing click isn't lost.
       setTimeout(() => { const el = document.querySelector('.tv .music'); if (el) el.replaceWith(musicBtn()); }, 300);
     });
   }
   if (ac.state !== 'running') ac.resume().catch(() => {});
 }
 for (const type of ['pointerdown', 'click', 'keydown']) document.addEventListener(type, wakeSound);
-// Vilken låt som hör till vilket läge. Allt annat får "hiss".
-// Genomgången och övningstavlan har tavlans musik, övningsfrågan har frågemusiken.
+// Which song belongs to which state. Everything else gets "hiss".
+// The walkthrough and the practice board have the board's music, the practice question has the question music.
 const MUSIC = { intro: 'hiss', practice: 'hiss', clue: 'fraga', countdown: 'fraga', open: 'fraga', tiebreak: 'vanta',
   'final-bet': 'vanta', 'final-answer': 'final', 'final-judge': 'vanta', 'final-reveal': 'vanta' };
 function updateMusic() {
   if (!setMusic || !st) return;
   const p = st.phase;
-  // Tyst när någon svarar, så att alla hör. Lägre medan värden läser frågan och när svaren visas.
-  // Slutfrågans musik följer den verkliga tiden kvar, även om sidan laddas om mitt i.
+  // Silent when someone answers, so everyone hears. Lower while the host reads the question and when the answers are shown.
+  // The final question's music follows the real time left, even if the page is reloaded midway.
   setMusic(!musicOn || p === 'buzzed' ? null : MUSIC[p] || 'hiss', p === 'clue' || p === 'final-reveal', st.timer && st.timer.from ? serverNow() - st.timer.from : 0);
 }
 function musicBtn() {
@@ -57,14 +57,14 @@ function musicBtn() {
   return h('button', { class: 'music', onclick: () => {
     if (!ready) { wakeSound(); return; }
     musicOn = !musicOn;
-    try { localStorage.setItem('musik', musicOn ? 'på' : 'av'); } catch { /* se ovan */ }
+    try { localStorage.setItem('musik', musicOn ? 'på' : 'av'); } catch { /* see above */ }
     updateMusic(); render();
   } }, t(!ready ? 'soundOn' : musicOn ? 'musicOff' : 'musicOn'));
 }
 function tone(freqs, step = 0.1, type = 'triangle') {
   if (!soundReady()) return;
   freqs.forEach((f, i) => {
-    if (!f) return; // 0 är en paus
+    if (!f) return; // 0 is a rest
     const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * step;
     o.type = type; o.frequency.value = f;
     g.gain.setValueAtTime(0.0001, t);
@@ -81,10 +81,10 @@ function tickSound(n) {
   tone([440], 0.1);
 }
 const RIGHT = [523, 659, 784, 1047], WRONG = [262, 196];
-// Ljud som hör till en servertid (knapparna tänds, svarstiden tar slut) spelas en gång per tillfälle.
+// Sounds tied to a server time (the buttons light up, the answer time runs out) play once per occasion.
 const played = new Set();
 function once(key, fn) { if (!played.has(key)) { played.add(key); fn(); } }
-// Fanfar för dubbla poäng: trumvirvel, stigande fanfar och ett ackord.
+// Fanfare for double points: drum roll, rising fanfare and a chord.
 function doubleFanfare() {
   tone([196, 196, 196, 196, 196, 196, 196, 196], 0.045, 'square');
   setTimeout(() => tone([392, 523, 659, 784, 0, 659, 784, 1047], 0.11, 'square'), 380);
@@ -97,7 +97,7 @@ function sounds(a, b) {
   else if (b.phase === 'tiebreak') tone([392, 0, 392, 523, 0, 523, 659, 784], 0.12, 'square');
   else if (b.phase === 'buzzed') { buzzer(BUZZ_HZ[b.players.find((p) => p.id === b.clue.buzz).color]); }
   else if (a.phase === 'buzzed' && b.phase === 'countdown') tone([196, 147], 0.2, 'sawtooth');
-  // Lika snabba: samma lilla signal som skiljefrågan, sedan går nedräkningen som vanligt.
+  // Equally fast: the same little signal as the tiebreaker, then the countdown runs as usual.
   else if (b.phase === 'countdown' && b.clue.rerace) tone([392, 0, 392, 523, 0, 523, 659, 784], 0.12, 'square');
   else if (b.phase === 'final-answer') tone([880], 0.12);
   else if (b.phase === 'reveal') tone(b.clue.result === 'correct' ? RIGHT : WRONG, 0.13);
@@ -107,7 +107,7 @@ function sounds(a, b) {
     const r = b.fin.shown[b.fin.step - 1];
     tone(b.fin.step > b.fin.count ? [392, 523, 659] : r && r.ok ? RIGHT : WRONG, 0.13);
   } else if (b.phase === 'end') {
-    // Liten fanfar
+    // Small fanfare
     tone([392, 392, 392, 523, 0, 659, 523, 659, 784, 784, 1047], 0.14, 'square');
     setTimeout(() => tone([523, 659, 784, 1047, 1319], 0.12), 1900);
   }
@@ -123,7 +123,7 @@ function qrSvg(text) {
   p.setAttribute('d', d); s.append(p);
   return s;
 }
-// redraw: det som ritas om när knappen byter text (lobbyn eller rutan med sparade omgångar).
+// redraw: what is redrawn when the button changes text (the lobby or the saved rounds box).
 function confirmBtn(id, label, sure, fn, redraw = render) {
   const on = confirming === id;
   return h('button', { class: on ? 'warn' : '', onclick: () => {
@@ -133,20 +133,20 @@ function confirmBtn(id, label, sure, fn, redraw = render) {
   } }, on ? sure : label);
 }
 
-// Rutorna ovanpå lobbyn: Byt omgång, Fler inställningar och sparade omgångar. De ligger utanför app, så att de inte ritas
-// om av misstag när servern skickar nytt läge och det man skriver står kvar. dlg = null (stängd), { mode: 'rounds' },
-// { mode: 'menu' }, { mode: 'save', name, err } eller { mode: 'list', items, max, maxName, err, msg, edit, editName }.
-// Listan hämtas från /api/sparade (bara på datorn). Byt omgång och inställningarna har inga fält, så de ritas om med varje
-// nytt läge (se render), och fokus står kvar på samma knapp.
+// The boxes on top of the lobby: "Byt omgång", "Fler inställningar" and saved rounds. They are outside app, so they aren't redrawn
+// by mistake when the server sends a new state and what you type stays. dlg = null (closed), { mode: 'rounds' },
+// { mode: 'menu' }, { mode: 'save', name, err } or { mode: 'list', items, max, maxName, err, msg, edit, editName }.
+// The list is fetched from /api/sparade (only on the computer). "Byt omgång" and the settings have no fields, so they are redrawn with every
+// new state (see render), and focus stays on the same button.
 const modal = document.querySelector('.tv .modal');
 let dlg = null, dlgFrom = null, keyed = new Map();
 const LIVE = ['rounds', 'menu'];
-// Bekräftelserna i inställningarna. De står kvar när servern skickar nytt läge, men inte när rutan stängs.
+// The confirmations in the settings. They stay when the server sends a new state, but not when the box is closed.
 const MENU_CONFIRMS = ['unplay', 'wipe'];
 function closeDlg() {
   if (dlg && dlg.mode === 'menu' && MENU_CONFIRMS.includes(confirming)) confirming = null;
   dlg = null; renderModal();
-  // Tillbaka till knappen som öppnade rutan, om den finns kvar i lobbyn.
+  // Back to the button that opened the box, if it is still in the lobby.
   const back = dlgFrom && (document.querySelector(`.tv .lobby .${dlgFrom}`) || document.querySelector('.tv .lobby .change'));
   dlgFrom = null;
   if (back && back.focus) back.focus();
@@ -154,7 +154,7 @@ function closeDlg() {
 function openDlg(mode, from) { dlg = { mode, fresh: true }; dlgFrom = from; renderModal(); }
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && dlg) closeDlg();
-  // Tab stannar i rutan.
+  // Tab stays inside the box.
   else if (e.key === 'Tab' && dlg && modal.querySelectorAll) {
     const els = [...modal.querySelectorAll('button:not([disabled]), a[href], input:not([type=file])')];
     if (!els.length) return;
@@ -162,7 +162,7 @@ document.addEventListener('keydown', (e) => {
     if (e.shiftKey && i <= 0) { e.preventDefault(); els[els.length - 1].focus(); } else if (!e.shiftKey && (i === -1 || i === els.length - 1)) { e.preventDefault(); els[0].focus(); }
   }
 });
-// Ett klick utanför rutan stänger den, utom när man skriver något (spara, byta namn). Både tryck och släpp ska vara utanför.
+// A click outside the box closes it, except when you are typing something (save, rename). Both press and release must be outside.
 let downOutside = false;
 modal.addEventListener('pointerdown', (e) => { downOutside = e.target === modal; });
 modal.addEventListener('click', (e) => {
@@ -171,7 +171,7 @@ modal.addEventListener('click', (e) => {
   if (out && dlg && (LIVE.includes(dlg.mode) || (dlg.mode === 'list' && !dlg.edit))) closeDlg();
 });
 function openSave() { dlg = { mode: 'save', name: '', err: '' }; dlgFrom = 'save'; renderModal(); }
-// Öppnas från Byt omgång. dlgFrom står kvar, så att Byt omgång får fokus när listan stängs.
+// Opened from "Byt omgång". dlgFrom stays, so "Byt omgång" gets focus when the list is closed.
 async function openSaved(msg = '') {
   dlg = { mode: 'list', items: null, err: '', msg, edit: null, editName: '' };
   renderModal();
@@ -181,7 +181,7 @@ async function openSaved(msg = '') {
   else Object.assign(dlg, { items: r.saved, max: r.max, maxName: r.maxName, maxImport: r.maxImport });
   renderModal();
 }
-// Ett anrop från rutan. Felet visas i rutan, på enhetens språk. Returnerar svaret, eller null vid fel.
+// A request from the box. The error is shown in the box, in the device's language. Returns the answer, or null on error.
 async function savedCall(url, body) {
   const r = await post(url, body);
   if (!dlg) return null;
@@ -216,11 +216,11 @@ function savedList() {
       h('div', { class: 'sname' }, h('b', null, x.name), h('small', null, `${x.cats.map((c) => loc(c.name, c.name_en)).join(', ')} · ${t('savedOn', day(x.at))}`)),
       h('button', { class: 'go', onclick: async () => { if (await savedCall('/api/sparade/start', { id: x.id })) closeDlg(); } }, t('chooseSaved')),
       h('button', { class: 'alt', onclick: () => { Object.assign(D, { edit: x.id, editName: x.name, err: '', msg: '' }); renderModal(); } }, t('renameCat')),
-      // Exportera: servern skickar filen som en nedladdning, så sidan står kvar.
+      // Export: the server sends the file as a download, so the page stays.
       h('a', { class: 'btn alt', href: `/api/sparade/export?id=${encodeURIComponent(x.id)}`, download: true }, t('exportRound')),
       confirmBtn(`del.${x.id}`, t('delCat'), t('delCatSure'), async () => { if (await savedCall('/api/sparade/delete', { id: x.id })) openSaved(t('deletedRound')); }, renderModal));
   };
-  // Importera: filen läses här och skickas som JSON till servern, som kontrollerar allt.
+  // Import: the file is read here and sent as JSON to the server, which checks everything.
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: (e) => importFile(e.target) });
   return h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('savedRounds') },
     h('h2', null, items ? t('savedTitle', items.length, D.max) : t('savedRounds')),
@@ -247,9 +247,9 @@ async function importFile(input) {
   const msg = [t('imported', r.saved.name), r.added > 0 && t('importedOwn', r.added), r.swapped > 0 && t('importedSwapped', r.swapped), r.dropped > 0 && t('importedDropped', r.dropped)];
   return openSaved(msg.filter(Boolean).join(' '));
 }
-// En knapp i Byt omgång eller Fler inställningar, med en nyckel så att fokus kan stå kvar när rutan ritas om.
+// A button in "Byt omgång" or "Fler inställningar", with a key so focus can stay when the box is redrawn.
 function keep(key, el) { el.setAttribute('data-k', key); keyed.set(key, el); return el; }
-// Omgångens namn: engelska stort och svenska under, när TV:n har engelska.
+// The round's name: English large and Swedish below, when the TV is set to English.
 const named = (b) => both(b.name, b.name_en, true);
 function roundsDlg() {
   return h('div', { class: 'dialog rounds', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('changeRound') },
@@ -258,14 +258,14 @@ function roundsDlg() {
       onclick: () => { act('pick', { b: i }); closeDlg(); } }, named(b)[0], named(b)[1] && h('small', { class: 'other' }, named(b)[1]), b.played && h('small', null, t('played')))))),
     h('div', { class: 'row' }, keep('close', h('button', { type: 'button', class: 'alt', onclick: closeDlg }, t('close')))));
 }
-// Fler inställningar: sällan använda återställningar, var och en med bekräftelse i två steg. Rutan stängs när man bekräftat.
+// "Fler inställningar": rarely used resets, each with a two-step confirmation. The box closes once you have confirmed.
 function menuDlg() {
   const done = (fn) => () => { closeDlg(); fn(); };
   const items = [
     st.boards.some((b) => b.played) && keep('unplay', confirmBtn('unplay', t('unplay'), t('unplaySure'), done(() => act('unplay')), renderModal)),
     keep('wipe', confirmBtn('wipe', t('wipe'), t('wipeSure'), done(() => act('wipe')), renderModal)),
   ].filter(Boolean);
-  // En bekräftelse vars knapp försvann (omgångarna glömdes från värdens mobil) gäller inte längre.
+  // A confirmation whose button disappeared (the rounds were forgotten from the host's phone) no longer applies.
   if (MENU_CONFIRMS.includes(confirming) && !keyed.has(confirming)) confirming = null;
   return h('div', { class: 'dialog menu', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('moreSettings') },
     h('h2', null, t('moreSettings')), h('div', { class: 'items' }, items),
@@ -276,7 +276,7 @@ function renderModal() {
   if (!dlg) { modal.replaceChildren(); keyed = new Map(); return; }
   if (LIVE.includes(dlg.mode)) {
     if (!st) return;
-    // Samma knapp har fokus efter omritningen. Första gången: den valda omgången, eller första knappen.
+    // The same button has focus after the redraw. The first time: the picked round, or the first button.
     const a = document.activeElement, had = a && a.getAttribute && a.getAttribute('data-k');
     keyed = new Map();
     modal.replaceChildren(dlg.mode === 'rounds' ? roundsDlg() : menuDlg());
@@ -303,7 +303,7 @@ function joinCards(lobby) {
       h('ul', null, st.players.map((p) => h('li', { class: `c${p.color}${p.online ? '' : ' off'}` }, h('span', null, p.name),
         lobby && h('button', { class: 'x', 'aria-label': t('remove', p.name), onclick: () => act('kick', { id: p.id }) }, '×')))),
       h('p', null, t(!st.hasHost ? 'noHost' : st.hostOnline ? 'hostReady' : 'hostOff')),
-      // Värdens mobil är borta: så kommer värden tillbaka.
+      // The host's phone is gone: this is how the host comes back.
       st.hasHost && !st.hostOnline && h('p', { class: 'hint' }, t('hostOffHint'))));
 }
 function lobby() {
@@ -311,13 +311,13 @@ function lobby() {
   return h('div', { class: 'lobby' }, h('h1', null, 'Frågekampen'),
     h('div', { class: 'topright' }, lang()),
     joinCards(true),
-    // En rad med den valda omgången. Alla omgångar finns i rutan Byt omgång.
+    // A row with the picked round. All rounds are in the "Byt omgång" box.
     h('div', { class: 'roundline' },
       h('p', null, h('span', { class: 'label' }, t('roundNow')), ' ', h('b', null, main), other && h('small', { class: 'other' }, other)),
       h('button', { type: 'button', class: 'change', 'aria-haspopup': 'dialog', onclick: () => openDlg('rounds', 'change') }, t('changeRound')),
-      // En slumpad eller vald omgång som är vald och inte redan sparad kan sparas.
+      // A random or picked round that is picked and not already saved can be saved.
       chosen.random && !chosen.saved && h('button', { type: 'button', class: 'save', onclick: openSave }, t('saveRound'))),
-    // Skapa en egen: mindre knappar under omgången. Kategoriväljaren och redigeraren är egna sidor på datorn.
+    // "Skapa en egen": smaller buttons below the round. The category picker and the editor are separate pages on the computer.
     h('div', { class: 'makeown' }, h('span', { class: 'label' }, t('makeOwn')),
       h('button', { type: 'button', class: 'random', onclick: () => act('random') }, t('randomAgain')),
       h('a', { class: 'btn', href: '/tv/kategorier' }, t('pickTitle')),
@@ -328,22 +328,22 @@ function lobby() {
     h('div', { class: 'starts' },
       h('button', { class: 'go', disabled: !ready, onclick: () => act('start', { intro: true }) }, ready ? t('startWith', loc(chosen.name, chosen.name_en)) : st.hasHost ? t('needTwo') : t('needHost')),
       ready && h('button', { class: 'alt', onclick: () => act('start') }, t('startWithout'))),
-    // Nere till vänster: stäng av och byt värdmobil (två steg), och resten av inställningarna i en ruta.
+    // Bottom left: shut down and change host phone (two steps), and the rest of the settings in a box.
     h('div', { class: 'resets' },
-      // Stänger av servern (sparar först). Mac-appen har inget fönster att stänga, så det är så man slutar.
+      // Shuts down the server (saves first). The Mac app has no window to close, so this is how you quit.
       confirmBtn('quit', t('quitGame'), t('quitSure'), quitGame),
-      // Byt värd mellan spel: den gamla värdmobilen släpps och en ny värd-QR visas i lobbyn.
+      // Change host between games: the old host phone is released and a new host QR is shown in the lobby.
       st.hasHost && confirmBtn('host', t('swapHost'), t('swapHostSure'), () => act('newhost')),
       h('button', { type: 'button', class: 'more', 'aria-haspopup': 'dialog', onclick: () => openDlg('menu', 'more') }, t('moreSettings'))),
     musicBtn());
 }
-// Genomgången: en bild i taget, stor text.
+// The walkthrough: one slide at a time, large text.
 function intro() {
   const I = st.intro;
   return h('div', { class: 'intro' }, h('p', { class: 'meta' }, t('howWePlay', I.step + 1, I.count)), h('h1', null, tx(I, 'title')),
     h('ul', null, tx(I, 'lines').map((x) => h('li', null, x))));
 }
-// Övningstavlan: riktiga kategorier, tomma rutor och en enda ruta med Övning i mitten.
+// The practice board: real categories, empty cells and a single cell with "Övning" in the middle.
 const trialAt = () => [Math.floor((st.cats.length - 1) / 2), 2];
 function practice() {
   const [pc, pr] = trialAt();
@@ -357,25 +357,25 @@ function board() {
   const grid = h('div', { class: 'board' }, st.cats.map((name, c) => h('div', { class: 'col' }, tw('h2', null, name, st.cats_en[c]),
     [0, 1, 2, 3, 4].map((r) => {
       const used = st.used.includes(`${c},${r}`), w = used && byId(st.won[`${c},${r}`]);
-      // Besvarade rutor får vinnarens färg och namn.
+      // Answered cells get the winner's colour and name.
       return h('button', { class: 'door' + (used ? ' used' : '') + (w ? ` won c${w.color}` : ''), disabled: used, 'aria-label': `${loc(name, st.cats_en[c])} ${(r + 1) * 100}${w ? `, ${w.name}` : ''}`,
         onclick: () => act('select', { c, r }) }, w ? h('em', null, w.name) : used ? '' : h('span', null, (r + 1) * 100));
     }))));
-  // Efter genomgången syns en rad tills första rutan väljs.
+  // After the walkthrough a line is shown until the first cell is picked.
   return st.fresh ? h('div', { class: 'boardwrap' }, h('p', { class: 'banner' }, t('forReal')), grid) : grid;
 }
-// Hur länge TV:n visar den stora skylten när en ruta med dubbla poäng väljs.
+// How long the TV shows the big sign when a double-points cell is picked.
 const SPLASH_MS = 2500;
-// Läget som syns: knapparna lyser på servertiden, även om servern inte hunnit säga det än.
+// The visible state: the buttons light up at the server time, even if the server hasn't said so yet.
 const shown = () => (st.phase === 'countdown' && lit(st) ? 'open' : st.phase);
 const names = (ids) => ids.map((id) => byId(id).name);
-// De som delar förstaplatsen, i sina färger.
+// Those sharing first place, in their colours.
 const tiedNames = () => h('ul', { class: 'tied' }, st.tie.ids.map((id) => { const x = byId(id); return h('li', { class: `c${x.color}` }, x.name); }));
 function splash(k) {
   return h('div', { class: 'splash' }, h('p', { class: 'big' }, t('doubleSplash')), h('p', { class: 'val' }, t('pointsN', k.value)));
 }
-// Alla som tryckte i en öppning: insamlingen snabbast först, sedan de som kom fram efter insamlingen,
-// sist de som tryckte för tidigt. Så ser alla varför någon vann. Varje rad är [spelare, tid eller null, klass, märken].
+// Everyone who pressed in an opening: the collection fastest first, then those who arrived after the collection,
+// last those who pressed too early. That way everyone sees why someone won. Each row is [player, time or null, class, badges].
 function pressRows(o) {
   const race = o.race || [], late = o.late || [], early = o.earlyIds || [], best = race.length ? race[0].rt : null;
   const tags = (x, more) => [...more, early.includes(x.id) && t('earlyFirst')].filter(Boolean);
@@ -396,11 +396,11 @@ function presses(k) {
       return h('li', { class: `c${p.color}${cls}` }, h('span', null, p.name), x.rt !== undefined && h('b', null, t('react', x.rt)),
         marks.map((m) => h('small', null, m)));
     })),
-    // Förra öppningen, mindre, efter ett fel svar.
+    // The previous opening, smaller, after a wrong answer.
     before.length > 0 && h('p', { class: 'prev' }, `${t('prevOpening')}: `,
       before.map(([x]) => `${byId(x.id).name} ${x.rt !== undefined ? t('react', x.rt) : t('tooEarlyTag')}`).join(' · ')));
 }
-// Lika snabba: vilka som gör om det. Tiderna som var lika står under, som förra öppningen.
+// Equally fast: who is redoing it. The times that were equal are shown below, as the previous opening.
 function rerace(ids) {
   const xs = ids.map(byId).filter(Boolean);
   return h('div', { class: 'rerace' }, h('p', { class: 'heat' }, t('deadHeat')),
@@ -409,7 +409,7 @@ function rerace(ids) {
 }
 function answerClock(hit) {
   const done = timeLeft(st) <= 0, key = `${st.clue.at}.${st.clue.opening}`;
-  // De sista fem sekunderna: en klocka som tickar (tick, tack) en gång per sekund, som i slutfrågan.
+  // The last five seconds: a clock that ticks (tick, tock) once per second, as in the final question.
   const tickTock = (n) => { if (!done && n >= 1 && n <= 5) once(`tk.${key}.${n}`, () => tone([n % 2 ? 2500 : 1800], 0.03, 'square')); };
   const left = countdown(st, tickTock, { zero: true, onZero: () => { if (done) return; once(`up.${key}`, () => tone([220, 0, 220, 0, 165], 0.18, 'square')); render(); } });
   return h('div', { class: `answer c${hit.color}${done ? ' up' : ''}` }, h('span', { class: 'who' }, hit.name),
@@ -428,7 +428,7 @@ function clue() {
   if (p === 'reveal' && k.tb) status = k.result === 'correct' ? t('tieRight', hit.name) : t(st.tie.left ? 'tieAgain' : 'tieNoneLeft');
   else if (p === 'reveal') status = k.result === 'correct' ? t('rightTo', k.value, hit.name) : k.result === 'timeout' ? t('timeUp') : t('noPoints');
   if (p === 'reveal' && k.practice) status += t('resetAfter');
-  // Skiljefrågan har rubriken och namnen i stället för kategori och poäng.
+  // The tiebreaker has the heading and the names instead of category and points.
   const meta = !k.tb && h('p', { class: 'meta' }, t('points', tx(k, 'cat'), k.value));
   return h('div', { class: `clue ${p}${teamCls}${k.tb ? ' tb' : ''}` },
     k.practice && h('p', { class: 'trial' }, t('trial')),
@@ -445,19 +445,19 @@ function clue() {
     (p === 'buzzed' || p === 'reveal' || rr) && presses(k),
     status && h('p', { class: 'status' }, status));
 }
-// Skiljefrågan: vilka som delar förstaplatsen.
+// The tiebreaker: who shares first place.
 function tiebreak() {
   const top = byId(st.tie.ids[0]);
   return h('div', { class: 'fin tie' }, h('h1', null, t('tiebreak')), tiedNames(),
     h('p', { class: 'cat' }, t('tiedOn', names(st.tie.ids), score(top.score))), h('p', { class: 'rules' }, t('tieRule')));
 }
 
-// Slutfrågan
+// The final question
 const hostQr = () => !st.hasHost && h('div', { class: 'join small' }, qrCard(t('newHost'), t('newHostText'), st.hostLink, 'hostcard'));
-// dbl: de som får dubbelt betalt får ett märke ×2 vid namnet.
+// dbl: those paid double get a ×2 badge by their name.
 const ticks = (ids, yes, no, dbl = []) => h('ul', { class: 'ticks' }, st.players.map((p) => h('li', { class: `c${p.color}${ids.includes(p.id) ? ' done' : ''}${p.online ? '' : ' off'}` },
   h('span', null, p.name, dbl.includes(p.id) && h('em', { class: 'x2', title: t('doubleTag') }, '×2')), h('small', null, ids.includes(p.id) ? yes : p.online ? no : t('offline')))));
-// Vilka som får dubbelt betalt för rätt svar i slutfrågan (ikappregeln).
+// Who gets paid double for a correct answer in the final question (the catch-up rule).
 const behindLine = () => {
   const xs = (st.fin.behind || []).map(byId).filter(Boolean);
   return xs.length > 0 && h('p', { class: 'dblpay' }, t('doublePay', xs.map((x) => x.name)));
@@ -467,7 +467,7 @@ function finalBet() {
     h('ul', { class: 'rules' }, h('li', null, t('finRule1')), h('li', null, t('finRule2')), h('li', null, t('finRule3')), h('li', null, t('finRule4'))),
     behindLine(), ticks(st.fin.betIds, t('hasBet'), t('betting'), st.fin.behind), hostQr());
 }
-// Rubriken och frågan, som de flesta lägen i slutfrågan börjar med.
+// The heading and the question, which most states of the final question start with.
 const finHead = (F) => [h('p', { class: 'meta' }, t('finalCat', tx(F, 'cat'))), tw('p', 'q', F.q, F.q_en)];
 function finalAnswer() {
   return h('div', { class: 'fin' }, finHead(st.fin),
@@ -477,7 +477,7 @@ function finalAnswer() {
 function finalJudge() {
   return h('div', { class: 'fin' }, finHead(st.fin), h('p', { class: 'status' }, t('hostJudging')), hostQr());
 }
-// Poängen räknas upp eller ner, men bara första gången steget visas.
+// The scores count up or down, but only the first time the step is shown.
 function rollScore(el, from, to) {
   const key = `${st.seq}`;
   if (counted === key || from === to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = score(to); return; }
@@ -515,23 +515,23 @@ function end() {
   const won = st.tie && st.tie.winner;
   return h('div', { class: 'final' }, h('h1', null, title, won && h('small', { class: 'tiewon' }, t('wonTie'))), chart(ranks));
 }
-// SVG, så att höjderna blir attribut och inte inline-stil.
+// SVG, so the heights become attributes and not inline style.
 function svg(tag, props, ...kids) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
   for (const [k, v] of Object.entries(props || {})) if (v !== undefined && v !== null && v !== false) el.setAttribute(k, v);
   el.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
   return el;
 }
-// Slutställningen som staplar från en nollinje: plus växer uppåt, minus sjunker nedåt, med poängen vid stapelns ände.
-// Namnet står på andra sidan nollinjen. Den som har lägst under noll får en ledsen min.
+// The final standings as bars from a zero line: plus grows upward, minus sinks downward, with the score at the end of the bar.
+// The name is on the other side of the zero line. Whoever is lowest below zero gets a sad face.
 function chart(ranks) {
   const W = 180, BAR = 112, H = 640, rows = ranks.map((r) => ({ ...r, p: byId(r.id) })).filter((r) => r.p);
   const pts = rows.map((r) => r.p.score), hi = Math.max(0, ...pts), lo = Math.max(0, ...pts.map((x) => -x));
-  // Plats ovanför för poängen och nedanför för poängen och minen.
+  // Room above for the score and below for the score and the face.
   const top = 80, bottom = lo ? 140 : 80, unit = hi + lo ? (H - top - bottom) / (hi + lo) : 0;
   const y0 = hi + lo ? top + hi * unit : H - bottom;
   const worst = lo ? Math.min(...pts) : null;
-  // Långa namn trycks ihop så att de inte går in i grannens kolumn.
+  // Long names are squeezed so they don't run into the neighbouring column.
   const fit = (s) => (s.length > 8 ? { textLength: W - 14, lengthAdjust: 'spacingAndGlyphs' } : {});
   const cols = rows.map(({ p, place }, i) => {
     const s = p.score, up = s >= 0, cx = i * W + W / 2, len = s ? Math.max(10, Math.abs(s) * unit) : 0, end = up ? y0 - len : y0 + len;
@@ -558,7 +558,7 @@ function controls() {
   if (p === 'practice') out.push(b(t('skipPractice'), () => act('skippractice')));
   if (p === 'tiebreak') out.push(b(t('showTieQ'), () => act('next')));
   if (p === 'clue') out.push(b(t('openButtons'), () => act('open')));
-  // Värdens mobil är borta: då kan datorn döma.
+  // The host's phone is gone: then the computer can judge.
   if (p === 'buzzed' && !st.hostOnline) out.push(b(t('wrong'), () => act('judge', { ok: false })), b(t('right'), () => act('judge', { ok: true })));
   if (['clue', 'countdown', 'open', 'buzzed'].includes(p)) out.push(b(t('showA'), () => act('reveal')));
   if (p === 'reveal' && st.clue.tb) out.push(b(t(st.tie.winner ? 'showWinner' : st.tie.left ? 'nextTie' : 'shareWin'), () => act('next')));
@@ -580,25 +580,25 @@ function render() {
   if (!st || st.role !== 'tv') return;
   const p = st.phase;
   if (p !== 'board') showQr = false;
-  // Rutorna hör till lobbyn. Byt omgång och inställningarna följer det nya läget.
+  // The boxes belong to the lobby. "Byt omgång" and the settings follow the new state.
   if (p !== 'lobby' && dlg) closeDlg();
   app.replaceChildren((VIEWS[p] || clue)());
   if (dlg && LIVE.includes(dlg.mode)) renderModal();
-  // Tidslinjen räknas mot serverns tid, så den går lika på alla skärmar.
+  // The timeline is counted against the server's time, so it runs the same on all screens.
   const line = app.querySelector('.timer');
   if (line) {
     const total = Number(line.getAttribute('data-total')), left = Math.max(0, Number(line.getAttribute('data-to')) - serverNow());
     line.querySelector('i').animate([{ transform: `scaleX(${Math.min(1, left / total)})` }, { transform: 'scaleX(0)' }], { duration: Math.max(1, left), fill: 'forwards' });
   }
-  // Ljudet när knapparna tänds spelas på servertiden, inte när meddelandet kommer.
+  // The sound when the buttons light up plays at the server time, not when the message arrives.
   const k = st.clue;
   if (k && shown() === 'open' && prev) once(`open.${k.at}.${k.opening}`, () => tone([880], 0.12));
-  // Rita om när knapparna tänds och när skylten för dubbla poäng ska bort.
+  // Redraw when the buttons light up and when the double-points sign should go away.
   wakeAt(render, k && k.openAt, k && k.double && st.phase === 'clue' && k.at + SPLASH_MS);
   bar.hidden = p === 'lobby';
   if (p === 'lobby') return;
-  // Under skiljefrågan är de som inte delar förstaplatsen nedtonade.
-  // Under ett omtag är de som inte var lika snabba också nedtonade.
+  // During the tiebreaker those not sharing first place are dimmed.
+  // During a retake those who weren't equally fast are dimmed too.
   const out = (x) => (st.clue && st.clue.locked.includes(x.id) && p !== 'reveal') || (st.tie && p !== 'end' && !st.tie.ids.includes(x.id))
     || (st.clue && st.clue.rerace && !st.clue.rerace.includes(x.id));
   bar.replaceChildren(h('div', { class: 'scores' }, st.players.map((x) => h('div', {

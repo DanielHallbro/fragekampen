@@ -1,16 +1,16 @@
 'use strict';
-// Kategoriväljaren, på datorn som kör spelet: välj upp till sex kategorier, slumpa resten och skapa en omgång.
-// Omgången skapas av spelet (åtgärden build) och blir vald i lobbyn. Sidan får bara namn och antal, inga frågor.
-// Egna kategorier (own: true) står sist och märks med Egen. De fungerar som de andra.
+// The category picker, on the computer running the game: pick up to six categories, randomise the rest and create a round.
+// The round is created by the game (the build action) and becomes the picked one in the lobby. The page only gets names and counts, no questions.
+// Own categories (own: true) come last and are marked "Egen". They work like the others.
 const app = document.querySelector('.desk .app');
 const SLOTS = 6;
 const AUDS = [['', 'audAny'], ['alla', 'audAlla'], ['ung', 'audUng'], ['äldre', 'audOld']];
-// data = svaret från /api/kategorier. msg är en funktion, så att texten följer med när språket byts.
+// data = the answer from /api/kategorier. msg is a function, so the text follows along when the language changes.
 let data = null, chosen = [], search = '', aud = '', own = false, msg = null, busy = false;
 let listEl = null, sideEl = null, filterEl = null, searchEl = null;
 const catOf = (id) => data.cats.find((c) => c.id === id);
 const counts = (c) => c.n[`${aud}|${own ? 1 : 0}`];
-// Poängen på de nivåer som saknar frågor, t.ex. [200, 400].
+// The points of the levels that lack questions, e.g. [200, 400].
 const gapsOf = (c) => counts(c).map((n, i) => (n ? 0 : (i + 1) * 100)).filter(Boolean);
 const nameOf = (c) => loc(c.sv, c.en);
 
@@ -27,7 +27,7 @@ function add(id) {
 }
 function remove(id) { chosen = chosen.filter((x) => x !== id); msg = null; renderAll(); }
 function moveUp(i) { [chosen[i - 1], chosen[i]] = [chosen[i], chosen[i - 1]]; renderSide(); }
-// Fyller de tomma platserna med slumpade kategorier som har frågor på alla nivåer med filtret.
+// Fills the empty slots with random categories that have questions at all levels with the filter.
 function rest() {
   const pool = data.cats.filter((c) => !chosen.includes(c.id) && !gapsOf(c).length).map((c) => c.id);
   if (!pool.length) { msg = () => t('noMoreCats'); renderSide(); return; }
@@ -43,7 +43,7 @@ async function load() {
   chosen = chosen.filter((id) => data.cats.some((c) => c.id === id));
   return true;
 }
-// Spelet skapar omgången. Lyckas det går sidan tillbaka till lobbyn, där omgången är vald.
+// The game creates the round. If that works, the page goes back to the lobby, where the round is picked.
 async function create() {
   if (!chosen.length) { msg = () => t('pickOne'); renderSide(); return; }
   busy = true; msg = null; renderSide();
@@ -85,7 +85,7 @@ function renderSide() {
         h('span', null, nameOf(c), c.own && h('em', { class: 'ownmark' }, t('ownMark'))), gap.length > 0 && h('small', null, t('catMissing', gap.join(', '))), h('i', { 'aria-hidden': 'true' }, '×')),
       i > 0 && h('button', { class: 'up', 'aria-label': t('moveUp', nameOf(c)), onclick: () => moveUp(i) }, '▲'));
   };
-  // replaceChildren tar inte bort false och null som h() gör.
+  // replaceChildren doesn't remove false and null the way h() does.
   sideEl.replaceChildren(...[h('h2', null, t('yourRound')),
     h('ol', { class: 'slotlist' }, Array.from({ length: SLOTS }, (_, i) => slot(chosen[i], i))),
     h('div', { class: 'acts' },
@@ -97,7 +97,7 @@ function renderSide() {
     msg && h('p', { class: 'notice', role: 'status' }, msg())].filter(Boolean));
 }
 function renderAll() { renderFilters(); renderList(); renderSide(); }
-// Sidans ram byggs en gång (och när språket byts), så att sökrutan behåller fokus medan listan ritas om.
+// The page's frame is built once (and when the language changes), so the search box keeps focus while the list is redrawn.
 function skeleton() {
   searchEl = h('input', { type: 'search', class: 'search', placeholder: t('searchCats'), 'aria-label': t('searchCats'), autocomplete: 'off',
     oninput: (e) => { search = e.target.value; renderList(); },

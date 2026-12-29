@@ -1,11 +1,11 @@
 'use strict';
-// Startkoden i den packade appen. tools/build.js lägger den först i paketet och byter __FK_SOURCES__ mot källkoden
-// för server.js, game.js, bank.js, egna.js, history.js, platform.js, questions*.js och bank/*.js.
-// Körs inte med node server.js.
+// The startup code in the packaged app. tools/build.js puts it first in the package and replaces __FK_SOURCES__ with the source code
+// for server.js, game.js, bank.js, egna.js, history.js, platform.js, questions*.js and bank/*.js.
+// Not run with node server.js.
 //
-// I en Single Executable Application kan require bara läsa Nodes egna moduler. Den här filen ger varje inbyggd
-// fil ett eget require som hittar de andra inbyggda filerna i en låtsasmapp (ROOT), och som kan läsa filer på
-// disken för användarens egen questions.js i ~/Frågekampen. Sidorna i public/ och licenserna är SEA-assets.
+// In a Single Executable Application, require can only load Node's own modules. This file gives each built-in
+// file its own require that finds the other built-in files in a fake folder (ROOT), and that can read files on
+// disk for the user's own questions.js in ~/Frågekampen. The pages in public/ and the licenses are SEA assets.
 const path = require('node:path');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -14,12 +14,12 @@ const { isBuiltin } = require('node:module');
 const nativeRequire = require;
 
 const SOURCES = __FK_SOURCES__;
-// Låtsasmappen som de inbyggda filerna ligger i. Den finns inte på disken.
+// The fake folder the built-in files are in. It doesn't exist on disk.
 const ROOT = path.resolve(path.sep, 'fragekampen-inbyggd');
 const WRAP = ['exports', 'require', 'module', '__filename', '__dirname'];
 const cache = new Map();
 
-// Sökvägen inuti ROOT med / som avgränsare, '' för ROOT själv, eller null om den ligger utanför.
+// The path inside ROOT with / as separator, '' for ROOT itself, or null if it is outside.
 function inside(abs) {
   const r = path.relative(ROOT, abs);
   if (r === '') return '';
@@ -62,9 +62,9 @@ function makeRequire(from) {
     const abs = path.resolve(dir, id);
     const key = embeddedKey(abs);
     if (key) return loadEmbedded(key);
-    // En fil på disken: användarens egen questions.js och det den läser.
+    // A file on disk: the user's own questions.js and what it loads.
     for (const f of [abs, `${abs}.js`]) if (isFile(f)) return load(f, () => fs.readFileSync(f, 'utf8'));
-    // Saknas en fil bredvid användarens questions.js tas den inbyggda, t.ex. ./questions-expat.js.
+    // If a file next to the user's questions.js is missing, the built-in one is used, e.g. ./questions-expat.js.
     if (fromDisk && !path.isAbsolute(id)) {
       const k = embeddedKey(path.resolve(ROOT, id));
       if (k) return loadEmbedded(k);
@@ -75,10 +75,10 @@ function makeRequire(from) {
   };
 }
 
-// Det som server.js får av require('fragekampen:embedded').
+// What server.js gets from require('fragekampen:embedded').
 const API = {
   root: ROOT,
-  // Som fs.readdirSync, men för de inbyggda mapparna (bank/).
+  // Like fs.readdirSync, but for the built-in folders (bank/).
   readdir(dir) {
     const r = inside(path.resolve(dir));
     if (r === null) return fs.readdirSync(dir);
@@ -87,7 +87,7 @@ const API = {
     if (!names.length) { const e = new Error(`Mappen ${dir} finns inte i den packade appen.`); e.code = 'ENOENT'; throw e; }
     return names.sort();
   },
-  // En fil från public/ eller licenses/ som Buffer.
+  // A file from public/ or licenses/ as a Buffer.
   asset(name) { return Buffer.from(sea.getAsset(name)); },
 };
 
