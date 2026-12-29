@@ -208,7 +208,7 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
    - the final's ticking, and the answer timer's last-5-seconds tick;
    - the negative bars on the end screen;
    - the picker's column alignment, fixed twice from screenshots (a fixed 19em name column); confirm it looks right.
-8. **Tidy up the TV lobby: done 2026-12-29** (see "TV lobby" under Architecture): one round line with a "Byt omgång" popup, a visible "Skapa en egen:" row, and bottom left "Stäng av spelet", "Byt värdmobil" and a "Fler inställningar" popup for the two resets. A first version hid the tools behind a ⚙ icon; the user rejected that (non-technical players won't press an icon). Not yet seen on a real TV. The original notes: The README screenshot was replaced with the new lobby.
+8. **Tidy up the TV lobby: done 2026-12-29** (see "TV lobby" under Architecture): one round line with a "Byt omgång" popup, a visible "Skapa en egen:" row, and bottom left "Stäng av spelet", "Byt värdmobil" and a "Fler inställningar" popup for the two resets. A first version hid the tools behind a ⚙ icon; the user rejected that (non-technical players won't press an icon). Not yet seen on a real TV. The README screenshot was replaced with the new lobby. The original notes:
    - Seven round buttons in one row (Omgång 1–5, Extra, Slumpad omgång), and two more coming with the New Year's rounds, plus a second row of four dashed buttons (Slumpa en ny omgång, Välj kategorier, Egna frågor, Sparade omgångar). Too many equal-weight choices.
    - "Slumpad omgång" next to "Slumpa en ny omgång" is confusing.
    - Footer: three small buttons on the left (Byt värdmobil, Börja om helt, Stäng av spelet), the big start button in the middle, "Spela musik" alone on the right.
