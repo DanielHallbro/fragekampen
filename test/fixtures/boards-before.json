@@ -1843,6 +1843,745 @@
   ]
  },
  {
+  "name": "Nyårsafton 1",
+  "name_en": "New Year's Eve 1",
+  "categories": [
+   {
+    "name": "Nyår i Sverige",
+    "name_en": "New Year's in Sweden",
+    "clues": [
+     {
+      "q": "Vad ropar man till varandra vid tolvslaget på nyårsafton, när man skålar?",
+      "a": "Gott nytt år",
+      "accept": "Gott nytt år!, Gott nytt, Happy New Year",
+      "fact": "Att vaka in det nya året är en ganska ny sed i Sverige. Den spreds från överklassen under 1800-talet.",
+      "q_en": "What do Swedes shout to each other at the stroke of midnight on New Year's Eve, as they toast?",
+      "a_en": "Happy New Year",
+      "accept_en": "Gott nytt år, Happy New Year!",
+      "fact_en": "Staying up to see in the new year is a fairly recent custom in Sweden. It spread from the upper classes during the 1800s."
+     },
+     {
+      "q": "Vad kallas de sänkta priserna i butikerna under dagarna mellan jul och nyår?",
+      "a": "Mellandagsrea",
+      "accept": "Mellandagsrean, Mellandagsreor, Rea, Mellandagsförsäljning",
+      "fact": "Trots namnet börjar många butiker rean redan på juldagen eller annandagen, och den kan hålla på långt in i januari.",
+      "q_en": "What is the Swedish name for the shop sales held in the days between Christmas and New Year?",
+      "a_en": "Mellandagsrea",
+      "accept_en": "Boxing Day sale, Christmas sale, Sale, Mellandagsrean",
+      "fact_en": "Despite the name, many shops start the sale on Christmas Day or Boxing Day, and it can run well into January."
+     },
+     {
+      "q": "Vilka fyrverkeripjäser blev förbjudna att sälja till allmänheten i Sverige 2003?",
+      "a": "Smällare",
+      "accept": "Smällarna, Kinapuffar, Kinapuff, Kinesiska smällare, Puffar, Ryssar",
+      "fact": "Huvudskälet var att knallen kan ge hörselskador. Förbudet skulle egentligen ha börjat gälla redan 2001, men fyrverkeriföretagen överklagade.",
+      "q_en": "Which fireworks were banned from sale to the public in Sweden in 2003?",
+      "a_en": "Firecrackers",
+      "accept_en": "Firecracker, Bangers, Smällare, Chinese firecrackers",
+      "fact_en": "The main reason was that the bang can damage hearing. The ban was meant to start back in 2001, but fireworks companies appealed."
+     },
+     {
+      "q": "Vilken organisation gick Sverige med i på en nyårsdag, efter ett knappt ja i en folkomröstning?",
+      "a": "EU",
+      "accept": "Europeiska unionen, Europeiska Unionen, EU:s, Den europeiska unionen",
+      "fact": "Finland och Österrike gick med samma dag. Norge röstade också om saken samma höst, men sa nej.",
+      "q_en": "Which organisation did Sweden join on a New Year's Day, after a narrow yes in a referendum?",
+      "a_en": "The EU",
+      "accept_en": "EU, European Union, The European Union",
+      "fact_en": "Finland and Austria joined on the same day. Norway also voted that autumn, but said no."
+     },
+     {
+      "q": "Vilken metall smälte man förr på nyårsafton och hällde i vatten, för att spå framtiden i formen?",
+      "a": "Tenn",
+      "accept": "Bly, Tennet, Blyet, Tennstöpning, Blystöpning, Stöpa tenn",
+      "fact": "Både tenn och bly har använts. I Finland är tennstöpning fortfarande typiskt för nyår, och formerna betyder pengar, resor, lycka eller giftermål.",
+      "q_en": "Which metal did people once melt on New Year's Eve and pour into water, to read the future in its shape?",
+      "a_en": "Tin",
+      "accept_en": "Lead, Pewter, Tenn",
+      "fact_en": "Both tin and lead have been used. In Finland, tin casting is still typical of New Year, and the shapes stand for money, travel, happiness or marriage."
+     }
+    ]
+   },
+   {
+    "name": "Festlåtar",
+    "name_en": "Party songs",
+    "clues": [
+     {
+      "q": "Vilken ABBA-låt spelas ofta vid tolvslaget och har en nyårshälsning som titel?",
+      "a": "Happy New Year",
+      "accept": "Happy New Year!, Felicidad",
+      "fact": "Arbetsnamnet var \"Daddy Don't Get Drunk on Christmas Day\". I Vietnam spelas låten fortfarande ofta kring nyår och vid Tet.",
+      "q_en": "Which ABBA song is often played at midnight and has a New Year's greeting as its title?",
+      "a_en": "Happy New Year",
+      "accept_en": "Happy New Year!, Felicidad",
+      "fact_en": "Its working title was \"Daddy Don't Get Drunk on Christmas Day\". In Vietnam it is still often played around New Year and at Tet."
+     },
+     {
+      "q": "Till vilken Village People-låt formar man fyra bokstäver med armarna på dansgolvet?",
+      "a": "YMCA",
+      "accept": "Y.M.C.A., Y M C A",
+      "fact": "Dansen föddes av ett missförstånd i amerikansk TV: bandet klappade med armarna över huvudet, och publiken trodde att det var ett Y.",
+      "q_en": "To which Village People song do you form four letters with your arms on the dance floor?",
+      "a_en": "YMCA",
+      "accept_en": "Y.M.C.A., Y M C A",
+      "fact_en": "The dance was born of a misunderstanding on American TV: the band clapped with their arms above their heads, and the audience took it for a Y."
+     },
+     {
+      "q": "Vilken Boney M-hit handlar om en mystisk helbrägdagörare vid den ryske tsarens hov?",
+      "a": "Rasputin",
+      "accept": "Ra Ra Rasputin",
+      "fact": "Låten fick ett nytt liv 2021, när en dans från spelet Just Dance blev viral på Tiktok.",
+      "q_en": "Which Boney M. hit is about a mysterious faith healer at the Russian tsar's court?",
+      "a_en": "Rasputin",
+      "accept_en": "Ra Ra Rasputin",
+      "fact_en": "The song got a new lease of life in 2021, when a dance from the game Just Dance went viral on TikTok."
+     },
+     {
+      "q": "Vem sjöng 90-talshitarna \"Hello Afrika\", \"It's My Life\" och \"Sing Hallelujah!\"?",
+      "a": "Dr. Alban",
+      "accept": "Dr Alban, Doktor Alban, Alban, Alban Nwapa",
+      "fact": "Han är utbildad tandläkare och jobbade två år i Uppsala innan musiken tog över. Han startade sedan sitt eget skivbolag, Dr. Records.",
+      "q_en": "Who sang the 1990s hits \"Hello Afrika\", \"It's My Life\" and \"Sing Hallelujah!\"?",
+      "a_en": "Dr. Alban",
+      "accept_en": "Dr Alban, Doctor Alban, Alban",
+      "fact_en": "He is a qualified dentist and worked for two years in Uppsala before music took over. He later started his own record label, Dr. Records."
+     },
+     {
+      "q": "Vilken svensk grupp gjorde 90-talets festhit \"Cotton Eye Joe\"?",
+      "a": "Rednex",
+      "accept": "Rednex Band, Red Nex",
+      "fact": "Låten gjordes på ungefär fyra timmar och blev etta i minst elva länder, i Norge i hela 15 veckor.",
+      "q_en": "Which Swedish group made the 1990s party hit \"Cotton Eye Joe\"?",
+      "a_en": "Rednex",
+      "accept_en": "Rednex Band, Red Nex",
+      "fact_en": "The song was made in about four hours and went to number one in at least eleven countries, for 15 weeks in Norway."
+     }
+    ]
+   },
+   {
+    "name": "Året 2026",
+    "name_en": "The year 2026",
+    "clues": [
+     {
+      "q": "Vilket land vann fotbolls-VM 2026 efter 1–0 mot Argentina i finalen?",
+      "a": "Spanien",
+      "accept": "Spain",
+      "fact": "Ferran Torres gjorde målet först i förlängningen. Spanien blev därmed första landet att samtidigt vara regerande världsmästare för både herrar och damer.",
+      "q_en": "Which country won the 2026 football World Cup, beating Argentina 1–0 in the final?",
+      "a_en": "Spain",
+      "accept_en": "Spanien",
+      "fact_en": "Ferran Torres only scored in extra time. That made Spain the first country to hold the men's and the women's world titles at the same time."
+     },
+     {
+      "q": "Vilken artist, tidigare rösten bakom Fröken Snusk, vann Melodifestivalen 2026 med låten My System?",
+      "a": "Felicia",
+      "accept": "Felicia Eriksson",
+      "fact": "Hon var sjuk med feber under finalveckan och behöll masken på trots spekulationer om motsatsen. Den bär hon för att slippa elaka kommentarer om sitt utseende.",
+      "q_en": "Which artist, formerly the voice behind Fröken Snusk, won Melodifestivalen 2026 with the song My System?",
+      "a_en": "Felicia",
+      "accept_en": "Felicia Eriksson",
+      "fact_en": "She had a fever during the week of the final and kept her mask on despite speculation that she would remove it. She wears it to avoid nasty comments about her looks."
+     },
+     {
+      "q": "Vilken svensk skidåkerska vann OS-guld i både skiathlon och tio kilometer fristil 2026? Vi vill ha båda namnen.",
+      "a": "Frida Karlsson",
+      "fact": "På tian vann hon med 46 sekunder före Ebba Andersson. Hon tackade norrmannen Johannes Høsflot Klæbo för tips om hur hon skulle lägga upp tempot.",
+      "q_en": "Which Swedish skier won Olympic gold in both the skiathlon and the 10 km freestyle in 2026? We want both names.",
+      "a_en": "Frida Karlsson",
+      "fact_en": "In the 10 km she won by 46 seconds ahead of Ebba Andersson. She thanked Norway's Johannes Høsflot Klæbo for advice on how to pace the race."
+     },
+     {
+      "q": "Babyapan Punch i en japansk djurpark blev världskänd 2026 när han klamrade sig fast vid ett gosedjur. Vilket företag kom gosedjuret från?",
+      "a": "IKEA",
+      "accept": "Ikea, Ikeas, Ikéa",
+      "fact": "Gosedjuret var orangutangen Djungelskog, som han fått av skötarna sedan mamman stött bort honom. Punch dog i december, bara drygt ett år gammal.",
+      "q_en": "Baby monkey Punch at a Japanese zoo went viral in 2026 clinging to a soft toy. Which company made the toy?",
+      "a_en": "IKEA",
+      "accept_en": "Ikea",
+      "fact_en": "The toy was the Djungelskog orangutan, which keepers gave him after his mother rejected him. Punch died in December, only just over a year old."
+     },
+     {
+      "q": "Vilket land vann Eurovision 2026 med låten Bangaranga?",
+      "a": "Bulgarien",
+      "accept": "Bulgaria",
+      "fact": "Det var landets första seger någonsin. Låten sjöngs av DARA, som egentligen heter Darina Nikolaeva Yotova.",
+      "q_en": "Which country won Eurovision 2026 with the song Bangaranga?",
+      "a_en": "Bulgaria",
+      "accept_en": "Bulgarien",
+      "fact_en": "It was the country's first win ever. The song was sung by DARA, whose real name is Darina Nikolaeva Yotova."
+     }
+    ]
+   },
+   {
+    "name": "Geografi",
+    "name_en": "Geography",
+    "clues": [
+     {
+      "q": "Vilken huvudstad ligger vid Öresund, mitt emot Malmö?",
+      "a": "Köpenhamn",
+      "accept": "København, Kobenhavn, Copenhagen",
+      "fact": "Namnet kommer från fornnordiskans Kaupmannahǫfn, köpmännens hamn. Det visar att staden började som en handelsplats vid havet.",
+      "q_en": "Which capital city lies on the Øresund strait, opposite Malmö?",
+      "a_en": "Copenhagen",
+      "accept_en": "Köpenhamn, København",
+      "fact_en": "The name comes from Old Norse Kaupmannahǫfn, the merchants' harbour. It shows the city began as a trading place by the sea."
+     },
+     {
+      "q": "I vilken bergskedja ligger både Mont Blanc och Matterhorn?",
+      "a": "Alperna",
+      "accept": "Alpen, Alps, Alpernas",
+      "fact": "Åtta länder har del av Alperna. Liechtenstein är det enda som ligger helt och hållet i bergskedjan.",
+      "q_en": "In which mountain range are both Mont Blanc and the Matterhorn?",
+      "a_en": "The Alps",
+      "accept_en": "Alps, Alperna",
+      "fact_en": "Eight countries have a share of the Alps. Liechtenstein is the only one that lies entirely within the range."
+     },
+     {
+      "q": "Vilket sydamerikanskt land är en lång och smal remsa mellan Anderna och Stilla havet?",
+      "a": "Chile",
+      "fact": "Landet är ungefär 430 mil långt, lika långt som från Moskva till Madrid.",
+      "q_en": "Which South American country is a long, narrow strip between the Andes and the Pacific?",
+      "a_en": "Chile",
+      "fact_en": "The country is about 4,300 km long, roughly the distance from Moscow to Madrid."
+     },
+     {
+      "q": "Vilket land har flest invånare i Afrika?",
+      "a": "Nigeria",
+      "fact": "Över 240 miljoner bor där. Största staden är Lagos, men huvudstaden är Abuja.",
+      "q_en": "Which country has the largest population in Africa?",
+      "a_en": "Nigeria",
+      "fact_en": "More than 240 million people live there. The largest city is Lagos, but the capital is Abuja."
+     },
+     {
+      "q": "Vilken är Europas längsta flod?",
+      "a": "Volga",
+      "accept": "Volgan, Wolga",
+      "fact": "Floden mynnar inte i något hav utan i Kaspiska havet, som är en insjö. Ryssarna kallar den Moder Volga.",
+      "q_en": "Which is the longest river in Europe?",
+      "a_en": "The Volga",
+      "accept_en": "Volga",
+      "fact_en": "It doesn't reach an ocean but ends in the Caspian Sea, which is a lake. Russians call it Mother Volga."
+     }
+    ]
+   },
+   {
+    "name": "Mat och dryck",
+    "name_en": "Food & drink",
+    "clues": [
+     {
+      "q": "Vilka röda bär blir sylt som vi äter till köttbullar och pannkakor?",
+      "a": "Lingon",
+      "accept": "Lingonsylt, Lingonbär",
+      "fact": "Lingon innehåller mycket bensoesyra, ett naturligt konserveringsmedel. Därför håller lingonsylt länge även med lite socker.",
+      "q_en": "Which red berries make the jam Swedes eat with meatballs and pancakes?",
+      "a_en": "Lingonberries",
+      "accept_en": "Lingonberry, Lingon, Cowberries",
+      "fact_en": "Lingonberries are rich in benzoic acid, a natural preservative. That's why the jam keeps well even with little sugar."
+     },
+     {
+      "q": "Strömming kallas fisken när den fångas i Östersjön. Vad heter den annars?",
+      "a": "Sill",
+      "accept": "Sillen, Atlantsill",
+      "fact": "Strömmingen är mindre än västkustens sill: som vuxen 14–16 centimeter, mot 25–30. Den har också färre ryggkotor.",
+      "q_en": "In the Baltic, Swedes call this fish strömming. What is it called otherwise?",
+      "a_en": "Herring",
+      "accept_en": "Sill, Baltic herring",
+      "fact_en": "Baltic herring is smaller than West Coast herring: 14–16 centimetres as an adult, against 25–30. It also has fewer vertebrae."
+     },
+     {
+      "q": "Vilket katalanskt mousserande vin görs på samma sätt som champagne?",
+      "a": "Cava",
+      "fact": "Ungefär 95 procent görs i Penedès i Katalonien. Det får inte längre säljas under namnet champagne, eftersom det namnet är skyddat.",
+      "q_en": "Which Catalan sparkling wine is made the same way as champagne?",
+      "a_en": "Cava",
+      "fact_en": "About 95 per cent is made in Penedès in Catalonia. It may no longer be sold under the name champagne, since that name is protected."
+     },
+     {
+      "q": "Vilken krydda ger currypulver dess gula färg?",
+      "a": "Gurkmeja",
+      "accept": "Gurkmejan, Kurkuma, Turmeric",
+      "fact": "Gurkmeja är släkt med ingefära. Som livsmedelsfärg heter den E100 och färgar bland annat en del senap gul.",
+      "q_en": "Which spice gives curry powder its yellow colour?",
+      "a_en": "Turmeric",
+      "accept_en": "Gurkmeja, Curcuma",
+      "fact_en": "Turmeric belongs to the ginger family. As a food colouring it is E100 and turns some mustards yellow."
+     },
+     {
+      "q": "Vad heter den syrliga, tunna vätska som blir kvar när man gör smör av grädde?",
+      "a": "Kärnmjölk",
+      "accept": "Kärnmjölken, Karnmjolk",
+      "fact": "Den har under en procent fett men mycket fosfolipider, som gör den emulgerande. Därför är den vanlig i bakrecept.",
+      "q_en": "What is the thin, sour liquid left over when cream is made into butter called?",
+      "a_en": "Buttermilk",
+      "accept_en": "Kärnmjölk",
+      "fact_en": "It has under one per cent fat but plenty of phospholipids, which make it an emulsifier. That's why it is common in baking recipes."
+     }
+    ]
+   },
+   {
+    "name": "Djur och natur",
+    "name_en": "Animals & nature",
+    "clues": [
+     {
+      "q": "Vilket australiskt djur hoppar fram och bär sin unge i en pung på magen?",
+      "a": "Känguru",
+      "accept": "Kängurun, Kängurur",
+      "fact": "En nyfödd kängurunge är inte större än en böna. Den kryper själv upp i pungen och stannar där i månader.",
+      "q_en": "Which Australian animal hops along and carries its young in a pouch on its belly?",
+      "a_en": "Kangaroo",
+      "accept_en": "Kangaroos, Känguru",
+      "fact_en": "A newborn kangaroo, a joey, is no bigger than a bean. It crawls into the pouch by itself and stays there for months."
+     },
+     {
+      "q": "Vilket stort kattdjur i Asien har orange päls med svarta ränder?",
+      "a": "Tiger",
+      "accept": "Tigern, Tigrar, Bengalisk tiger",
+      "fact": "Inga två tigrar har samma randmönster. Varje tiger har sitt eget, ungefär som ett fingeravtryck.",
+      "q_en": "Which big cat in Asia has orange fur with black stripes?",
+      "a_en": "Tiger",
+      "accept_en": "Tigers, Bengal tiger",
+      "fact_en": "No two tigers have the same stripe pattern. Each one has its own, rather like a fingerprint."
+     },
+     {
+      "q": "Vilken fågel lägger sina ägg i andra fåglars bon och låter dem föda upp ungen?",
+      "a": "Gök",
+      "accept": "Göken, Gökar",
+      "fact": "Enligt folktron avslöjade riktningen på årets första gökrop hur året skulle bli: södergök är dödergök, västergök är bästergök, östergök är tröstergök och norrgök är sorggök.",
+      "q_en": "Which bird lays its eggs in other birds' nests and lets them raise the chick?",
+      "a_en": "Cuckoo",
+      "accept_en": "The cuckoo, Gök",
+      "fact_en": "Swedish folklore held that the direction of the year's first cuckoo call foretold the year: from the south meant death, the west good luck, the east comfort and the north sorrow."
+     },
+     {
+      "q": "Vilket barrträd fäller sina barr varje vinter, som ett lövträd?",
+      "a": "Lärk",
+      "accept": "Lärkträd, Lärken, Lärkträdet",
+      "fact": "Barren gulnar innan de faller. Kärnveden står bra emot röta, så virket är eftertraktat att bygga med.",
+      "q_en": "Which conifer sheds its needles every winter, like a deciduous tree?",
+      "a_en": "Larch",
+      "accept_en": "Larch tree, Lärk",
+      "fact_en": "The needles turn yellow before they fall. The heartwood resists rot well, so the timber is prized for building."
+     },
+     {
+      "q": "Vilken rovfågel räknas som världens snabbaste djur när den störtdyker efter byte?",
+      "a": "Pilgrimsfalk",
+      "accept": "Pilgrimsfalken, Vandringsfalk",
+      "fact": "Uppgifter om över 300 km/h i störtdyk finns, men det högsta säkert uppmätta är 184 km/h. Den häckar gärna på skyskrapor.",
+      "q_en": "Which bird of prey counts as the world's fastest animal when it dives after prey?",
+      "a_en": "Peregrine falcon",
+      "accept_en": "Peregrine, Pilgrimsfalk",
+      "fact_en": "Claims of over 300 km/h in a dive exist, but the highest reliably measured is 184 km/h. It happily nests on skyscrapers."
+     }
+    ]
+   }
+  ],
+  "final": {
+   "q": "Vilken fransk munk sägs felaktigt ha uppfunnit champagnen och har gett namn åt ett lyxmärke?",
+   "a": "Dom Pérignon",
+   "accept": "Dom Perignon, Pérignon, Perignon, Pierre Pérignon, Pierre Perignon, Dom Perrignon",
+   "fact": "Han försökte tvärtom hindra vinet från att börja bubbla i flaskan, eftersom flaskorna då kunde explodera. Citatet \"jag dricker stjärnor\" kommer troligen från en reklam långt efter hans död.",
+   "q_en": "Which French monk is wrongly said to have invented champagne and gave his name to a luxury brand?",
+   "a_en": "Dom Pérignon",
+   "accept_en": "Dom Perignon, Pérignon, Perignon, Pierre Pérignon, Pierre Perignon",
+   "fact_en": "He actually tried to stop the wine from starting to fizz in the bottle, since the bottles could then explode. The quote \"I am tasting the stars\" probably comes from an advert long after his death.",
+   "cat": "Bubbel",
+   "cat_en": "Bubbly"
+  },
+  "tiebreak": [
+   {
+    "q": "Vilket namn har namnsdag på nyårsafton i den svenska almanackan?",
+    "a": "Sylvester",
+    "accept": "Silvester",
+    "fact": "Namnet hedrar påven Silvester I, som dog den 31 december år 335, och har stått på dagen sedan gammalt.",
+    "q_en": "Whose name day falls on New Year's Eve in the Swedish almanac?",
+    "a_en": "Sylvester",
+    "accept_en": "Silvester",
+    "fact_en": "The name honours Pope Sylvester I, who died on 31 December 335, and has been on that day since time out of mind."
+   },
+   {
+    "q": "Vilket stjärntecken har den som föds på nyårsdagen?",
+    "a": "Stenbocken",
+    "accept": "Stenbock, Capricornus",
+    "fact": "Stenbocken gäller från den 21 december till den 20 januari och följs av Vattumannen.",
+    "q_en": "Which star sign does someone born on New Year's Day have?",
+    "a_en": "Capricorn",
+    "accept_en": "Capricornus, Stenbocken",
+    "fact_en": "Capricorn runs from 21 December to 20 January and is followed by Aquarius."
+   }
+  ]
+ },
+ {
+  "name": "Nyårsafton 2",
+  "name_en": "New Year's Eve 2",
+  "categories": [
+   {
+    "name": "Tolvslaget",
+    "name_en": "The stroke of midnight",
+    "clues": [
+     {
+      "q": "Vad kallas det när man vid tolvslaget lovar att sluta röka eller börja träna?",
+      "a": "Nyårslöfte",
+      "accept": "Nyårslöften, Nyårslöftet, Löfte",
+      "fact": "Det äldsta kända belägget för ordet nyårslöfte är från Aftonbladet 1944. Själva seden sägs komma från USA.",
+      "q_en": "What is it called when you promise at midnight to quit smoking or start exercising?",
+      "a_en": "New Year's resolution",
+      "accept_en": "Resolution, Resolutions, Nyårslöfte",
+      "fact_en": "The oldest known use of the Swedish word is in the newspaper Aftonbladet in 1944. The custom itself is said to come from the USA."
+     },
+     {
+      "q": "Vilken sorts fyrverkeri på pinne kräver sedan 2019 utbildning och tillstånd i Sverige?",
+      "a": "Raketer",
+      "accept": "Raket, Raketer på pinne, Fyrverkeriraketer, Pinnraketer",
+      "fact": "Före förbudet hade nästan fyra av tio som fick sjukhusvård för fyrverkeriskador skadats av raketer. Utbildningen för tillståndet kostar 15 000–20 000 kronor.",
+      "q_en": "Which kind of firework on a stick has required training and a permit in Sweden since 2019?",
+      "a_en": "Rockets",
+      "accept_en": "Rocket, Stick rockets, Raketer",
+      "fact_en": "Before the ban, almost four in ten people treated in hospital for firework injuries had been hurt by rockets. The training for the permit costs 15,000–20,000 kronor."
+     },
+     {
+      "q": "Vem kan man ringa på 90 510 för att få höra exakt tid?",
+      "a": "Fröken Ur",
+      "accept": "Fröken ur, Frökenur",
+      "fact": "Fröken Urs korta pip kallas hennes hicka. Det kommer 20 millisekunder för tidigt, för att väga upp fördröjningen i nätet.",
+      "q_en": "Who can Swedes call on 90 510 to hear the exact time?",
+      "a_en": "Fröken Ur",
+      "accept_en": "Miss Clock, The speaking clock, Speaking clock",
+      "fact_en": "Fröken Ur's short beep is nicknamed her hiccup. It comes 20 milliseconds early, to make up for the delay in the network."
+     },
+     {
+      "q": "Vad kallas en champagneflaska som rymmer dubbelt så mycket som en vanlig flaska?",
+      "a": "Magnum",
+      "accept": "Magnumflaska, Magnumbutelj, Magnumflaskan",
+      "fact": "Ännu större flaskor har ofta bibliska namn, som Methusalem efter Bibelns äldsta man och Nebukadnessar efter Babylons kung.",
+      "q_en": "What is a champagne bottle holding twice as much as a standard bottle called?",
+      "a_en": "Magnum",
+      "accept_en": "Magnum bottle",
+      "fact_en": "Even bigger bottles often have biblical names, such as Methuselah after the Bible's oldest man and Nebuchadnezzar after the king of Babylon."
+     },
+     {
+      "q": "Vilken metall ger fyrverkerier deras blå färg?",
+      "a": "Koppar",
+      "accept": "Kopparsalt, Kopparklorid",
+      "fact": "Blått är den svåraste färgen att få till i fyrverkerier. En djup blå anses vara ett tecken på en skicklig pyrotekniker.",
+      "q_en": "Which metal gives fireworks their blue colour?",
+      "a_en": "Copper",
+      "accept_en": "Copper salt, Copper chloride, Koppar",
+      "fact_en": "Blue is the hardest firework colour to get right. A deep blue is seen as the mark of a skilled pyrotechnician."
+     }
+    ]
+   },
+   {
+    "name": "Nyår på film och TV",
+    "name_en": "New Year's on film & TV",
+    "clues": [
+     {
+      "q": "Vilken engelskspråkig sketch om en 90-årsmiddag och en allt fullare butler visar SVT varje nyårsafton?",
+      "a": "Grevinnan och betjänten",
+      "accept": "Dinner for One, Grevinnan & betjänten",
+      "fact": "SVT har visat den varje nyårsafton sedan 1976, utom 2004 efter tsunamin. Enligt Guinness är det världens mest repriserade TV-program.",
+      "q_en": "Which English-language sketch about a 90th birthday dinner and an ever drunker butler does Swedish TV show every New Year's Eve?",
+      "a_en": "Dinner for One",
+      "accept_en": "Grevinnan och betjänten, The 90th Birthday",
+      "fact_en": "SVT has shown it every New Year's Eve since 1976, except in 2004 after the tsunami. Guinness calls it the most repeated TV programme in the world."
+     },
+     {
+      "q": "Vilken nästan stum engelsk klant, med en nalle som bästa vän, ställer till nyårsfest för två trötta kompisar?",
+      "a": "Mr Bean",
+      "accept": "Mr. Bean, Bean",
+      "fact": "Gästerna ställer fram hans klocka till tolv för att kunna smita till festen hos grannen. Bean ligger redan i sängen när det riktiga tolvslaget kommer.",
+      "q_en": "Which almost silent English bungler, whose best friend is a teddy bear, throws a New Year's party for two bored friends?",
+      "a_en": "Mr Bean",
+      "accept_en": "Mr. Bean, Bean",
+      "fact_en": "The guests set his clock forward to midnight so they can slip off to the party next door. Bean is already in bed when the real midnight comes."
+     },
+     {
+      "q": "Vilken romantisk komedi slutar med att Billy Crystal springer till Meg Ryan på en nyårsfest?",
+      "a": "När Harry träffade Sally",
+      "accept": "When Harry Met Sally, När Harry mötte Sally",
+      "fact": "Repliken \"I'll have what she's having\" var Billy Crystals idé. Kvinnan som säger den är regissören Rob Reiners mamma.",
+      "q_en": "Which romantic comedy ends with Billy Crystal running to Meg Ryan at a New Year's Eve party?",
+      "a_en": "When Harry Met Sally",
+      "accept_en": "When Harry Met Sally..., När Harry träffade Sally",
+      "fact_en": "The line \"I'll have what she's having\" was Billy Crystal's idea. The woman who says it is director Rob Reiner's mother."
+     },
+     {
+      "q": "Vilken film med Anthony Andrews i titelrollen har visats i svensk TV på nyårsdagen varje år sedan 90-talet?",
+      "a": "Ivanhoe",
+      "accept": "Ivanhoe - riddaren av Lejonhjärta",
+      "fact": "Filmen gick på SVT fram till 2002 och sedan på TV3. Sam Neill, som spelar skurken, har sagt att han är förvånad över hur populär den är i Sverige.",
+      "q_en": "Which film with Anthony Andrews in the title role has been shown on Swedish TV on New Year's Day every year since the 1990s?",
+      "a_en": "Ivanhoe",
+      "fact_en": "The film ran on SVT until 2002 and then on TV3. Sam Neill, who plays the villain, has said he is surprised by how popular it is in Sweden."
+     },
+     {
+      "q": "I vilken film firar huvudpersonen nyår i New York med sitt förra befäl, som har förlorat benen i kriget?",
+      "a": "Forrest Gump",
+      "fact": "I löparscenerna springer ofta Tom Hanks bror Jim i hans ställe, och flickan på skolbussen som inte vill att Forrest sätter sig är Hanks dotter.",
+      "q_en": "In which film does the hero spend New Year's Eve in New York with his former commanding officer, who lost his legs in the war?",
+      "a_en": "Forrest Gump",
+      "fact_en": "In many running scenes Tom Hanks's brother Jim runs in his place, and the girl on the school bus who won't let Forrest sit down is Hanks's daughter."
+     }
+    ]
+   },
+   {
+    "name": "Historia",
+    "name_en": "History",
+    "clues": [
+     {
+      "q": "Vilken brittisk drottning satt på tronen i över 70 år?",
+      "a": "Elizabeth II",
+      "accept": "Elizabeth, Elisabet, Elisabet II, Drottning Elizabeth, Elizabeth den andra",
+      "fact": "Hon var på resa i Kenya när hennes pappa dog, och blev alltså drottning långt hemifrån.",
+      "q_en": "Which British queen sat on the throne for more than 70 years?",
+      "a_en": "Elizabeth II",
+      "accept_en": "Elizabeth, Queen Elizabeth, Elizabeth the Second",
+      "fact_en": "She was travelling in Kenya when her father died, so she became queen far from home."
+     },
+     {
+      "q": "Vilket land skickade upp Sputnik, den första konstgjorda satelliten runt jorden?",
+      "a": "Sovjetunionen",
+      "accept": "Sovjet, Sovjetunionens, SSSR, USSR",
+      "fact": "Sputnik var en metallkula på drygt en halv meter som sände ett pipande radioljud. Radioamatörer över hela världen kunde lyssna på det.",
+      "q_en": "Which country launched Sputnik, the first artificial satellite to orbit the Earth?",
+      "a_en": "The Soviet Union",
+      "accept_en": "Soviet Union, USSR, Sovjetunionen",
+      "fact_en": "Sputnik was a metal ball just over half a metre across that sent out a beeping radio signal. Radio amateurs all over the world could listen in."
+     },
+     {
+      "q": "Vad kallas perioden av spänning mellan öst och väst, som ofta sägs ha tagit slut när Berlinmuren föll?",
+      "a": "Kalla kriget",
+      "accept": "Det kalla kriget, Kalla kriget, Kallt krig",
+      "fact": "Namnet syftar på att konflikten aldrig blev het: supermakterna drabbade aldrig samman i direkta strider. USA:s rymdförsvarsplan kallades Stjärnornas krig.",
+      "q_en": "What is the period of tension between East and West called, often said to have ended when the Berlin Wall fell?",
+      "a_en": "The Cold War",
+      "accept_en": "Cold War, Kalla kriget",
+      "fact_en": "The name refers to the conflict never turning hot: the superpowers never fought each other directly. The US space defence plan was nicknamed Star Wars."
+     },
+     {
+      "q": "Vad hette det största av Columbus tre fartyg på hans första resa till Amerika?",
+      "a": "Santa María",
+      "accept": "Santa Maria, La Santa María, La Santa Maria",
+      "fact": "Skeppet gick på grund på juldagen. Av virket byggde Columbus ett fort som han döpte till La Navidad, julen.",
+      "q_en": "What was the largest of Columbus's three ships on his first voyage to America called?",
+      "a_en": "Santa María",
+      "accept_en": "Santa Maria, La Santa María",
+      "fact_en": "The ship ran aground on Christmas Day. Columbus used its timbers to build a fort he named La Navidad, Christmas."
+     },
+     {
+      "q": "Vilken brittisk befälhavare besegrade Napoleon i slaget vid Waterloo?",
+      "a": "Wellington",
+      "accept": "Hertigen av Wellington, Arthur Wellesley, Wellesley, Duke of Wellington",
+      "fact": "Han kallades Järnhertigen och blev senare Storbritanniens premiärminister. Napoleon skickades till ön Sankt Helena, där han dog.",
+      "q_en": "Which British commander defeated Napoleon at the Battle of Waterloo?",
+      "a_en": "The Duke of Wellington",
+      "accept_en": "Wellington, Arthur Wellesley, Wellesley, Duke of Wellington",
+      "fact_en": "He was nicknamed the Iron Duke and later became British prime minister. Napoleon was sent to the island of Saint Helena, where he died."
+     }
+    ]
+   },
+   {
+    "name": "Sport och spel",
+    "name_en": "Sports & games",
+    "clues": [
+     {
+      "q": "I vilket spel kastar man tre små pilar mot en rund tavla på väggen?",
+      "a": "Dart",
+      "accept": "Darts, Pilkastning",
+      "fact": "Högsta möjliga poäng med tre pilar är 180, alltså tre träffar i trippel-20. Mitten kallas bull's eye.",
+      "q_en": "In which game do you throw three small arrows at a round board on the wall?",
+      "a_en": "Darts",
+      "accept_en": "Dart",
+      "fact_en": "The highest possible score with three darts is 180, which means three hits in treble 20. The centre is called the bull's eye."
+     },
+     {
+      "q": "I vilken vintersport tävlar systrarna Hanna och Elvira Öberg från Norrbotten?",
+      "a": "Skidskytte",
+      "accept": "Biathlon",
+      "fact": "Systrarna var båda med i det svenska stafettlag som tog OS-guld i Peking 2022.",
+      "q_en": "In which winter sport do the sisters Hanna and Elvira Öberg from Norrbotten compete?",
+      "a_en": "Biathlon",
+      "accept_en": "Skidskytte",
+      "fact_en": "Both sisters were in the Swedish relay team that won Olympic gold in Beijing in 2022."
+     },
+     {
+      "q": "Vilket stort travlopp körs på Solvalla sista söndagen i maj, med försök och final samma dag?",
+      "a": "Elitloppet",
+      "accept": "Elitlopp, Solvallas elitlopp",
+      "fact": "Finalen körs bara ett par timmar efter försöken. Stig H. Johansson har vunnit loppet flest gånger som kusk, sex gånger.",
+      "q_en": "Which big trotting race is held at Solvalla on the last Sunday in May, with heats and final on the same day?",
+      "a_en": "Elitloppet",
+      "accept_en": "Elitlopp, Elite Race",
+      "fact_en": "The final is raced only a couple of hours after the heats. Stig H. Johansson has won it most often as a driver, six times."
+     },
+     {
+      "q": "Vilket svenskt fotbollslag vann UEFA-cupen två gånger på 1980-talet?",
+      "a": "IFK Göteborg",
+      "accept": "IFK Gbg, Blåvitt, Göteborg",
+      "fact": "IFK blev först av alla svenska klubbar med en europeisk titel. Klubben äter pyttipanna, \"guldpytt\", bara när den vunnit Allsvenskan.",
+      "q_en": "Which Swedish football club won the UEFA Cup twice in the 1980s?",
+      "a_en": "IFK Göteborg",
+      "accept_en": "IFK Gothenburg, Gothenburg, Göteborg, Blåvitt",
+      "fact_en": "IFK became the first Swedish club to win a European title. The club only eats pyttipanna, \"golden hash\", after winning the Allsvenskan league."
+     },
+     {
+      "q": "Vad kallas priset som Svenska Dagbladet delar ut för årets främsta svenska idrottsprestation?",
+      "a": "Bragdguldet",
+      "accept": "Bragdguld, Bragdmedaljen, Svenska Dagbladets guldmedalj, SvD:s guldmedalj, SvD-guldet",
+      "fact": "Ingen kan få det mer än två gånger. Thomas Wassberg vägrade i många år ta emot sitt, eftersom han tyckte att Sven-Åke Lundbäck förtjänade det mer.",
+      "q_en": "What is the prize Svenska Dagbladet awards for the year's greatest Swedish sporting achievement called?",
+      "a_en": "Bragdguldet",
+      "accept_en": "Bragdguld, Svenska Dagbladet Gold Medal, SvD Gold Medal",
+      "fact_en": "Nobody can win it more than twice. Thomas Wassberg refused his for many years, because he felt that Sven-Åke Lundbäck deserved it more."
+     }
+    ]
+   },
+   {
+    "name": "Kändisar",
+    "name_en": "Famous people",
+    "clues": [
+     {
+      "q": "Jag föddes i Heidelberg, växte delvis upp i Brasilien och blev Sveriges drottning. Vem är jag?",
+      "a": "Drottning Silvia",
+      "accept": "Silvia, Silvia Sommerlath, Sommerlath",
+      "fact": "Hon träffade kungen när hon jobbade som värdinna vid OS i München 1972. Hon talar sju språk, svenskt teckenspråk inräknat.",
+      "q_en": "I was born in Heidelberg, grew up partly in Brazil and became Queen of Sweden. Who am I?",
+      "a_en": "Queen Silvia",
+      "accept_en": "Silvia, Silvia Sommerlath, Drottning Silvia",
+      "fact_en": "She met the king while working as a hostess at the 1972 Munich Olympics. She speaks seven languages, counting Swedish Sign Language."
+     },
+     {
+      "q": "Jag kom femma i Idol, vann Let's Dance och vann sedan Eurovision med \"Heroes\". Vem är jag?",
+      "a": "Måns Zelmerlöw",
+      "accept": "Måns, Zelmerlöw, Mans Zelmerlow",
+      "fact": "Han ledde Allsång på Skansen i tre somrar och var sedan programledare för nästa års Eurovision, tillsammans med Petra Mede.",
+      "q_en": "I came fifth in Idol, won Let's Dance and later won Eurovision with \"Heroes\". Who am I?",
+      "a_en": "Måns Zelmerlöw",
+      "accept_en": "Mans Zelmerlow, Måns, Zelmerlöw",
+      "fact_en": "He hosted Allsång på Skansen for three summers, and went on to co-host the next year's Eurovision with Petra Mede."
+     },
+     {
+      "q": "Jag var pilot i flygvapnet och blev den första människan i rymden. Vem är jag?",
+      "a": "Jurij Gagarin",
+      "accept": "Gagarin, Juri Gagarin, Yuri Gagarin",
+      "fact": "Färden gick ett varv runt jorden och tog under två timmar. Några år senare satt han på läktaren vid SM-finalen i bandy på Stockholms stadion.",
+      "q_en": "I was an air force pilot and became the first human in space. Who am I?",
+      "a_en": "Yuri Gagarin",
+      "accept_en": "Gagarin, Yury Gagarin, Jurij Gagarin",
+      "fact_en": "The flight went once around the Earth and took under two hours. A few years later he watched the Swedish bandy final at Stockholm Olympic Stadium."
+     },
+     {
+      "q": "Jag är språkvetare och komiker och har lett \"Värsta språket\" och \"Svenska dialektmysterier\" i SVT. Vem är jag? Båda namnen.",
+      "a": "Fredrik Lindström",
+      "accept": "Fredrik Lindstrom",
+      "fact": "Han är också domare i På spåret sedan 2009. Som ung spelade han trummor i hårdrocksbandet Crystal Pride.",
+      "q_en": "I'm a linguist and comedian and have hosted \"Värsta språket\" and \"Svenska dialektmysterier\" on SVT. Who am I? Both names.",
+      "a_en": "Fredrik Lindström",
+      "accept_en": "Fredrik Lindstrom",
+      "fact_en": "He has also been the judge on På spåret since 2009. As a young man he played drums in the heavy metal band Crystal Pride."
+     },
+     {
+      "q": "Jag byggde ett världsimperium av tändstickor. Efter min död i Paris kraschade allt. Vem är jag? Båda namnen.",
+      "a": "Ivar Kreuger",
+      "accept": "Ivar Krüger, Ivar Kroger, Ivar Kröger",
+      "fact": "Som mest hade hans koncern omkring 250 fabriker i 43 länder. Filmen Citizen Kane sägs delvis vara inspirerad av hans liv.",
+      "q_en": "I built a world empire on matches. After my death in Paris it all collapsed. Who am I? Full name.",
+      "a_en": "Ivar Kreuger",
+      "accept_en": "Ivar Krüger, Ivar Kroger",
+      "fact_en": "At its peak his group had about 250 factories in 43 countries. The film Citizen Kane is said to be partly inspired by his life."
+     }
+    ]
+   },
+   {
+    "name": "Sverige",
+    "name_en": "Sweden",
+    "clues": [
+     {
+      "q": "Vilket rödmålat trädjur från Dalarna har blivit en symbol för hela Sverige?",
+      "a": "Dalahäst",
+      "accept": "Dalahästen, Dalahästar, Dalahast, Trähäst",
+      "fact": "En jättelik dalahäst stod vid Sveriges paviljong på världsutställningen i New York 1939. I november 2026 fick den EU:s skydd, så äkta dalahästar måste göras i Dalarna.",
+      "q_en": "Which red-painted wooden animal from Dalarna has become a symbol of all of Sweden?",
+      "a_en": "The Dala horse",
+      "accept_en": "Dala horse, Dalahäst, Dalecarlian horse, Wooden horse",
+      "fact_en": "A giant Dala horse stood by Sweden's pavilion at the 1939 New York World's Fair. In November 2026 it got EU protection, so genuine Dala horses must be made in Dalarna."
+     },
+     {
+      "q": "Vad heter förbindelsen mellan Skåne och Danmark, där tv-serien Bron börjar med ett lik?",
+      "a": "Öresundsbron",
+      "accept": "Öresundsförbindelsen, Öresundsbroen, Oresundsbron",
+      "fact": "Den sista biten är inte bro utan tunnel, eftersom en hög bro hade stört flyget vid Kastrup. Bro och tunnel möts på den konstgjorda ön Pepparholm.",
+      "q_en": "What is the link between Skåne and Denmark called, where the TV series The Bridge opens with a body?",
+      "a_en": "The Øresund Bridge",
+      "accept_en": "Öresund Bridge, Oresund Bridge, Øresundsbron, Öresundsbron",
+      "fact_en": "The last stretch is a tunnel, not a bridge, since a tall bridge would have disturbed flights at Kastrup. Bridge and tunnel meet on the man-made island of Pepparholm."
+     },
+     {
+      "q": "I vilken stad ligger Sveriges äldsta universitet?",
+      "a": "Uppsala",
+      "fact": "Universitetet är Nordens äldsta. I biblioteket Carolina Rediviva förvaras Silverbibeln, krigsbyte från Prag.",
+      "q_en": "In which city is Sweden's oldest university?",
+      "a_en": "Uppsala",
+      "fact_en": "It is the oldest university in the Nordic countries. The library Carolina Rediviva keeps the Silver Bible, taken as war booty from Prague."
+     },
+     {
+      "q": "Vilken skådespelare läste dikten Nyårsklockan på Skansen i tv varje nyårsafton i början av 2000-talet?",
+      "a": "Jan Malmsjö",
+      "accept": "Malmsjö, Malmsjo, Jan Malmsjo",
+      "fact": "Han läste den 13 år i rad. Dikten är Edvard Fredins fria översättning av britten Alfred Tennysons \"Ring Out, Wild Bells\" och har lästs på Skansen sedan 1890-talet.",
+      "q_en": "Which actor read the poem Nyårsklockan at Skansen on TV every New Year's Eve in the early 2000s?",
+      "a_en": "Jan Malmsjö",
+      "accept_en": "Malmsjö, Malmsjo, Jan Malmsjo",
+      "fact_en": "He read it 13 years in a row. The poem is Edvard Fredin's free translation of Alfred Tennyson's \"Ring Out, Wild Bells\" and has been read at Skansen since the 1890s."
+     },
+     {
+      "q": "Vad heter Sveriges sydligaste udde, vid ett fiskeläge öster om Trelleborg?",
+      "a": "Smygehuk",
+      "accept": "Smyge, Smygehuks fyr",
+      "fact": "Fågelvägen till Treriksröset i norr är drygt 157 mil. Fyren från 1883 släcktes på 1970-talet men tändes igen 2001.",
+      "q_en": "What is Sweden's southernmost cape called, at a fishing village east of Trelleborg?",
+      "a_en": "Smygehuk",
+      "accept_en": "Smyge",
+      "fact_en": "As the crow flies it is about 1,572 km to Treriksröset in the far north. The lighthouse from 1883 went dark in the 1970s but was relit in 2001."
+     }
+    ]
+   }
+  ],
+  "final": {
+   "q": "Vilken stjärna står nästan stilla på natthimlen medan de andra vrider sig runt den, och visar var norr ligger?",
+   "a": "Polstjärnan",
+   "accept": "Polstjärna, Nordstjärnan, Polaris, Polarstjärnan",
+   "fact": "Den är bara den 48:e ljusstarkaste stjärnan på himlen. Den har varit en svensk kunglig symbol sedan 1600-talet, bland annat i Nordstjärneorden.",
+   "q_en": "Which star stands almost still in the night sky while the others turn around it, and shows where north is?",
+   "a_en": "The North Star",
+   "accept_en": "North Star, Polaris, Pole Star, Polstjärnan",
+   "fact_en": "It is only the 48th brightest star in the sky. It has been a Swedish royal symbol since the 1600s, through the Order of the Polar Star.",
+   "cat": "Vinternatten",
+   "cat_en": "The winter night"
+  },
+  "tiebreak": [
+   {
+    "q": "Vad kallas den extra sekund som ibland lagts till vid nyår, för att klockan ska hänga med jordens rotation?",
+    "a": "Skottsekund",
+    "accept": "Skottsekunden, Skottsekunder",
+    "fact": "Den senaste lades in den 31 december 2016, och då fick en minut 61 sekunder. Hösten 2026 beslutades att skottsekunderna ska avskaffas.",
+    "q_en": "What is the extra second sometimes added at New Year, so that clocks keep up with the Earth's rotation, called?",
+    "a_en": "Leap second",
+    "accept_en": "Leap seconds, Skottsekund",
+    "fact_en": "The latest was added on 31 December 2016, giving one minute 61 seconds. In autumn 2026 it was decided to abolish leap seconds."
+   },
+   {
+    "q": "Vad heter damen som fyller 90 år i Grevinnan och betjänten?",
+    "a": "Miss Sophie",
+    "accept": "Sophie, Sofie, Miss Sofie, Fröken Sophie",
+    "fact": "Tigerfällen som butlern James snubblar över fanns inte i manus. Den fick vara kvar sedan skådespelaren ramlat på riktigt och publiken skrattat.",
+    "q_en": "What is the name of the lady turning 90 in Dinner for One?",
+    "a_en": "Miss Sophie",
+    "accept_en": "Sophie, Sofie, Miss Sofie",
+    "fact_en": "The tiger rug the butler James trips over was not in the script. It stayed after the actor really fell and the audience laughed."
+   }
+  ]
+ },
+ {
   "name": "Extra: Nya i Sverige",
   "name_en": "Extra: New in Sweden",
   "categories": [

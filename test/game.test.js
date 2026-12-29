@@ -1860,14 +1860,15 @@ test('flytten till banken: varje omgång är exakt som före flytten', () => {
   // Id följer med till spelet men fanns inte före flytten.
   const strip = (b) => JSON.parse(JSON.stringify(b, (k, v) => (k === 'id' ? undefined : v)));
   assert.deepStrictEqual(strip(r.boards), require('./fixtures/boards-before.json'));
-  // Omgång 1–5 kommer ur banken, med rätt nivå per rad. Extraomgången ligger kvar utanför banken.
+  // Omgång 1–5 och nyårsomgångarna kommer ur banken, med rätt nivå per rad. Extraomgången ligger kvar utanför banken.
   const bank = new Map(r.bank.questions.map((q) => [q.id, q]));
-  for (const b of r.boards.slice(0, 5)) {
+  const extra = r.boards.find((b) => /^Extra/.test(b.name));
+  for (const b of r.boards.filter((x) => x !== extra)) {
     b.categories.forEach((c) => c.clues.forEach((k, i) => assert.equal(bank.get(k.id).level, i + 1, k.id)));
     assert.equal(bank.get(b.final.id).kind, 'final');
     for (const x of b.tiebreak) assert.equal(bank.get(x.id).kind, 'tiebreak');
   }
-  assert.deepEqual(boardIds(r.boards[5]), []);
+  assert.deepEqual(boardIds(extra), []);
   // Fler filer i bank/ får komma till. Omgång 1–5 har 34 frågor var.
   assert.equal(r.bank.questions.filter((q, i) => /^bank\/omgang\d\.js$/.test(r.bank.files[i])).length, 5 * 34);
   assert.ok(r.bank.questions.every((q) => q.src), 'varje fråga har en källa');

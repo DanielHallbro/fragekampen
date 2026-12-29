@@ -25,4 +25,5 @@ module.exports = {
   'konst-litteratur': { sv: 'Konst och litteratur', en: 'Art & literature' },
   kandisar: { sv: 'Kändisar', en: 'Famous people' },
   barndom: { sv: 'Barndomens hjältar', en: 'Childhood heroes' },
+  'aret-2026': { sv: 'Året 2026', en: 'The year 2026' },
 };

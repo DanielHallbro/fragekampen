@@ -1,0 +1,43 @@
+'use strict';
+// SPOILERVARNING: frågor och svar. Kategorin Året 2026 för nyårsomgången, skriven 2026-12-29.
+// Kolumnen: ar-01, ar-02, ar-08, ar-09, ar-04 (nivå 1–5). Högst två sportfrågor. Reserver: ar-06, ar-05.
+// Fälten beskrivs i HANDOFF.md. src är den URL som kontrollerades.
+module.exports = [
+  { id: 'ar-01', kind: 'clue', cats: ['aret-2026', 'sport-spel'], tags: ['alla'], level: 1,
+    q: "Vilket land vann fotbolls-VM 2026 efter 1–0 mot Argentina i finalen?", a: "Spanien", accept: "Spain",
+    fact: "Ferran Torres gjorde målet först i förlängningen. Spanien blev därmed första landet att samtidigt vara regerande världsmästare för både herrar och damer.",
+    q_en: "Which country won the 2026 football World Cup, beating Argentina 1–0 in the final?", a_en: "Spain", accept_en: "Spanien",
+    fact_en: "Ferran Torres only scored in extra time. That made Spain the first country to hold the men's and the women's world titles at the same time.",
+    src: ['https://inside.fifa.com/en/news/spain-crowned-world-cup-2026-champions-new-york-new-jersey', 'https://en.wikipedia.org/wiki/2026_FIFA_World_Cup_final'] },
+  { id: 'ar-02', kind: 'clue', cats: ['aret-2026', 'musik'], tags: ['alla'], level: 2,
+    q: "Vilken artist, tidigare rösten bakom Fröken Snusk, vann Melodifestivalen 2026 med låten My System?", a: "Felicia", accept: "Felicia Eriksson",
+    fact: "Hon var sjuk med feber under finalveckan och behöll masken på trots spekulationer om motsatsen. Den bär hon för att slippa elaka kommentarer om sitt utseende.",
+    q_en: "Which artist, formerly the voice behind Fröken Snusk, won Melodifestivalen 2026 with the song My System?", a_en: "Felicia", accept_en: "Felicia Eriksson",
+    fact_en: "She had a fever during the week of the final and kept her mask on despite speculation that she would remove it. She wears it to avoid nasty comments about her looks.",
+    src: ['https://www.svt.se/kultur/felicia-vinner-melodifestivalen-2026', 'https://en.wikipedia.org/wiki/Felicia_Eriksson'] },
+  { id: 'ar-08', kind: 'clue', cats: ['aret-2026', 'sport-spel'], tags: ['alla'], level: 3,
+    q: "Vilken svensk skidåkerska vann OS-guld i både skiathlon och tio kilometer fristil 2026? Vi vill ha båda namnen.", a: "Frida Karlsson",
+    fact: "På tian vann hon med 46 sekunder före Ebba Andersson. Hon tackade norrmannen Johannes Høsflot Klæbo för tips om hur hon skulle lägga upp tempot.",
+    q_en: "Which Swedish skier won Olympic gold in both the skiathlon and the 10 km freestyle in 2026? We want both names.", a_en: "Frida Karlsson",
+    fact_en: "In the 10 km she won by 46 seconds ahead of Ebba Andersson. She thanked Norway's Johannes Høsflot Klæbo for advice on how to pace the race.",
+    src: ['https://www.fis-ski.com/cross-country/news/2025-26/karlsson-doubles-gold-medal-tally-at-milano-cortina', 'https://en.wikipedia.org/wiki/Cross-country_skiing_at_the_2026_Winter_Olympics'] },
+  { id: 'ar-04', kind: 'clue', cats: ['aret-2026', 'musik'], tags: ['alla'], level: 5,
+    q: "Vilket land vann Eurovision 2026 med låten Bangaranga?", a: "Bulgarien", accept: "Bulgaria",
+    fact: "Det var landets första seger någonsin. Låten sjöngs av DARA, som egentligen heter Darina Nikolaeva Yotova.",
+    q_en: "Which country won Eurovision 2026 with the song Bangaranga?", a_en: "Bulgaria", accept_en: "Bulgarien",
+    fact_en: "It was the country's first win ever. The song was sung by DARA, whose real name is Darina Nikolaeva Yotova.",
+    src: ['https://www.rte.ie/entertainment/2026/0516/1573733-bulgaria-wins-eurovision-song-contest-in-vienna/', 'https://en.wikipedia.org/wiki/Eurovision_Song_Contest_2026'] },
+  // Reserver
+  { id: 'ar-06', kind: 'clue', cats: ['aret-2026', 'musik'], tags: ['alla'], level: 1,
+    q: "I vilken huvudstad hölls Eurovision 2026, sedan JJ vunnit året innan med Wasted Love?", a: "Wien", accept: "Vienna",
+    fact: "Finalen gick i Wiener Stadthalle med plats för drygt 16 000 åskådare. Fem länder, bland dem Irland och Spanien, bojkottade tävlingen i protest mot Israels medverkan.",
+    q_en: "In which capital was Eurovision 2026 held, after JJ won the year before with Wasted Love?", a_en: "Vienna", accept_en: "Wien",
+    fact_en: "The final was held at the Wiener Stadthalle, with room for just over 16,000 people. Five countries, including Ireland and Spain, boycotted the contest in protest at Israel taking part.",
+    src: 'https://en.wikipedia.org/wiki/Eurovision_Song_Contest_2026' },
+  { id: 'ar-05', kind: 'clue', cats: ['aret-2026', 'sport-spel'], tags: ['alla'], level: 4,
+    q: "Vilken skip ledde de svenska curlingdamerna till OS-guld 2026 mot Schweiz? Vi vill ha båda namnen.", a: "Anna Hasselborg",
+    fact: "Det var lagets andra OS-guld, och därmed tangerade de Anette Norbergs lag. Syskonen Isabella och Rasmus Wranå hade redan tagit guld i mixed dubbel samma OS.",
+    q_en: "Which skip led the Swedish women's curling team to Olympic gold against Switzerland in 2026? We want both names.", a_en: "Anna Hasselborg",
+    fact_en: "It was the team's second Olympic gold, equalling Anette Norberg's team. Siblings Isabella and Rasmus Wranå had already won mixed doubles gold at the same Games.",
+    src: 'https://www.svt.se/sport/curling/sverige-tar-os-guld-i-curling' },
+];

@@ -61,6 +61,7 @@ Start it: `NO_OPEN=1 caffeinate -d node server.js` (see README for env vars). Ga
 | Omgång 3 | bank/omgang3.js | reviewed, not played. Estimate about 23–25/30 |
 | Omgång 4 | bank/omgang4.js | reviewed, not played. Estimate about 25–27/30 |
 | Omgång 5 | bank/omgang5.js | reviewed, not played. Estimate about 25–27/30 (city category easy) |
+| Nyårsafton 1 + 2 | bank/nyar-tema.js, aret-2026.js, nyar-vanliga-1/2.js, nyar-alternativ.js | written 2026-12-29 for New Year's Eve, picked question by question by the user; not played yet. New category `aret-2026` (Året 2026); its 2026 facts were verified against fetched sources. |
 | Extra: Nya i Sverige | questions-expat.js (inline, NOT in the bank) | for expats and Swedes playing together, not played |
 | Slumpad omgång | generated from the bank in the lobby | played once, worked |
 | Picked board ("Vald omgång") | built in the category picker | played once, worked |
@@ -205,6 +206,11 @@ At startup `checkBank()` (bank.js) validates the bank, `resolveBoards()` checks 
    - the final's ticking, and the answer timer's last-5-seconds tick;
    - the negative bars on the end screen;
    - the picker's column alignment, fixed twice from screenshots (a fixed 19em name column); confirm it looks right.
+8. **To do: tidy up the TV lobby (the user finds it messy, 2026-12-29).** From a 1440p screenshot of the lobby with no host connected:
+   - Seven round buttons in one row (Omgång 1–5, Extra, Slumpad omgång), and two more coming with the New Year's rounds, plus a second row of four dashed buttons (Slumpa en ny omgång, Välj kategorier, Egna frågor, Sparade omgångar). Too many equal-weight choices.
+   - "Slumpad omgång" next to "Slumpa en ny omgång" is confusing.
+   - Footer: three small buttons on the left (Byt värdmobil, Börja om helt, Stäng av spelet), the big start button in the middle, "Spela musik" alone on the right.
+   - Ideas to discuss with the user first: one "Välj omgång" area (a list or a popup with played/unplayed marks) instead of a row of buttons; group the computer-only tools (picker, own questions, saved rounds) under one button; move the rarely used reset/host/quit buttons into a small settings menu; keep the start button and the QR codes as the clear focus.
 
 ## Question bank, random boards and editor: spec (decided with the user 2026-12-27)
 

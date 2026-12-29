@@ -59,6 +59,29 @@ module.exports = [
     ],
     final: 'o5-31',
     tiebreak: ['o5-32', 'o5-33', 'o5-34'] },
+  // Nyårsomgångarna (nyårsafton 2026). Nyårskolumnerna i bank/nyar-tema.js, Året 2026 i bank/aret-2026.js.
+  { name: 'Nyårsafton 1', name_en: "New Year's Eve 1",
+    categories: [
+      { name: 'Nyår i Sverige', name_en: "New Year's in Sweden", clues: ['ny-01', 'ny-02', 'alt-02', 'alt-03', 'ny-05'] },
+      { name: 'Festlåtar', name_en: 'Party songs', clues: ['ny-08', 'ny-09', 'ny-11', 'ny-12', 'ny-14'] },
+      { name: 'Året 2026', name_en: 'The year 2026', clues: ['ar-01', 'ar-02', 'ar-08', 'alt-25', 'ar-04'] },
+      { name: 'Geografi', name_en: 'Geography', clues: ['nv-01', 'alt-22', 'nv-03', 'nv-04', 'nv-05'] },
+      { name: 'Mat och dryck', name_en: 'Food & drink', clues: ['nv-06', 'nv-08', 'nv-09', 'nv-10', 'nv-07'] },
+      { name: 'Djur och natur', name_en: 'Animals & nature', clues: ['nv-11', 'nv-12', 'nv-13', 'nv-14', 'nv-15'] },
+    ],
+    final: 'alt-13',
+    tiebreak: ['ny-31', 'ny-32'] },
+  { name: 'Nyårsafton 2', name_en: "New Year's Eve 2",
+    categories: [
+      { name: 'Tolvslaget', name_en: 'The stroke of midnight', clues: ['ny-15', 'ny-17', 'ny-18', 'ny-19', 'ny-21'] },
+      { name: 'Nyår på film och TV', name_en: "New Year's on film & TV", clues: ['ny-22', 'ny-23', 'ny-24', 'ny-25', 'ny-26'] },
+      { name: 'Historia', name_en: 'History', clues: ['nv-17', 'nv-19', 'alt-09', 'nv-20', 'nv-16'] },
+      { name: 'Sport och spel', name_en: 'Sports & games', clues: ['nw-01', 'nw-03', 'nw-04', 'nw-05', 'nw-02'] },
+      { name: 'Kändisar', name_en: 'Famous people', clues: ['nw-06', 'nw-07', 'nw-09', 'nw-08', 'alt-17'] },
+      { name: 'Sverige', name_en: 'Sweden', clues: ['alt-20', 'nw-12', 'nw-13', 'nw-14', 'nw-15'] },
+    ],
+    final: 'alt-14',
+    tiebreak: ['ny-33', 'ny-34'] },
   // Extraomgången ligger i en egen fil och är inte med i banken.
   require('./questions-expat.js'),
 ];
