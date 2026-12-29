@@ -18,9 +18,9 @@ The UI is in Swedish and English, with a language toggle on every device, so one
 
 ## Screenshots
 
-![The TV lobby: QR codes for the host and the players, and the rounds to choose from](docs/screenshots/lobby.png)
+![The TV lobby: QR codes for the host and the players, the chosen round and the ways to make your own](docs/screenshots/lobby.png)
 
-*The TV lobby (in English mode): the host scans the yellow code, players scan the other one, then you pick a round.*
+*The TV lobby (in English mode): the host scans the yellow code and the players scan the other one. Pick one of the ready-made rounds with "Change round", or make your own.*
 
 ![The board mid-game: answered squares take the colour of the team that won them](docs/screenshots/board.png)
 
