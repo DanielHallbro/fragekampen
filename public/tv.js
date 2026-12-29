@@ -133,14 +133,45 @@ function confirmBtn(id, label, sure, fn, redraw = render) {
   } }, on ? sure : label);
 }
 
-// Sparade omgångar: en ruta ovanpå lobbyn. Den ligger utanför app, så att den inte ritas om när servern skickar nytt läge
-// och det man skriver står kvar. dlg = null (stängd), { mode: 'save', name, err } eller
-// { mode: 'list', items, max, maxName, err, msg, edit, editName }. Listan hämtas från /api/sparade (bara på datorn).
+// Rutorna ovanpå lobbyn: Byt omgång, Fler inställningar och sparade omgångar. De ligger utanför app, så att de inte ritas
+// om av misstag när servern skickar nytt läge och det man skriver står kvar. dlg = null (stängd), { mode: 'rounds' },
+// { mode: 'menu' }, { mode: 'save', name, err } eller { mode: 'list', items, max, maxName, err, msg, edit, editName }.
+// Listan hämtas från /api/sparade (bara på datorn). Byt omgång och inställningarna har inga fält, så de ritas om med varje
+// nytt läge (se render), och fokus står kvar på samma knapp.
 const modal = document.querySelector('.tv .modal');
-let dlg = null;
-const closeDlg = () => { dlg = null; renderModal(); };
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dlg) closeDlg(); });
-function openSave() { dlg = { mode: 'save', name: '', err: '' }; renderModal(); }
+let dlg = null, dlgFrom = null, keyed = new Map();
+const LIVE = ['rounds', 'menu'];
+// Bekräftelserna i inställningarna. De står kvar när servern skickar nytt läge, men inte när rutan stängs.
+const MENU_CONFIRMS = ['unplay', 'wipe'];
+function closeDlg() {
+  if (dlg && dlg.mode === 'menu' && MENU_CONFIRMS.includes(confirming)) confirming = null;
+  dlg = null; renderModal();
+  // Tillbaka till knappen som öppnade rutan, om den finns kvar i lobbyn.
+  const back = dlgFrom && (document.querySelector(`.tv .lobby .${dlgFrom}`) || document.querySelector('.tv .lobby .change'));
+  dlgFrom = null;
+  if (back && back.focus) back.focus();
+}
+function openDlg(mode, from) { dlg = { mode, fresh: true }; dlgFrom = from; renderModal(); }
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && dlg) closeDlg();
+  // Tab stannar i rutan.
+  else if (e.key === 'Tab' && dlg && modal.querySelectorAll) {
+    const els = [...modal.querySelectorAll('button:not([disabled]), a[href], input:not([type=file])')];
+    if (!els.length) return;
+    const i = els.indexOf(document.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); els[els.length - 1].focus(); } else if (!e.shiftKey && (i === -1 || i === els.length - 1)) { e.preventDefault(); els[0].focus(); }
+  }
+});
+// Ett klick utanför rutan stänger den, utom när man skriver något (spara, byta namn). Både tryck och släpp ska vara utanför.
+let downOutside = false;
+modal.addEventListener('pointerdown', (e) => { downOutside = e.target === modal; });
+modal.addEventListener('click', (e) => {
+  const out = downOutside && e.target === modal;
+  downOutside = false;
+  if (out && dlg && (LIVE.includes(dlg.mode) || (dlg.mode === 'list' && !dlg.edit))) closeDlg();
+});
+function openSave() { dlg = { mode: 'save', name: '', err: '' }; dlgFrom = 'save'; renderModal(); }
+// Öppnas från Byt omgång. dlgFrom står kvar, så att Byt omgång får fokus när listan stängs.
 async function openSaved(msg = '') {
   dlg = { mode: 'list', items: null, err: '', msg, edit: null, editName: '' };
   renderModal();
@@ -161,7 +192,7 @@ const nameInput = (id, value, set) => h('input', { id, value, maxlength: 40, aut
   oninput: (e) => { set(e.target.value); } });
 function saveForm() {
   const input = nameInput('savename', dlg.name, (v) => { dlg.name = v; });
-  const el = h('form', { class: 'dialog', role: 'dialog', 'aria-label': t('saveRound'), onsubmit: async (e) => {
+  const el = h('form', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('saveRound'), onsubmit: async (e) => {
     e.preventDefault();
     if (await savedCall('/api/sparade', { name: dlg.name })) closeDlg();
   } }, h('h2', null, t('saveRound')), h('p', null, t('saveRoundText')),
@@ -191,7 +222,7 @@ function savedList() {
   };
   // Importera: filen läses här och skickas som JSON till servern, som kontrollerar allt.
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: (e) => importFile(e.target) });
-  return h('div', { class: 'dialog', role: 'dialog', 'aria-label': t('savedRounds') },
+  return h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('savedRounds') },
     h('h2', null, items ? t('savedTitle', items.length, D.max) : t('savedRounds')),
     !items && !D.err && h('p', null, t('loading')),
     items && !items.length && h('p', null, t('noSaved')),
@@ -216,10 +247,43 @@ async function importFile(input) {
   const msg = [t('imported', r.saved.name), r.added > 0 && t('importedOwn', r.added), r.swapped > 0 && t('importedSwapped', r.swapped), r.dropped > 0 && t('importedDropped', r.dropped)];
   return openSaved(msg.filter(Boolean).join(' '));
 }
+// En knapp i Byt omgång eller Fler inställningar, med en nyckel så att fokus kan stå kvar när rutan ritas om.
+function keep(key, el) { el.setAttribute('data-k', key); keyed.set(key, el); return el; }
+// Omgångens namn: engelska stort och svenska under, när TV:n har engelska.
+const named = (b) => both(b.name, b.name_en, true);
+function roundsDlg() {
+  return h('div', { class: 'dialog rounds', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('changeRound') },
+    h('h2', null, t('changeRound')),
+    h('div', { class: 'roundlist' }, st.boards.map((b, i) => keep(`b${i}`, h('button', { type: 'button', class: i === st.pick ? 'on' : '', 'aria-pressed': String(i === st.pick),
+      onclick: () => { act('pick', { b: i }); closeDlg(); } }, named(b)[0], named(b)[1] && h('small', { class: 'other' }, named(b)[1]), b.played && h('small', null, t('played')))))),
+    h('div', { class: 'row' }, keep('close', h('button', { type: 'button', class: 'alt', onclick: closeDlg }, t('close')))));
+}
+// Fler inställningar: sällan använda återställningar, var och en med bekräftelse i två steg. Rutan stängs när man bekräftat.
+function menuDlg() {
+  const done = (fn) => () => { closeDlg(); fn(); };
+  const items = [
+    st.boards.some((b) => b.played) && keep('unplay', confirmBtn('unplay', t('unplay'), t('unplaySure'), done(() => act('unplay')), renderModal)),
+    keep('wipe', confirmBtn('wipe', t('wipe'), t('wipeSure'), done(() => act('wipe')), renderModal)),
+  ].filter(Boolean);
+  // En bekräftelse vars knapp försvann (omgångarna glömdes från värdens mobil) gäller inte längre.
+  if (MENU_CONFIRMS.includes(confirming) && !keyed.has(confirming)) confirming = null;
+  return h('div', { class: 'dialog menu', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('moreSettings') },
+    h('h2', null, t('moreSettings')), h('div', { class: 'items' }, items),
+    h('div', { class: 'row' }, keep('close', h('button', { type: 'button', class: 'alt', onclick: closeDlg }, t('close')))));
+}
 function renderModal() {
   modal.hidden = !dlg;
-  if (!dlg) { modal.replaceChildren(); return; }
-  if (dlg.mode === 'save') {
+  if (!dlg) { modal.replaceChildren(); keyed = new Map(); return; }
+  if (LIVE.includes(dlg.mode)) {
+    if (!st) return;
+    // Samma knapp har fokus efter omritningen. Första gången: den valda omgången, eller första knappen.
+    const a = document.activeElement, had = a && a.getAttribute && a.getAttribute('data-k');
+    keyed = new Map();
+    modal.replaceChildren(dlg.mode === 'rounds' ? roundsDlg() : menuDlg());
+    const to = dlg.fresh ? keyed.get(`b${st.pick}`) || [...keyed.values()][0] : had && keyed.get(had);
+    dlg.fresh = false;
+    if (to && to.focus) to.focus();
+  } else if (dlg.mode === 'save') {
     const f = saveForm();
     modal.replaceChildren(f.el);
     if (f.input.focus) f.input.focus();
@@ -238,37 +302,40 @@ function joinCards(lobby) {
     h('section', { class: 'people' }, h('h2', null, st.players.length ? t('nJoined', st.players.length) : t('whoIsIn')),
       h('ul', null, st.players.map((p) => h('li', { class: `c${p.color}${p.online ? '' : ' off'}` }, h('span', null, p.name),
         lobby && h('button', { class: 'x', 'aria-label': t('remove', p.name), onclick: () => act('kick', { id: p.id }) }, '×')))),
-      h('p', null, t(!st.hasHost ? 'noHost' : st.hostOnline ? 'hostReady' : 'hostOff'))));
+      h('p', null, t(!st.hasHost ? 'noHost' : st.hostOnline ? 'hostReady' : 'hostOff')),
+      // Värdens mobil är borta: så kommer värden tillbaka.
+      st.hasHost && !st.hostOnline && h('p', { class: 'hint' }, t('hostOffHint'))));
 }
 function lobby() {
-  const ready = st.hasHost && st.players.length >= 2, chosen = st.boards[st.pick];
-  // Omgångens namn: engelska stort och svenska under, när TV:n har engelska.
-  const named = (b) => both(b.name, b.name_en, true);
+  const ready = st.hasHost && st.players.length >= 2, chosen = st.boards[st.pick], [main, other] = named(chosen);
   return h('div', { class: 'lobby' }, h('h1', null, 'Frågekampen'),
+    h('div', { class: 'topright' }, lang()),
     joinCards(true),
-    h('div', { class: 'pick' }, st.boards.map((b, i) => h('button', { class: i === st.pick ? 'on' : '', 'aria-pressed': String(i === st.pick),
-      onclick: () => act('pick', { b: i }) }, named(b)[0], named(b)[1] && h('small', { class: 'other' }, named(b)[1]), b.played && h('small', null, t('played')))),
-      h('button', { class: 'dice', onclick: () => act('random') }, t(st.boards.some((b) => b.random) ? 'randomAgain' : 'randomRound')),
-      // Kategoriväljaren och redigeraren är egna sidor på datorn.
-      h('a', { class: 'dice', href: '/tv/kategorier' }, t('pickTitle')),
-      h('a', { class: 'dice', href: '/tv/egna' }, t('ownTitle')),
-      h('button', { class: 'dice', onclick: () => openSaved() }, t('savedRounds')),
+    // En rad med den valda omgången. Alla omgångar finns i rutan Byt omgång.
+    h('div', { class: 'roundline' },
+      h('p', null, h('span', { class: 'label' }, t('roundNow')), ' ', h('b', null, main), other && h('small', { class: 'other' }, other)),
+      h('button', { type: 'button', class: 'change', 'aria-haspopup': 'dialog', onclick: () => openDlg('rounds', 'change') }, t('changeRound')),
       // En slumpad eller vald omgång som är vald och inte redan sparad kan sparas.
-      chosen.random && !chosen.saved && h('button', { class: 'dice save', onclick: openSave }, t('saveRound'))),
+      chosen.random && !chosen.saved && h('button', { type: 'button', class: 'save', onclick: openSave }, t('saveRound'))),
+    // Skapa en egen: mindre knappar under omgången. Kategoriväljaren och redigeraren är egna sidor på datorn.
+    h('div', { class: 'makeown' }, h('span', { class: 'label' }, t('makeOwn')),
+      h('button', { type: 'button', class: 'random', onclick: () => act('random') }, t('randomAgain')),
+      h('a', { class: 'btn', href: '/tv/kategorier' }, t('pickTitle')),
+      h('a', { class: 'btn', href: '/tv/egna' }, t('ownTitle')),
+      h('button', { type: 'button', class: 'savedbtn', 'aria-haspopup': 'dialog', onclick: () => { dlgFrom = 'savedbtn'; openSaved(); } }, t('savedRounds'))),
     st.notice && h('p', { class: 'notice' }, loc(st.notice.error, st.notice.error_en)),
     quitErr && h('p', { class: 'notice' }, quitErr),
     h('div', { class: 'starts' },
       h('button', { class: 'go', disabled: !ready, onclick: () => act('start', { intro: true }) }, ready ? t('startWith', loc(chosen.name, chosen.name_en)) : st.hasHost ? t('needTwo') : t('needHost')),
       ready && h('button', { class: 'alt', onclick: () => act('start') }, t('startWithout'))),
-    // Återställning, med bekräftelse i två steg.
+    // Nere till vänster: stäng av och byt värdmobil (två steg), och resten av inställningarna i en ruta.
     h('div', { class: 'resets' },
+      // Stänger av servern (sparar först). Mac-appen har inget fönster att stänga, så det är så man slutar.
+      confirmBtn('quit', t('quitGame'), t('quitSure'), quitGame),
       // Byt värd mellan spel: den gamla värdmobilen släpps och en ny värd-QR visas i lobbyn.
       st.hasHost && confirmBtn('host', t('swapHost'), t('swapHostSure'), () => act('newhost')),
-      st.boards.some((b) => b.played) && confirmBtn('unplay', t('unplay'), t('unplaySure'), () => act('unplay')),
-      confirmBtn('wipe', t('wipe'), t('wipeSure'), () => act('wipe')),
-      // Stänger av servern (sparar först). Mac-appen har inget fönster att stänga, så det är så man slutar.
-      confirmBtn('quit', t('quitGame'), t('quitSure'), quitGame)),
-    musicBtn(), lang());
+      h('button', { type: 'button', class: 'more', 'aria-haspopup': 'dialog', onclick: () => openDlg('menu', 'more') }, t('moreSettings'))),
+    musicBtn());
 }
 // Genomgången: en bild i taget, stor text.
 function intro() {
@@ -513,9 +580,10 @@ function render() {
   if (!st || st.role !== 'tv') return;
   const p = st.phase;
   if (p !== 'board') showQr = false;
-  // Rutan med sparade omgångar hör till lobbyn.
+  // Rutorna hör till lobbyn. Byt omgång och inställningarna följer det nya läget.
   if (p !== 'lobby' && dlg) closeDlg();
   app.replaceChildren((VIEWS[p] || clue)());
+  if (dlg && LIVE.includes(dlg.mode)) renderModal();
   // Tidslinjen räknas mot serverns tid, så den går lika på alla skärmar.
   const line = app.querySelector('.timer');
   if (line) {
@@ -538,5 +606,5 @@ function render() {
     h('b', null, score(x.score)), h('span', null, p === 'board' && x.turn ? t('picks', x.name) : x.name)))), controls());
 }
 clock.onChange = render;
-connect('/events?tv=1', (s) => { if (s.shutdown && !stopped) { stopped = s.shutdown; offline.hidden = true; } prev = st; st = s; st.at = Date.now(); if (prev && prev.seq !== s.seq) confirming = null; sounds(prev, s); updateMusic(); render(); },
+connect('/events?tv=1', (s) => { if (s.shutdown && !stopped) { stopped = s.shutdown; offline.hidden = true; } prev = st; st = s; st.at = Date.now(); if (prev && prev.seq !== s.seq && !(dlg && dlg.mode === 'menu' && MENU_CONFIRMS.includes(confirming))) confirming = null; sounds(prev, s); updateMusic(); render(); },
   (ok) => { offline.hidden = ok || stopped; });

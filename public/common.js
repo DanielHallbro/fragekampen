@@ -44,6 +44,11 @@ const T = {
   // Slumpad omgång ur frågebanken. Namnet på själva omgången kommer från servern.
   randomRound: { sv: 'Slumpad omgång', en: 'Random round' },
   randomAgain: { sv: 'Slumpa en ny omgång', en: 'Make a new random round' },
+  // Lobbyn på TV:n: raden med omgången, rutan Byt omgång, raden Skapa en egen och Fler inställningar
+  roundNow: { sv: 'Omgång:', en: 'Round:' },
+  changeRound: { sv: 'Byt omgång', en: 'Change round' },
+  makeOwn: { sv: 'Skapa en egen:', en: 'Make your own:' },
+  moreSettings: { sv: 'Fler inställningar', en: 'More settings' },
   offline: { sv: 'frånkopplad', en: 'disconnected' },
   next: { sv: 'Nästa', en: 'Next' },
   right: { sv: 'Rätt', en: 'Right' },
@@ -88,6 +93,7 @@ const T = {
   noHost: { sv: 'Värden är inte med än', en: "The host hasn't joined yet" },
   hostReady: { sv: 'Värden är redo', en: 'The host is ready' },
   hostOff: { sv: 'Värdens mobil är frånkopplad', en: "The host's phone is disconnected" },
+  hostOffHint: { sv: 'Öppna värdsidan igen på mobilen, eller tryck Byt värdmobil.', en: 'Open the host page on the phone again, or press Change host phone.' },
   needTwo: { sv: 'Minst två spelare behövs', en: 'At least two players are needed' },
   needHost: { sv: 'Värden behöver gå med först', en: 'The host needs to join first' },
   howWePlay: { sv: (a, b) => `Så spelar vi, ${a} av ${b}`, en: (a, b) => `How to play, ${a} of ${b}` },

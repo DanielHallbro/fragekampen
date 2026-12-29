@@ -20,7 +20,8 @@ class El {
   querySelector(sel) { return this.all().slice(1).find((e) => e.match(sel)) || null; }
   querySelectorAll(sel) { return this.all().slice(1).filter((e) => e.match(sel)); }
   animate() {} blur() {} set disabled(v) { this.attrs.disabled = v; } get open() { return false; } set open(v) {}
-  click() { (this.listeners.click || []).forEach((f) => f({ detail: 0, preventDefault() {} })); }
+  click() { (this.listeners.click || []).forEach((f) => f({ detail: 0, target: this, preventDefault() {} })); }
+  focus() { El.focused = this; }
 }
 // route: skickar mobilens anrop vidare till spelet, så att tryck och klocksynk går hela vägen.
 function page(file, cls, lang = 'sv', pathname = '/', route) {
@@ -28,9 +29,10 @@ function page(file, cls, lang = 'sv', pathname = '/', route) {
   const appEl = new El('main'); appEl.className = 'app'; const bar = new El('footer'); bar.className = 'bar'; const off = new El('div'); off.className = 'offline';
   const modal = new El('div'); modal.className = 'modal';
   body.append(appEl, bar, off, modal);
-  let es = null; const posts = [];
+  let es = null; const posts = [], docOn = {};
+  El.focused = null;
   const ctx = {
-    document: { createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), addEventListener() {}, hidden: false, querySelector: (s) => (s.endsWith('.app') ? appEl : s.endsWith('.bar') ? bar : s.endsWith('.offline') ? off : s.endsWith('.modal') ? modal : body.querySelector(s)), documentElement: {} },
+    document: { createElement: (t) => new El(t), createElementNS: (_, t) => new El(t), addEventListener: (t, f) => { (docOn[t] ||= []).push(f); }, get activeElement() { return El.focused; }, hidden: false, querySelector: (s) => (s.endsWith('.app') ? appEl : s.endsWith('.bar') ? bar : s.endsWith('.offline') ? off : s.endsWith('.modal') ? modal : body.querySelector(s)), documentElement: {} },
     location: { pathname }, history: { replaceState() {} }, navigator: {}, localStorage: { getItem: (k) => (k === 'sprak' && lang === 'en' ? 'en' : null), setItem() {} },
     EventSource: class { constructor() { es = this; this.listeners = {}; } addEventListener(t, f) { this.listeners[t] = f; } close() {} },
     fetch: async (u, o = {}) => { const b = o.body ? JSON.parse(o.body) : null; if (b) posts.push({ url: u, ...b }); const r = route ? route(u, b) : { ok: true }; return { ok: true, json: async () => r }; },
@@ -45,7 +47,9 @@ function page(file, cls, lang = 'sv', pathname = '/', route) {
   // Ett tryck på den stora knappen, som med ett finger.
   const tap = () => { const b = appEl.all().find((e) => e.className.split(' ').includes('buzz')); (b.listeners.pointerdown || []).forEach((f) => f({ preventDefault() {}, timeStamp: 0 })); };
   return { tap, feed: (v) => es.onmessage({ data: JSON.stringify(v) }), text: () => appEl.textContent.replace(/\s+/g, ' ') + ' || ' + bar.textContent.replace(/\s+/g, ' ') + (modal.kids.length ? ` || ${modal.textContent.replace(/\s+/g, ' ')}` : ''),
-    labels, app: appEl, bar, off, modal, posts, ctx };
+    labels, app: appEl, bar, off, modal, posts, ctx,
+    // Ett tangenttryck på sidan, som Escape. Ljudet väcks inte (låtsas-DOM:en har inget riktigt ljud).
+    key: (k) => { const wake = vm.runInContext('typeof wakeSound === "function" ? wakeSound : null', ctx); (docOn.keydown || []).filter((f) => f !== wake).forEach((f) => f({ key: k, preventDefault() {} })); } };
 }
 // Svenska som får synas i engelskt läge: namn, skrivna svar och frågor som saknar engelska.
 // Språkknappen i engelskt läge heter "Svenska" och har en svensk etikett, med flit.
@@ -89,6 +93,11 @@ function leftovers(pg, who, where) {
   return bad.length;
 }
 let checked = 0;
+// Lobbyn på TV:n: knapparna Byt omgång och Fler inställningar öppnar var sin ruta. inModal hittar en knapp eller länk i rutan på texten.
+const lobbyBtn = (tv, cls) => tv.app.all().find((e) => e.tag === 'button' && e.className.split(' ').includes(cls));
+const openRounds = (tv) => lobbyBtn(tv, 'change').click();
+const openMenu = (tv) => lobbyBtn(tv, 'more').click();
+const inModal = (tv, label, tag = 'button') => tv.modal.all().find((e) => e.tag === tag && e.textContent.trim() === label);
 // TV:ns tider och spelets hundradelar (som avgör lika snabba) ska avrundas exakt lika.
 {
   const { hundredths } = require(path.join(ROOT, 'game.js'));
@@ -329,7 +338,10 @@ function randomLobby(lang) {
     for (const [pg, who, v] of [[tv, 'TV', g.view({ tv: true })], [host, 'VÄRD', g.view({ host: true })]]) {
       try { pg.feed(v); } catch (e) { console.log(`!! ${label} ${who}: FEL ${e.stack}`); process.exitCode = 1; continue; }
       console.log(`LOBBY ${lang} ${label} ${who}: ${pg.text()}`.slice(0, 400));
-      if (label === 'slumpad') expect(pg, who, label, lang === 'en' ? /Random round.*Make a new random round/ : /Slumpad omgång.*Slumpa en ny omgång/);
+      // TV:n visar omgången på en rad, och raden Skapa en egen under.
+      if (label === 'slumpad' && who === 'TV') {
+        expect(pg, who, label, lang === 'en' ? /Round: Random round (Slumpad omgång )?Change round Save round Make your own: Make a new random round/ : /Omgång: Slumpad omgång Byt omgång Spara omgången Skapa en egen: Slumpa en ny omgång/);
+      } else if (label === 'slumpad') expect(pg, who, label, lang === 'en' ? /Random round.*Make a new random round/ : /Slumpad omgång.*Slumpa en ny omgång/);
       else expect(pg, who, label, lang === 'en' ? /too small for a random round/ : /räcker inte till en slumpad omgång/);
       if (lang === 'en') { checked++; leftovers(pg, who, `lobby ${label}`); }
     }
@@ -345,9 +357,10 @@ async function quitLobby(lang) {
     const route = (u) => (u === '/api/quit' ? (ok ? { ok: true } : { error: 'Bara på datorn', error_en: 'Only on the computer' }) : { ok: true });
     const tv = page('tv.js', 'tv', lang, '/', route);
     tv.feed(g.view({ tv: true }));
+    // Knappen syns nere till vänster i lobbyn.
     const btn = (label) => tv.app.all().find((e) => e.tag === 'button' && e.textContent.trim() === label);
     const first = btn(en ? 'Quit the game' : 'Stäng av spelet');
-    if (!first || first.parent.className !== 'resets') { console.log('!! knappen Stäng av spelet saknas bland återställningsknapparna'); process.exitCode = 1; return; }
+    if (!first || first.parent.className !== 'resets') { console.log('!! knappen Stäng av spelet saknas nere till vänster'); process.exitCode = 1; return; }
     first.click();
     expect(tv, 'TV', 'stäng av, säker', en ? /Sure\? The game is saved and shut down/ : /Säker\? Spelet sparas och stängs av/);
     if (tv.posts.some((x) => x.url === '/api/quit')) { console.log('!! stängdes av efter ett klick'); process.exitCode = 1; }
@@ -379,6 +392,142 @@ async function quitLobby(lang) {
     if (/Stäng av spelet|Quit the game/.test(tv.text())) { console.log('!! lobbyn syns fast spelet är avstängt'); process.exitCode = 1; }
     if (en) { checked++; leftovers(tv, 'TV', `avstängd ${why}`); }
   }
+}
+// Lobbyn på TV:n: raden med omgången, rutan Byt omgång, raden Skapa en egen, knapparna nere till vänster och
+// rutan Fler inställningar, med bekräftelserna i två steg.
+async function lobbyPopups(lang) {
+  const en = lang === 'en', bad = (msg) => { console.log(`!! lobby ${lang}: ${msg}`); process.exitCode = 1; };
+  let n = 0, hostOn = true;
+  const bank = require(path.join(ROOT, 'test/fixture-bank.js'));
+  const g = createGame({ boards: BOARDS, bank, rand: () => 0.5, randInt: () => 0, newId: () => `p${++n}`, isOnline: (id) => id !== 'host' || hostOn, onChange: () => {} });
+  const S = g.state(); ['Anna', 'Bert'].forEach((x) => g.join(x));
+  const route = (u, b) => (u === '/api/action' ? { ok: g.act({ tv: true }, b) } : u === '/api/sparade' ? { saved: [], max: 200, maxName: 40, phase: S.phase } : { ok: true });
+  const tv = page('tv.js', 'tv', lang, '/', route);
+  const T_ = vm.runInContext('T', tv.ctx);
+  const feed = () => tv.feed(g.view({ tv: true }));
+  const say = (where) => { console.log(`LOBBY ${lang} ${where}: ${tv.text()}`.slice(0, 500)); if (en) { checked++; leftovers(tv, 'TV', `lobby ${where}`); } };
+  const dialog = () => tv.modal.all().find((e) => e.attrs.role === 'dialog');
+  const acts = () => tv.posts.filter((x) => x.url === '/api/action').map((x) => x.type);
+  const row = (cls) => tv.app.querySelector(`.${cls}`);
+  const texts = (el) => (el ? el.kids.filter((e) => e.tag !== '#text').map((e) => e.textContent.trim()) : []);
+  const want = (...xs) => xs.map((x) => T_[x][lang]).join('|');
+  const lbtn = (label) => tv.app.all().find((e) => e.tag === 'button' && e.textContent.trim() === label);
+  feed();
+  // Raden med omgången, raden Skapa en egen och knapparna nere till vänster. Inga rader med alla omgångar, ingen ⚙.
+  expect(tv, 'TV', 'lobby', en ? /Round: Round 1 (Omgång 1 )?Change round Make your own: Make a new random round Choose categories My questions Saved rounds/
+    : /Omgång: Omgång 1 Byt omgång Skapa en egen: Slumpa en ny omgång Välj kategorier Egna frågor Sparade omgångar/, en ? /The host needs to join first/ : /Värden behöver gå med först/);
+  if (tv.app.querySelector('.pick') || tv.app.querySelector('.dice') || lobbyBtn(tv, 'gear')) bad('gamla raden med omgångar eller ⚙ finns kvar');
+  if (lobbyBtn(tv, 'save')) bad('spara-knappen syns för en omgång ur questions.js');
+  if (!row('topright') || !row('topright').querySelector('.lang')) bad('språkknappen saknas uppe till höger');
+  if (!tv.app.querySelector('.music')) bad('Spela musik saknas');
+  const links = row('makeown').kids.filter((e) => e.tag === 'a').map((e) => e.attrs.href).join();
+  if (links !== '/tv/kategorier,/tv/egna') bad(`länkarna i Skapa en egen: ${links}`);
+  // Utan värd: Stäng av spelet och Fler inställningar, ingen Byt värdmobil.
+  if (texts(row('resets')).join('|') !== want('quitGame', 'moreSettings')) bad(`nere till vänster utan värd: ${texts(row('resets')).join('|')}`);
+  say('start');
+  // Byt omgång: bara omgångarna. Den valda markerad, spelad markerad.
+  S.played = [BOARDS[1].name]; feed();
+  openRounds(tv);
+  const d = dialog();
+  if (!d || d.attrs['aria-modal'] !== 'true' || d.attrs['aria-label'] !== T_.changeRound[lang] || !d.querySelector('h2')) bad('Byt omgång är ingen riktig ruta');
+  const list = tv.modal.querySelector('.roundlist').kids;
+  if (list.length !== BOARDS.length) bad(`${list.length} omgångar i listan, väntade ${BOARDS.length}`);
+  if (list.map((b) => b.attrs['aria-pressed']).join() !== BOARDS.map((_, i) => String(i === 0)).join()) bad('fel omgång markerad som vald');
+  if (!new RegExp(en ? 'played' : 'spelad').test(list[1].textContent) || /spelad|played/.test(list[0].textContent)) bad('spelad-märket står fel');
+  if (El.focused !== list[0]) bad('den valda omgången fick inte fokus');
+  if (/Slumpa en ny|Make a new random|Sparade omgångar|Saved rounds/.test(tv.modal.textContent)) bad('Skapa en egen står kvar i rutan');
+  say('byt omgång');
+  // Ett nytt läge från servern ritar om rutan, och fokus står kvar på samma knapp.
+  list[1].focus(); g.join('Cilla'); feed();
+  if (!tv.modal.kids.length || El.focused !== tv.modal.querySelector('.roundlist').kids[1]) bad('fokus flyttades när rutan ritades om');
+  // Välj en omgång (den spelade går också): rutan stängs och Byt omgång får fokus.
+  tv.modal.querySelector('.roundlist').kids[1].click(); await sleep(5);
+  if (S.board !== 1 || acts().at(-1) !== 'pick' || tv.modal.kids.length || !tv.modal.hidden) bad('valet gick inte fram eller rutan stängdes inte');
+  if (El.focused !== lobbyBtn(tv, 'change')) bad('Byt omgång fick inte tillbaka fokus');
+  feed();
+  expect(tv, 'TV', 'vald', en ? /Round: Omgång 2 Change round/ : /Omgång: Omgång 2 Byt omgång/);
+  // Slumpa direkt från lobbyn: den slumpade är vald, kan sparas och står sist i Byt omgång.
+  lobbyBtn(tv, 'random').click(); await sleep(5); feed();
+  if (!S.rnd || acts().at(-1) !== 'random') bad('slumpa gick inte');
+  expect(tv, 'TV', 'slumpad', en ? /Round: Random round (Slumpad omgång )?Change round Save round/ : /Omgång: Slumpad omgång Byt omgång Spara omgången/);
+  openRounds(tv);
+  if (tv.modal.querySelector('.roundlist').kids.at(-1).attrs['aria-pressed'] !== 'true') bad('den slumpade är inte markerad');
+  // Escape stänger. Ett klick i rutan stänger inte, ett klick utanför gör det.
+  tv.key('Escape');
+  if (tv.modal.kids.length) bad('Escape stängde inte');
+  openRounds(tv);
+  const at = (target) => { for (const t of ['pointerdown', 'click']) (tv.modal.listeners[t] || []).forEach((f) => f({ target })); };
+  at(dialog());
+  if (!tv.modal.kids.length) bad('ett klick i rutan stängde den');
+  at(tv.modal);
+  if (tv.modal.kids.length) bad('ett klick utanför stängde inte');
+  // Sparade omgångar och Spara omgången öppnas från lobbyn.
+  lobbyBtn(tv, 'savedbtn').click(); await sleep(5);
+  expect(tv, 'TV', 'sparade', en ? /No saved rounds yet/ : /Inga sparade omgångar än/);
+  tv.key('Escape');
+  if (El.focused !== lobbyBtn(tv, 'savedbtn')) bad('Sparade omgångar fick inte tillbaka fokus');
+  lobbyBtn(tv, 'save').click();
+  expect(tv, 'TV', 'spara', en ? /Name of the round/ : /Namn på omgången/);
+  at(tv.modal);
+  if (!tv.modal.kids.length) bad('ett klick utanför stängde spara-rutan, och det man skrivit');
+  tv.key('Escape');
+  // Fler inställningar utan spelade omgångar: bara Börja om helt.
+  S.played = []; feed(); openMenu(tv);
+  const items = () => texts(tv.modal.querySelector('.items'));
+  if (items().join('|') !== want('wipe')) bad(`fler inställningar utan spelade: ${items().join('|')}`);
+  if (dialog().attrs['aria-modal'] !== 'true' || dialog().attrs['aria-label'] !== T_.moreSettings[lang] || !dialog().querySelector('h2')) bad('Fler inställningar är ingen riktig ruta');
+  if (El.focused !== tv.modal.querySelector('.items').kids[0]) bad('första valet fick inte fokus');
+  say('fler inställningar');
+  tv.key('Escape');
+  if (El.focused !== lobbyBtn(tv, 'more')) bad('Fler inställningar fick inte tillbaka fokus');
+  // Med en spelad omgång: Glöm spelade omgångar och Börja om helt.
+  S.played = [BOARDS[0].name]; feed(); openMenu(tv);
+  if (items().join('|') !== want('unplay', 'wipe')) bad(`fler inställningar med spelad: ${items().join('|')}`);
+  tv.key('Escape');
+  // Med värd: Byt värdmobil syns nere till vänster, också när värdens mobil är frånkopplad, och då med en hjälptext.
+  S.host = 'h'; feed();
+  if (texts(row('resets')).join('|') !== want('quitGame', 'swapHost', 'moreSettings')) bad(`nere till vänster med värd: ${texts(row('resets')).join('|')}`);
+  if (tv.app.querySelector('.hint')) bad('hjälptexten syns fast värden är med');
+  hostOn = false; feed();
+  expect(tv, 'TV', 'värden borta', en ? /The host's phone is disconnected Open the host page on the phone again, or press Change host phone\./ : /Värdens mobil är frånkopplad Öppna värdsidan igen på mobilen, eller tryck Byt värdmobil\./);
+  if (!lbtn(T_.swapHost[lang])) bad('Byt värdmobil saknas när värdens mobil är frånkopplad');
+  say('värden borta');
+  // Två steg i lobbyn: Byt värdmobil.
+  lbtn(T_.swapHost[lang]).click();
+  if (!lbtn(T_.swapHostSure[lang]) || acts().includes('newhost')) bad('Byt värdmobil: inte två steg');
+  lbtn(T_.swapHostSure[lang]).click(); await sleep(5); feed();
+  if (!acts().includes('newhost') || S.host) bad('Byt värdmobil gick inte fram');
+  if (lbtn(T_.swapHost[lang]) || tv.app.querySelector('.hint')) bad('Byt värdmobil eller hjälptexten står kvar utan värd');
+  hostOn = true;
+  // Två steg i rutan, och bekräftelsen står kvar när servern skickar nytt läge (någon går med).
+  const two = async (label, sure, type, check) => {
+    openMenu(tv);
+    inModal(tv, label).click();
+    if (!inModal(tv, sure) || acts().includes(type)) bad(`${label}: inte två steg`);
+    g.join(`Gäst ${type}`); feed();
+    if (!inModal(tv, sure)) bad(`${label}: bekräftelsen försvann med nytt läge`);
+    if (en) { checked++; CONTENT.add(`Gäst ${type}`); leftovers(tv, 'TV', `säker ${type}`); }
+    inModal(tv, sure).click(); await sleep(5); feed();
+    if (!acts().includes(type) || tv.modal.kids.length) bad(`${label}: gick inte fram eller rutan stängdes inte`);
+    if (!check()) bad(`${label}: spelet ändrades inte`);
+  };
+  // En bekräftelse glöms när rutan stängs.
+  openMenu(tv); inModal(tv, T_.wipe[lang]).click(); tv.key('Escape'); openMenu(tv);
+  if (!inModal(tv, T_.wipe[lang]) || inModal(tv, T_.wipeSure[lang])) bad('bekräftelsen stod kvar efter att rutan stängdes');
+  tv.key('Escape');
+  // En bekräftelse vars knapp försvinner (omgångarna glöms från värdens mobil) gäller inte längre.
+  openMenu(tv); inModal(tv, T_.unplay[lang]).click();
+  S.played = []; g.join('Dora'); feed();
+  if (inModal(tv, T_.unplaySure[lang])) bad('Glöm spelade omgångar står kvar utan spelade');
+  S.played = [BOARDS[0].name]; feed();
+  if (!inModal(tv, T_.unplay[lang])) bad('Glöm spelade omgångar kom tillbaka som Säker?');
+  tv.key('Escape');
+  await two(T_.unplay[lang], T_.unplaySure[lang], 'unplay', () => !S.played.length);
+  await two(T_.wipe[lang], T_.wipeSure[lang], 'wipe', () => !S.players.length);
+  // Rutan stängs när spelet lämnar lobbyn.
+  ['Anna', 'Bert'].forEach((x) => g.join(x)); S.host = 'h'; feed(); openMenu(tv);
+  g.act({ tv: true }, { type: 'start', seq: S.seq }); feed();
+  if (tv.modal.kids.length) bad('Fler inställningar står kvar efter start');
 }
 // Kategoriväljaren och redigeraren mot riktiga data från testbanken, med egna frågor.
 const { catCounts } = require(path.join(ROOT, 'bank.js'));
@@ -472,9 +621,12 @@ async function pickerPage(lang) {
   // Lobbyn på TV:n har länkarna till sidorna.
   const tv = page('tv.js', 'tv', lang);
   tv.feed(X.g.view({ tv: true }));
-  expect(tv, 'TV', 'lobby med vald omgång', en ? /Custom round.*Choose categories.*My questions/ : /Vald omgång.*Välj kategorier.*Egna frågor/);
+  expect(tv, 'TV', 'lobby med vald omgång', en ? /Round: Custom round/ : /Omgång: Vald omgång/);
+  if (en) CONTENT.add('Vald omgång');
+  // Länkarna till väljaren och redigeraren står i raden Skapa en egen.
+  expect(tv, 'TV', 'lobby med vald omgång, länkar', en ? /Choose categories My questions/ : /Välj kategorier Egna frågor/);
   if (!tv.app.all().some((e) => e.tag === 'a' && e.attrs.href === '/tv/kategorier') || !tv.app.all().some((e) => e.tag === 'a' && e.attrs.href === '/tv/egna')) { console.log('!! lobbyn saknar länkarna'); process.exitCode = 1; }
-  if (en) { CONTENT.add('Vald omgång'); checked++; leftovers(tv, 'TV', 'lobby med vald omgång'); }
+  if (en) { checked++; leftovers(tv, 'TV', 'lobby med vald omgång'); }
 }
 async function editorPage(lang) {
   const en = lang === 'en', X = ownSetup();
@@ -593,6 +745,8 @@ async function savedModal(lang) {
   const feed = () => tv.feed(g.view({ tv: true }));
   const mbtn = (label) => tv.modal.all().find((e) => e.tag === 'button' && e.textContent.trim() === label);
   const lbtn = (label) => tv.app.all().find((e) => e.tag === 'button' && e.textContent.trim() === label);
+  // Sparade omgångar nås från raden Skapa en egen.
+  const savedBtn = () => lbtn(en ? 'Saved rounds' : 'Sparade omgångar');
   const type = (v) => { const i = tv.modal.querySelector('input'); i.value = v; i.listeners.input[0]({ target: i }); };
   const submit = () => tv.modal.all().find((e) => e.tag === 'form').listeners.submit[0]({ preventDefault() {} });
   const say = (where) => { console.log(`SPARADE ${lang} ${where}: ${tv.text()}`.slice(0, 500)); if (en) { checked++; leftovers(tv, 'TV', `sparade ${where}`); } };
@@ -601,7 +755,7 @@ async function savedModal(lang) {
   expect(tv, 'TV', 'lobby', en ? /Saved rounds/ : /Sparade omgångar/);
   if (lbtn(en ? 'Save round' : 'Spara omgången')) { console.log('!! spara-knappen syns för en omgång ur questions.js'); process.exitCode = 1; }
   // Tom lista.
-  lbtn(en ? 'Saved rounds' : 'Sparade omgångar').click(); await sleep(5);
+  savedBtn().click(); await sleep(5);
   expect(tv, 'TV', 'tom lista', en ? /Saved rounds \(0 of at most 200\)/ : /Sparade omgångar \(0 av högst 200\)/, en ? /No saved rounds yet/ : /Inga sparade omgångar än/);
   say('tom lista');
   mbtn(en ? 'Close' : 'Stäng').click();
@@ -626,7 +780,7 @@ async function savedModal(lang) {
   expect(tv, 'TV', 'samma namn', en ? /There is already a saved round called julafton/ : /Det finns redan en sparad omgång som heter julafton/);
   mbtn(en ? 'Cancel' : 'Avbryt').click();
   // Listan: namn, kategorier, knapparna.
-  lbtn(en ? 'Saved rounds' : 'Sparade omgångar').click(); await sleep(5);
+  savedBtn().click(); await sleep(5);
   expect(tv, 'TV', 'lista', en ? /Saved rounds \(1 of at most 200\)/ : /Sparade omgångar \(1 av högst 200\)/, /Julafton/, en ? /Geography/ : /Geografi/,
     en ? /saved \d/ : /sparad \d/, en ? /Choose Rename Export Delete/ : /Välj Byt namn Exportera Ta bort/, en ? /Import Close/ : /Importera Stäng/,
     en ? /Export saves the round as a file/ : /Exportera sparar omgången som en fil/);
@@ -647,7 +801,7 @@ async function savedModal(lang) {
   feed();
   expect(tv, 'TV', 'vald', en ? /Start Nyår with the rules/ : /Starta Nyår med genomgång/);
   // Ta bort, i två steg. Omgången står kvar i lobbyn och kan sparas igen.
-  lbtn(en ? 'Saved rounds' : 'Sparade omgångar').click(); await sleep(5);
+  savedBtn().click(); await sleep(5);
   mbtn(en ? 'Delete' : 'Ta bort').click();
   expect(tv, 'TV', 'säker', en ? /Sure\?/ : /Säker\?/);
   mbtn(en ? 'Sure?' : 'Säker?').click(); await sleep(5);
@@ -700,6 +854,7 @@ async function savedModal(lang) {
   randomLobby('sv');
   randomLobby('en');
   for (const lang of ['sv', 'en']) await quitLobby(lang);
+  for (const lang of ['sv', 'en']) await lobbyPopups(lang);
   await flow('sv', 1);
   await flow('sv', 0);
   await flow('en', 0);
